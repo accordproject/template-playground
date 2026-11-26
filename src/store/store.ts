@@ -356,14 +356,15 @@ interface AppState {
   selectChainStep: (index: number) => void;
 
   /**
-   * Hand-edits the resulting state of the currently selected chain step.
-   * Marks the step `edited`. Never touches or recomputes later steps — those
-   * were computed against the state as it stood before this edit, and
-   * silently recomputing them would mean re-running the LLM/TS logic for
-   * every one of them. Call `discardChainAfter` first if that staleness
-   * needs clearing instead.
+   * Hand-edits the resulting state of the currently selected chain step,
+   * which must be the latest one: later steps were computed from the state
+   * as it stands, so an earlier step is not editable. Call `discardChainAfter`
+   * first to make an earlier step the latest. Marks the step `edited`. Never
+   * touches or recomputes later steps — silently recomputing them would mean
+   * re-running the LLM/TS logic for every one of them.
    * @param stateJson - the edited state as a JSON string
-   * @returns an error message if `stateJson` is not valid JSON, otherwise `null`
+   * @returns an error message if no step is selected, the selected step is not
+   * the latest, or `stateJson` is not valid JSON; otherwise `null`
    */
   editChainStepState: (stateJson: string) => string | null;
 
