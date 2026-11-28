@@ -912,8 +912,15 @@ const useAppStore = create<AppState>()(
           savePanelState({ ...get(), isLogicPanelVisible: value }); // Save change
         },
         init: async () => {
-          const params = new URLSearchParams(window.location.search);
-          const compressedData = params.get("data");
+          let compressedData: string | null = null;
+          if (typeof window !== "undefined") {
+            if (window.location.hash.startsWith("#data=")) {
+              compressedData = window.location.hash.substring(6);
+            } else {
+              const params = new URLSearchParams(window.location.search);
+              compressedData = params.get("data");
+            }
+          }
           if (compressedData) {
             await get().loadFromLink(compressedData);
           } else {

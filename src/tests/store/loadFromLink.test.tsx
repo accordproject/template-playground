@@ -1,6 +1,31 @@
+import { vi } from "vitest";
+
+vi.hoisted(() => {
+  if (typeof window !== "undefined" && typeof window.localStorage?.getItem !== "function") {
+    let store: Record<string, string> = {};
+    const mockStorage = {
+      getItem: (key: string) => (key in store ? store[key] : null),
+      setItem: (key: string, value: string) => {
+        store[key] = String(value);
+      },
+      removeItem: (key: string) => {
+        delete store[key];
+      },
+      clear: () => {
+        store = {};
+      },
+      key: (index: number) => Object.keys(store)[index] ?? null,
+      get length() {
+        return Object.keys(store).length;
+      },
+    };
+    Object.defineProperty(window, "localStorage", { value: mockStorage, writable: true, configurable: true });
+    Object.defineProperty(globalThis, "localStorage", { value: mockStorage, writable: true, configurable: true });
+  }
+});
+
 import useAppStore, { DecompressedData, SHARED_TEMPLATE_NAME } from "../../store/store";
 import { decompress } from "../../utils/compression/compression";
-import { vi } from "vitest";
 
 vi.mock("../../utils/compression/compression");
 
@@ -102,5 +127,73 @@ describe("useAppStore loadFromLink", () => {
     const state = useAppStore.getState();
     expect(state.sampleName).toBe("Hello World (imported)");
     expect(state.importedData).toBe('{"name":"Ana"}');
+  });
+
+  describe("init deep link hydration", () => {
+    afterEach(() => {
+      window.history.pushState({}, "", "/");
+    });
+
+    it("hydrates template from window.location.hash with #data=", async () => {
+      const mockData: DecompressedData = {
+        templateMarkdown: "Hash Template",
+        modelCto: "namespace hash@1.0.0",
+        data: '{"hash": true}',
+        agreementHtml: "<p>Hash</p>",
+      };
+      vi.mocked(decompress).mockReturnValue(mockData);
+      useAppStore.setState({ rebuild: vi.fn() });
+
+      window.history.pushState({}, "", "/#data=compressed-hash-data");
+
+      await useAppStore.getState().init();
+
+      const state = useAppStore.getState();
+      expect(state.sampleName).toBe(SHARED_TEMPLATE_NAME);
+      expect(state.templateMarkdown).toBe("Hash Template");
+      expect(state.modelCto).toBe("namespace hash@1.0.0");
+    });
+
+    it("hydrates template from window.location.search with ?data= as legacy fallback", async () => {
+      const mockData: DecompressedData = {
+        templateMarkdown: "Query Template",
+        modelCto: "namespace query@1.0.0",
+        data: '{"query": true}',
+        agreementHtml: "<p>Query</p>",
+      };
+      vi.mocked(decompress).mockReturnValue(mockData);
+      useAppStore.setState({ rebuild: vi.fn() });
+
+      window.history.pushState({}, "", "/?data=compressed-query-data");
+
+      await useAppStore.getState().init();
+
+      const state = useAppStore.getState();
+      expect(state.sampleName).toBe(SHARED_TEMPLATE_NAME);
+      expect(state.templateMarkdown).toBe("Query Template");
+      expect(state.modelCto).toBe("namespace query@1.0.0");
+    });
+
+    it("prioritizes #data= in hash over ?data= in search query", async () => {
+      const mockHashData: DecompressedData = {
+        templateMarkdown: "Priority Hash Template",
+        modelCto: "namespace hash@1.0.0",
+        data: '{"priority": "hash"}',
+        agreementHtml: "<p>Hash</p>",
+      };
+      vi.mocked(decompress).mockImplementation((compressed) => {
+        if (compressed === "from-hash") return mockHashData;
+        throw new Error("Unexpected compression payload");
+      });
+      useAppStore.setState({ rebuild: vi.fn() });
+
+      window.history.pushState({}, "", "/?data=from-query#data=from-hash");
+
+      await useAppStore.getState().init();
+
+      const state = useAppStore.getState();
+      expect(state.sampleName).toBe(SHARED_TEMPLATE_NAME);
+      expect(state.templateMarkdown).toBe("Priority Hash Template");
+    });
   });
 });
