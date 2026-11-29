@@ -605,14 +605,14 @@ const getInitialChain = (): ChainStep[] => {
 /** Persists the execution chain, or clears storage once it's empty. */
 const persistChain = (chain: ChainStep[]) => {
   if (typeof window === "undefined") return;
-   try {
-     if (chain.length === 0) {
-       localStorage.removeItem(CHAIN_STORAGE_KEY);
-     } else {
-       localStorage.setItem(CHAIN_STORAGE_KEY, JSON.stringify(chain));
-     }
-   } catch {
-     // ignore storage quota / access errors
+  try {
+    if (chain.length === 0) {
+      localStorage.removeItem(CHAIN_STORAGE_KEY);
+    } else {
+      localStorage.setItem(CHAIN_STORAGE_KEY, JSON.stringify(chain));
+    }
+  } catch {
+    // ignore storage quota / access errors
   }
 };
 
@@ -978,6 +978,7 @@ const useAppStore = create<AppState>()(
               executionState: '',
               executionEvents: '',
               executionHistory: [],
+              executionError: null,
               isContractInitialized: false,
               lastExecutionEngine: null,
               executionChain: [],
@@ -1603,10 +1604,10 @@ const useAppStore = create<AppState>()(
             return operation === "init"
               ? await executor.init(payload.data)
               : await executor.trigger(
-                  payload.data,
-                  payload.request,
-                  payload.priorState,
-                );
+                payload.data,
+                payload.request,
+                payload.priorState,
+              );
           } finally {
             set({ isExecuting: false });
           }

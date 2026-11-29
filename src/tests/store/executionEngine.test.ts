@@ -221,4 +221,18 @@ describe('useAppStore - execution engine selection', () => {
     expect(useAppStore.getState().executionResponse).toBe('');
     expect(useAppStore.getState().isContractInitialized).toBe(true);
   });
+
+  it('clears executionError when switching samples after a guard error', async () => {
+    useAppStore.setState({ isContractInitialized: false });
+    await useAppStore.getState().triggerContract();
+    expect(useAppStore.getState().executionError).toContain(
+      'Contract must be initialized before triggering',
+    );
+
+    const { samples, sampleName } = useAppStore.getState();
+    const otherSample = samples.find((s) => s.NAME !== sampleName) ?? samples[0];
+    await useAppStore.getState().loadSample(otherSample.NAME);
+
+    expect(useAppStore.getState().executionError).toBeNull();
+  });
 });
