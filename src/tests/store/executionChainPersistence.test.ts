@@ -1,3 +1,4 @@
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const STORAGE_KEY = "contractRunnerChain";
@@ -36,6 +37,21 @@ describe("useAppStore - execution chain persistence", () => {
     expect(state.executionChain).toEqual([validInitStep]);
     expect(state.selectedChainIndex).toBe(0);
     expect(state.isContractInitialized).toBe(true);
+  });
+
+  it("rejects a non-object state edit without changing the chain", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([validInitStep]));
+
+    const useAppStore = await loadStore();
+    const before = useAppStore.getState().executionChain;
+
+    const result = useAppStore.getState().editChainStepState("[]");
+
+    expect(result).toBe("State must be a JSON object.");
+    expect(useAppStore.getState().executionChain).toEqual(before);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(
+      JSON.stringify([validInitStep]),
+    );
   });
 
   it("starts with an empty chain when persisted JSON is malformed", async () => {

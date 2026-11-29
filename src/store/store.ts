@@ -582,13 +582,6 @@ const getInitialLLMExecutionMode = (): LLMMode => {
 
 const CHAIN_STORAGE_KEY = "contractRunnerChain";
 
-/**
- * Reads the persisted execution chain. Storage is a single flat key, the
- * same pattern `llmExecutionMode` uses above — it holds whatever chain the
- * runner last had on screen. `loadSample`/`loadFromLink` clear it, so a
- * chain from one template never bleeds into another.
- */
-
 const isChainRecord = (
   value: unknown,
 ): value is Record<string, unknown> =>
@@ -611,7 +604,12 @@ const isChainStep = (value: unknown): value is ChainStep => {
     typeof value.edited === "boolean"
   );
 };
-
+/**
+ * Reads the persisted execution chain. Storage is a single flat key, the
+ * same pattern `llmExecutionMode` uses above — it holds whatever chain the
+ * runner last had on screen. `loadSample`/`loadFromLink` clear it, so a
+ * chain from one template never bleeds into another.
+ */
 const getInitialChain = (): ChainStep[] => {
   if (typeof window !== "undefined") {
     try {
@@ -854,11 +852,20 @@ const useAppStore = create<AppState>()(
           const step = executionChain[selectedChainIndex];
           if (!step) return "No step selected.";
 
-          let parsed: object;
+          let parsed: unknown;
+
           try {
-            parsed = JSON.parse(stateJson) as object;
+            parsed = JSON.parse(stateJson);
           } catch {
             return "Enter valid JSON before saving.";
+          }
+
+          if (
+            typeof parsed !== "object" ||
+            parsed === null ||
+            Array.isArray(parsed)
+          ) {
+            return "State must be a JSON object.";
           }
 
           const chain = executionChain.map((s, i) =>
@@ -1812,9 +1819,19 @@ const useAppStore = create<AppState>()(
               throw parseErr;
             }
             try {
-              parsedRequest = JSON.parse(requestJson) as object;
+              const parsed: unknown = JSON.parse(requestJson);
+
+              if (
+                typeof parsed !== "object" ||
+                parsed === null ||
+                Array.isArray(parsed)
+              ) {
+                throw new Error("Request must be a JSON object.");
+              }
+
+              parsedRequest = parsed;
             } catch (parseErr) {
-              // Nothing reaches the logic: report it as a request problem, not a trigger() failure
+              // Nothing reaches the logic: report it as a request problem, not a trigger() failure.
               stage = "parse";
               throw parseErr;
             }
