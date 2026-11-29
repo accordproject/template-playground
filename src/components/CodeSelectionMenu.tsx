@@ -208,7 +208,7 @@ const CodeSelectionMenuContent: React.FC<CodeSelectionMenuProps> = ({
                 </Typography.Text>
               </Space>
             ) : (
-              <Typography.Text style={{ fontSize: 14, display: 'block' }}>
+              <div style={{ color: token.colorText, fontSize: 14 }}>
                 <ReactMarkdown
                   components={{
                     pre: ({ children }) => (
@@ -240,7 +240,7 @@ const CodeSelectionMenuContent: React.FC<CodeSelectionMenuProps> = ({
                 >
                   {explanation}
                 </ReactMarkdown>
-              </Typography.Text>
+              </div>
             )}
           </div>
         </Card>
