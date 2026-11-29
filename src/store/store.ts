@@ -506,13 +506,19 @@ export async function convertCiceroMark(
   )) as string;
 }
 
-const getInitialTheme = () => {
+export const getInitialTheme = () => {
   if (typeof window !== "undefined") {
     const savedTheme = localStorage.getItem("theme");
     if (savedTheme === "dark") {
       return { backgroundColor: "#121212", textColor: "#ffffff" };
     } else if (savedTheme === "light") {
       return { backgroundColor: "#ffffff", textColor: "#121212" };
+    }
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+    ) {
+      return { backgroundColor: "#121212", textColor: "#ffffff" };
     }
   }
   // Default to light theme
