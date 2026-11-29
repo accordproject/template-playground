@@ -444,6 +444,8 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
 .nd-text-toolbar { display: flex; align-items: center; gap: 2px; }
 .nd-text-toolbar .ant-btn { min-width: 30px; padding-inline: 6px; font-weight: 600; }
 .nd-text-toolbar .ant-btn:not(:disabled):hover { background: #f6ede1; }
+.nd-text-toolbar .ant-btn[data-format-state="active"]:not(:disabled) { background: #d8f3f3; color: #08787a; }
+.nd-text-toolbar .ant-btn[data-format-state="mixed"]:not(:disabled) { background: #fff0cc; color: #805600; }
 .nd-tb-bold { font-weight: 700; }
 .nd-tb-italic { font-style: italic; }
 .nd-split-single { grid-template-columns: minmax(0, 1fr); }
@@ -698,6 +700,8 @@ html[data-theme="dark"] .nd-status-err { color: #f0a3a5; }
 html[data-theme="dark"] .nd-run-active,
 html[data-theme="dark"] .nd-run-active:hover { background: #203b40; border-color: #42676c; }
 html[data-theme="dark"] .nd-text-toolbar .ant-btn:not(:disabled):hover { background: #423528; }
+html[data-theme="dark"] .nd-text-toolbar .ant-btn[data-format-state="active"]:not(:disabled) { background: #234447; color: #a6e2e3; }
+html[data-theme="dark"] .nd-text-toolbar .ant-btn[data-format-state="mixed"]:not(:disabled) { background: #4a3d25; color: #f3d58c; }
 html[data-theme="dark"] .nd-editor-icon-ink { background: #26383f; color: #a6d8e7; }
 html[data-theme="dark"] .nd-sample-card-ink { --nd-spine: #a6d8e7; --nd-spine-tint: #26383f; }
 html[data-theme="dark"] .nd-sample-card-current,

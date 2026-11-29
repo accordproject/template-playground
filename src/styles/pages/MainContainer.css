@@ -55,6 +55,26 @@
   min-height: 28px;
 }
 
+.markdown-toolbar button[data-format-state="active"] {
+  background-color: #d8f3f3;
+  color: #08787a;
+}
+
+.markdown-toolbar button[data-format-state="mixed"] {
+  background-color: #fff0cc;
+  color: #805600;
+}
+
+html[data-theme="dark"] .markdown-toolbar button[data-format-state="active"] {
+  background-color: #234447;
+  color: #a6e2e3;
+}
+
+html[data-theme="dark"] .markdown-toolbar button[data-format-state="mixed"] {
+  background-color: #4a3d25;
+  color: #f3d58c;
+}
+
 .main-container-editor-header-light {
   background-color: #f1f5f9;
   color: #374151;

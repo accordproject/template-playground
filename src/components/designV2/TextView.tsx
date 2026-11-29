@@ -6,11 +6,20 @@ import {
   useMarkdownEditorContext,
   type MarkdownEditorCommands,
 } from "../../contexts/MarkdownEditorContext";
+import type { FormattingStatus } from "../../utils/markdownFormattingState";
 import HelpRail, { HelpRailReopen, type ChecklistItem } from "./HelpRail";
 import PreviewToggle from "./PreviewToggle";
 import PreviewPane from "./PreviewPane";
 import useDesignV2Store from "../../store/designV2Store";
 import { TEXT } from "./constants";
+
+const getAriaPressed = (
+  state: FormattingStatus | undefined
+): boolean | "mixed" | undefined => {
+  if (state === undefined || state === "unavailable") return undefined;
+  if (state === "mixed") return "mixed";
+  return state === "active";
+};
 
 /**
  * Formatting buttons of the text editor. They call the same commands the
@@ -18,24 +27,36 @@ import { TEXT } from "./constants";
  * behave exactly as in the old layout; only the look is new.
  */
 const TextToolbar = () => {
-  const { commands } = useMarkdownEditorContext();
+  const { commands, formattingState } = useMarkdownEditorContext();
+  const formattingStateByCommand: Partial<
+    Record<keyof MarkdownEditorCommands, FormattingStatus>
+  > = {
+    toggleHeading1: formattingState.heading1,
+    toggleHeading2: formattingState.heading2,
+    toggleUnorderedList: formattingState.unorderedList,
+  };
   const run = (key: keyof MarkdownEditorCommands) => () => commands?.[key]();
   return (
     <div className="nd-text-toolbar" role="toolbar" aria-label={TEXT.toolbarLabel}>
-      {TEXT.toolbar.map(({ key, label, title, className }) => (
-        <Button
-          key={key}
-          type="text"
-          size="small"
-          className={className}
-          title={title}
-          aria-label={title}
-          disabled={!commands}
-          onClick={run(key)}
-        >
-          {label}
-        </Button>
-      ))}
+      {TEXT.toolbar.map(({ key, label, title, className }) => {
+        const state = formattingStateByCommand[key];
+        return (
+          <Button
+            key={key}
+            type="text"
+            size="small"
+            className={className}
+            title={title}
+            aria-label={title}
+            disabled={!commands}
+            data-format-state={state}
+            aria-pressed={getAriaPressed(state)}
+            onClick={run(key)}
+          >
+            {label}
+          </Button>
+        );
+      })}
     </div>
   );
 };
