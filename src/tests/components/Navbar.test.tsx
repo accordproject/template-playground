@@ -42,15 +42,20 @@ describe("Navbar", () => {
     });
   });
 
-  it("themes Help dropdown according to app light/dark mode", () => {
+  it("themes Help dropdown in light mode", () => {
     useAppStore.setState({ backgroundColor: "#ffffff" });
     renderNavbar();
 
     fireEvent.click(screen.getByRole("button", { name: /Help/i }));
     const lightMenu = screen.getByTestId("navbar-dropdown-menu");
     expect(getComputedStyle(lightMenu).backgroundColor).toBe("rgb(255, 255, 255)");
+  });
 
+  it("themes Help dropdown in dark mode", () => {
     useAppStore.setState({ backgroundColor: "#121212" });
+    renderNavbar();
+
+    fireEvent.click(screen.getByRole("button", { name: /Help/i }));
     const darkMenu = screen.getByTestId("navbar-dropdown-menu");
     expect(getComputedStyle(darkMenu).backgroundColor).toBe("rgb(31, 31, 31)");
   });
