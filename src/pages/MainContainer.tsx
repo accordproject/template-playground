@@ -33,16 +33,14 @@ const MainContainer = () => {
 
     try {
       setIsDownloading(true);
-      
-      /* 
-       * Store original styles and force white background / black text
-       * for PDF export to ensure readability.
+
+      /*
+       * Clone the preview element off-screen and force white background / black text
+       * on the clone so the visible preview never changes theme or gets stuck on failure.
        */
-      const originalBg = element.style.backgroundColor;
-      const originalColor = element.style.color;
-      
-      element.style.backgroundColor = '#ffffff';
-      element.style.color = '#000000';
+      const exportElement = element.cloneNode(true) as HTMLElement;
+      exportElement.style.backgroundColor = '#ffffff';
+      exportElement.style.color = '#000000';
 
       const options = {
         margin: 10,
@@ -57,11 +55,7 @@ const MainContainer = () => {
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       } as const;
 
-      await html2pdf().set(options).from(element).save();
-      
-      // Restore original styles
-      element.style.backgroundColor = originalBg;
-      element.style.color = originalColor;
+      await html2pdf().set(options).from(exportElement).save();
 
     } catch (error) {
       console.error("PDF generation failed:", error);
