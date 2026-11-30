@@ -348,14 +348,24 @@ export function insertMarkdownLinkOrImage(
   );
 
   // Place cursor inside the URL parentheses
-  const openParenIndex = textToInsert.indexOf("(");
+  const openParenIndex = textToInsert.lastIndexOf("](") + 1;
   if (openParenIndex !== -1) {
-    const cursorColumn = selection.startColumn + openParenIndex + 1;
+    const textBeforeCursor = textToInsert.slice(0, openParenIndex + 1);
+    const linesBeforeCursor = textBeforeCursor.split(/\r\n|\r|\n/);
+
+    const cursorLineNumber =
+      selection.startLineNumber + linesBeforeCursor.length - 1;
+
+    const cursorColumn =
+      linesBeforeCursor.length === 1
+        ? selection.startColumn + linesBeforeCursor[0].length
+        : linesBeforeCursor[linesBeforeCursor.length - 1].length + 1;
+
     editorInstance.setSelection(
       new Selection(
-        selection.startLineNumber,
+        cursorLineNumber,
         cursorColumn,
-        selection.startLineNumber,
+        cursorLineNumber,
         cursorColumn
       )
     );
