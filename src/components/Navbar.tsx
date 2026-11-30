@@ -14,7 +14,7 @@ import {
   ExclamationCircleOutlined,
 } from "@ant-design/icons";
 import { FaDiscord } from 'react-icons/fa';
-import { message, Modal } from "antd";
+import { message, Modal, ConfigProvider, theme } from "antd";
 import useAppStore from "../store/store";
 import { shallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
@@ -29,6 +29,7 @@ interface DropdownProps {
 
 const Dropdown = ({ children, overlay, trigger, className = "" }: DropdownProps) => {
   const [isOpen, setIsOpen] = useState(false);
+  const { token } = theme.useToken();
 
   const handleClick = () => {
     if (trigger.includes("click")) {
@@ -63,7 +64,16 @@ const Dropdown = ({ children, overlay, trigger, className = "" }: DropdownProps)
             className="fixed inset-0 z-10" 
             onClick={() => setIsOpen(false)}
           />
-          <div className="absolute top-full left-0 z-20 mt-1 min-w-48 bg-white dark:bg-gray-800 rounded-md shadow-lg border border-gray-200 dark:border-gray-700">
+          <div
+            data-testid="navbar-dropdown-menu"
+            className="absolute top-full left-0 z-20 mt-1 min-w-48"
+            style={{
+              backgroundColor: token.colorBgElevated,
+              border: `1px solid ${token.colorBorderSecondary}`,
+              borderRadius: token.borderRadiusLG,
+              boxShadow: token.boxShadowSecondary,
+            }}
+          >
             {overlay}
           </div>
         </>
@@ -91,11 +101,24 @@ const MenuItem = ({
   href?: string;
   className?: string;
 }) => {
-  const baseClasses = `px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer flex items-center space-x-2 ${className}`;
+  const { token } = theme.useToken();
+  const [isHovered, setIsHovered] = useState(false);
+  const baseClasses = `px-4 py-2 text-sm cursor-pointer flex items-center space-x-2 ${className}`;
+  const itemStyle: React.CSSProperties = {
+    color: token.colorText,
+    backgroundColor: isHovered ? token.controlItemBgHover : "transparent",
+  };
 
   if (to) {
     return (
-      <Link to={to} className={baseClasses} onClick={onClick}>
+      <Link
+        to={to}
+        className={baseClasses}
+        style={itemStyle}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onClick={onClick}
+      >
         {children}
       </Link>
     );
@@ -108,6 +131,9 @@ const MenuItem = ({
         target="_blank"
         rel="noopener noreferrer"
         className={baseClasses}
+        style={itemStyle}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
         onClick={onClick}
       >
         {children}
@@ -118,7 +144,10 @@ const MenuItem = ({
   return (
     <button
       type="button"
-      className={`w-full text-left bg-transparent border-none ${baseClasses}`}
+      className={`w-full text-left border-none ${baseClasses}`}
+      style={itemStyle}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={onClick}
     >
       {children}
@@ -134,14 +163,23 @@ const MenuItemGroup = ({
   title: string; 
   children: React.ReactNode;
   className?: string;
-}) => (
-  <div className={className}>
-    <div className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide border-b border-gray-200 dark:border-gray-700">
-      {title}
+}) => {
+  const { token } = theme.useToken();
+  return (
+    <div className={className}>
+      <div
+        className="px-4 py-2 text-xs font-semibold uppercase tracking-wide"
+        style={{
+          color: token.colorTextSecondary,
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        }}
+      >
+        {title}
+      </div>
+      {children}
     </div>
-    {children}
-  </div>
-);
+  );
+};
 
 const Button = ({ 
   children, 
@@ -205,7 +243,7 @@ function Navbar() {
   const screens = useBreakpoint();
   const location = useLocation();
 
-  const { samples, loadSample, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs } =
+  const { samples, loadSample, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs, backgroundColor } =
     useStoreWithEqualityFn(
       useAppStore,
       (state) => ({
@@ -216,9 +254,11 @@ function Navbar() {
         editorModelCto: state.editorModelCto,
         editorAgreementData: state.editorAgreementData,
         editorLogicTs: state.editorLogicTs,
+        backgroundColor: state.backgroundColor,
       }),
       shallow
     );
+  const isDarkMode = backgroundColor === "#121212";
 
   const performLoadSample = useCallback(
     async (name: string) => {
@@ -362,7 +402,12 @@ function Navbar() {
   const isLearnPage = location.pathname.startsWith("/learn");
 
   return (
-    <div className={`fixed top-0 left-0 right-0 z-50 h-16 flex items-center ${
+    <ConfigProvider
+      theme={{
+        algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+      }}
+    >
+      <div className={`fixed top-0 left-0 right-0 z-50 h-16 flex items-center ${
       screens.lg ? "px-10" : screens.md ? "px-2.5" : "px-2.5"
     }`} style={{ backgroundColor: colors.navy }}>
       <div
@@ -495,6 +540,7 @@ function Navbar() {
         </div>
       </div>
     </div>
+    </ConfigProvider>
   );
 }
 

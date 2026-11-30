@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import Navbar from "../../components/Navbar";
 import { MemoryRouter } from "react-router-dom";
+import useAppStore from "../../store/store";
 
 const renderNavbar = () => {
   render(
@@ -39,5 +40,18 @@ describe("Navbar", () => {
     expect(homeMenuItem).not.toHaveStyle({
       backgroundColor: "rgba(255, 255, 255, 0.1)",
     });
+  });
+
+  it("themes Help dropdown according to app light/dark mode", () => {
+    useAppStore.setState({ backgroundColor: "#ffffff" });
+    renderNavbar();
+
+    fireEvent.click(screen.getByRole("button", { name: /Help/i }));
+    const lightMenu = screen.getByTestId("navbar-dropdown-menu");
+    expect(getComputedStyle(lightMenu).backgroundColor).toBe("rgb(255, 255, 255)");
+
+    useAppStore.setState({ backgroundColor: "#121212" });
+    const darkMenu = screen.getByTestId("navbar-dropdown-menu");
+    expect(getComputedStyle(darkMenu).backgroundColor).toBe("rgb(31, 31, 31)");
   });
 });
