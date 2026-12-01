@@ -332,6 +332,8 @@ export const TEXT = {
   copied: "text.md copied",
   copyFailed: "Couldn't copy — the clipboard is not available here",
   ok: "✓ renders",
+  /** Shown instead of the ✓ while model.cto or data.json has errors. */
+  notChecked: "○ not checked — fix model or data first",
   error: "✕ error",
   toolbarLabel: "Formatting",
   /** Buttons map onto the legacy markdown editor commands. */
@@ -345,7 +347,11 @@ export const TEXT = {
   ],
   help: {
     checklistTitle: "THIS STEP NEEDS",
-    checks: { renders: "the text renders" },
+    checks: {
+      renders: "the text renders",
+      /** Tag on the render check while model.cto or data.json has errors. */
+      needsData: "fix Data step",
+    },
     why: {
       note:
         "This is what a human signs or an agent reads. Every variable resolves against the data model, so a typo surfaces here long before execution.",
