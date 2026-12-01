@@ -171,6 +171,17 @@ describe('SimulateView', () => {
         expect(message.error).not.toHaveBeenCalled();
       });
 
+      it('copies the original request text when JSON parsing failed', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.assign(navigator, { clipboard: { writeText } });
+        useAppStore.setState({ executionHistory: [initRun, okRun, parseFailedRun] });
+        useDesignV2Store.setState({ selectedRunId: parseFailedRun.id });
+        render(<SimulateView />);
+        await act(() => { fireEvent.click(copyButton()); return Promise.resolve(); });
+        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(writeText).toHaveBeenCalledWith(parseFailedRun.requestText);
+      });
+
       it('allows a successful retry after a rejected write', async () => {
         const writeText = vi.fn()
           .mockRejectedValueOnce(new DOMException('Clipboard denied', 'NotAllowedError'))
