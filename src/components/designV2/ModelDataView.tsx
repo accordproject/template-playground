@@ -92,6 +92,25 @@ export const errorPane = (error: string | undefined): "model" | "data" | "text" 
   return "data";
 };
 
+const paneErrors = (error: string | undefined): { model?: string; data?: string } => {
+  if (!error) return {};
+  const parts = error
+    .split(/\n(?=Error:|TypeError:|SyntaxError:|ReferenceError:)/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const modelParts: string[] = [];
+  const dataParts: string[] = [];
+  for (const part of parts) {
+    const pane = errorPane(part);
+    if (pane === "model") modelParts.push(part);
+    else if (pane === "data") dataParts.push(part);
+  }
+  return {
+    model: modelParts.length > 0 ? modelParts.join("\n") : undefined,
+    data: dataParts.length > 0 ? dataParts.join("\n") : undefined,
+  };
+};
+
 /**
  * Step "Data": model and data, side by side.
  *
@@ -126,9 +145,7 @@ export const ModelDataView = () => {
   const openCount = Number(panes.model) + Number(panes.data);
   const closedPanes = (["model", "data"] as const).filter((pane) => !panes[pane]);
 
-  const failing = errorPane(error);
-  const modelError = failing === "model" ? error : undefined;
-  const dataError = failing === "data" ? error : undefined;
+  const { model: modelError, data: dataError } = paneErrors(error);
 
   const formatModel = () => {
     try {
@@ -180,9 +197,11 @@ export const ModelDataView = () => {
   const checklist: ChecklistItem[] = [
     { label: checks.modelParses, tone: modelError ? "error" : "done" },
     // Without a parsing model the data cannot be checked against anything.
-    modelError
-      ? { label: checks.dataValid, tone: "todo", tag: checks.needsModel }
-      : { label: checks.dataValid, tone: dataError ? "error" : "done" },
+    dataError
+      ? { label: checks.dataValid, tone: "error" }
+      : modelError
+        ? { label: checks.dataValid, tone: "todo", tag: checks.needsModel }
+        : { label: checks.dataValid, tone: "done" },
   ];
 
   return (

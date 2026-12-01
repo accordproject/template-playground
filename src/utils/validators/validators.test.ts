@@ -33,6 +33,20 @@ concept Person {
     ).rejects.toThrow('Invalid CTO model');
   });
 
+  it('should report both JSON and CTO errors when both are invalid', async () => {
+    const invalidModel = 'namespace invalid syntax here';
+    let caught: unknown;
+    try {
+      await validateBeforeRebuild(validTemplate, invalidModel, '{invalid json}');
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    const message = (caught as Error).message;
+    expect(message).toContain('Invalid JSON data:');
+    expect(message).toContain('\nError: Invalid CTO model:');
+  });
+
   it('rejects a model that imports an unbundled external namespace', async () => {
     const modelWithExternalImport = `namespace example@1.0.0
 

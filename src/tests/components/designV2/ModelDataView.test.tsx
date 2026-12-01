@@ -103,6 +103,17 @@ describe('ModelDataView', () => {
     expect(pane(MODEL_DATA.model.paneLabel).getByText(MODEL_DATA.model.ok)).toBeInTheDocument();
   });
 
+  it('routes concurrent JSON and CTO errors to their respective panes', () => {
+    useAppStore.setState({
+      error: 'Error: Invalid JSON data: Unexpected token\nError: Invalid CTO model: Line 3 column 5',
+    });
+    render(<ModelDataView />);
+    const model = pane(MODEL_DATA.model.paneLabel);
+    const data = pane(MODEL_DATA.data.paneLabel);
+    expect(model.getByText(MODEL_DATA.error)).toHaveAttribute('title', 'Error: Invalid CTO model: Line 3 column 5');
+    expect(data.getByText(MODEL_DATA.error)).toHaveAttribute('title', 'Error: Invalid JSON data: Unexpected token');
+  });
+
   it("routes the template engine's @template error to the model pane", () => {
     useAppStore.setState({ error: 'Failed to find a concept with the @template decorator.' });
     render(<ModelDataView />);

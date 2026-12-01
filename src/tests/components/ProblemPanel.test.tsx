@@ -146,6 +146,21 @@ describe("ProblemPanel", () => {
     expect(screen.getByText("Concerto Model")).toBeInTheDocument();
   });
 
+  it("should display both JSON Data and Concerto Model errors when both fail", () => {
+    useAppStore.setState({
+      error: "Error: Invalid JSON data: Unexpected token\nError: Invalid CTO model: Line 2 column 1",
+      backgroundColor: '#ffffff',
+      textColor: '#000000'
+    });
+
+    render(<ProblemPanel />);
+
+    expect(screen.getByText("JSON Data")).toBeInTheDocument();
+    expect(screen.getByText("Concerto Model")).toBeInTheDocument();
+    expect(screen.getByText(/Invalid JSON data: Unexpected token/)).toBeInTheDocument();
+    expect(screen.getByText(/Invalid CTO model: Line 2 column 1/)).toBeInTheDocument();
+  });
+
   it("should render clickable problems with correct role and tabIndex", () => {
     useAppStore.setState({ 
       error: "Error: Test error\nLine 10",
