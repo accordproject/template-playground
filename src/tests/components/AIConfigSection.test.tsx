@@ -515,7 +515,6 @@ describe('AIConfigSection', () => {
     expect(apiKeyInput.type).toBe('password');
   });
 
-  // ── Advanced Settings toggle ───────────────────────────────────────────────
   it.each(['50000', '-5'])(
     'disables save when Max Tokens is outside the allowed range (%s)',
     async (maxTokens) => {
@@ -563,6 +562,8 @@ describe('AIConfigSection', () => {
       ).toBeInTheDocument();
     }
   );
+
+  // ── Advanced Settings toggle ───────────────────────────────────────────────
   it('shows advanced settings section when toggle is clicked', async () => {
     await act(async () => {
       render(<AIConfigSection />);

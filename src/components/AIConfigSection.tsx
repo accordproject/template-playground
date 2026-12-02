@@ -198,8 +198,8 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       localStorage.removeItem('aiCustomEndpoint');
     }
 
-    if (maxTokens) {
-      localStorage.setItem('aiResMaxTokens', maxTokens);
+    if (parsedMaxTokens !== undefined) {
+      localStorage.setItem('aiResMaxTokens', String(parsedMaxTokens));
     } else {
       localStorage.removeItem('aiResMaxTokens');
     }
