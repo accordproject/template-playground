@@ -184,11 +184,10 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   }, [capabilities]);
 
   const handleSave = async () => {
-   if (isMaxTokensInvalid) {
-    return;
-  }
-
-  setIsEncrypting(true);
+    if (isMaxTokensInvalid) {
+      return;
+    }
+    setIsEncrypting(true);
 
     localStorage.setItem('aiProvider', provider);
     localStorage.setItem('aiModel', model);
@@ -266,7 +265,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       config.customEndpoint = customEndpoint;
     }
 
-    if (parsedMaxTokens !== undefined) {
+    if (parsedMaxTokens) {
       config.maxTokens = parsedMaxTokens;
     }
 
@@ -334,8 +333,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       setAIConfig(null);
     }
   };
-  const parsedMaxTokens =
-    maxTokens.trim() === '' ? undefined : Number(maxTokens);
+  const parsedMaxTokens = maxTokens.trim() ? Number(maxTokens) : undefined;
   const isMaxTokensInvalid =
     parsedMaxTokens !== undefined &&
     (!Number.isInteger(parsedMaxTokens) ||
@@ -400,9 +398,9 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
               max={32000}
             />
             {isMaxTokensInvalid && (
-              <div style={{ color: '#ff4d4f', fontSize: '12px', marginTop: '4px' }}>
+              <Text type="danger" style={{ display: 'block', marginTop: 4 }}>
                 Max Tokens must be an integer between 1 and 32,000.
-              </div>
+              </Text>
             )}
           </Form.Item>
 
