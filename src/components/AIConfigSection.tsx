@@ -336,9 +336,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   const parsedMaxTokens = maxTokens.trim() ? Number(maxTokens) : undefined;
   const isMaxTokensInvalid =
     parsedMaxTokens !== undefined &&
-    (!Number.isInteger(parsedMaxTokens) ||
-      parsedMaxTokens < 1 ||
-      parsedMaxTokens > 32000);
+    !(Number.isInteger(parsedMaxTokens) && parsedMaxTokens >= 1 && parsedMaxTokens <= 32000);
 
   const isSaveDisabled = isEncrypting || !provider || !model ||
     (availableModels.length > 0 && !availableModels.includes(model)) ||
