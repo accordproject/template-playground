@@ -1,4 +1,5 @@
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
+import { getHorizontalPanelSizes } from '../utils/panelSizes';
 import AgreementData from "../editors/editorsContainer/AgreementData";
 import TemplateModel from "../editors/editorsContainer/TemplateModel";
 import TemplateMarkdown from "../editors/editorsContainer/TemplateMarkdown";
@@ -123,32 +124,22 @@ const MainContainer = () => {
 
   const panelKey = `${String(isModelCollapsed)}-${String(isTemplateCollapsed)}-${String(isDataCollapsed)}`;
 
-  const getPanelDefaultSize = (panelId: 'editors' | 'logic' | 'runner' | 'preview') => {
-    switch (panelId) {
-      case 'editors':
-        return activeLogicWorkspace 
-          ? (isPreviewVisible || activeRunnerWorkspace ? 35 : 50) 
-          : (isPreviewVisible || activeRunnerWorkspace ? 62.5 : 100);
-      case 'logic':
-        return isEditorsVisible 
-          ? (isPreviewVisible || activeRunnerWorkspace ? 35 : 50) 
-          : (isPreviewVisible || activeRunnerWorkspace ? 50 : 100);
-      case 'runner':
-      case 'preview':
-        return activeLogicWorkspace 
-          ? (isEditorsVisible ? 30 : 50) 
-          : (isEditorsVisible ? 37.5 : 100);
-      default:
-        return 100;
-    }
-  };
+  // Default sizes for every visible horizontal panel, including the AI panel,
+  // normalised so they always sum to 100 (see utils/panelSizes.ts).
+  const panelSizes = getHorizontalPanelSizes({
+    editors: isEditorsVisible,
+    logic: activeLogicWorkspace,
+    runner: activeRunnerWorkspace,
+    preview: isPreviewVisible,
+    ai: isAIChatOpen,
+  });
 
   return (
     <div className="main-container main-container-root" style={{ backgroundColor }}>
       <SandboxFrame />
       <PanelGroup key={horizontalPanelKey} direction="horizontal" className="main-container-panel-group">
         {isEditorsVisible && (
-            <Panel id="panel-editors" order={1} defaultSize={getPanelDefaultSize('editors')} minSize={20}>
+            <Panel id="panel-editors" order={1} defaultSize={panelSizes.editors} minSize={20}>
               <div className="main-container-editors-panel" style={{ backgroundColor }}>
                 <PanelGroup key={panelKey} direction="vertical" className="main-container-editors-panel-group">
                   <Panel id="panel-model" order={1} minSize={3} maxSize={isModelCollapsed ? collapsedSize : 100} defaultSize={isModelCollapsed ? collapsedSize : expandedSize}>
@@ -253,7 +244,7 @@ const MainContainer = () => {
             <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
         )}
         {activeLogicWorkspace && (
-            <Panel id="panel-logic-workspace" order={2} defaultSize={getPanelDefaultSize('logic')} minSize={20}>
+            <Panel id="panel-logic-workspace" order={2} defaultSize={panelSizes.logic} minSize={20}>
               <div className="main-container-editors-panel" style={{ backgroundColor }}>
                 <div className="main-container-editor-section">
                   <div className={`main-container-editor-header ${backgroundColor === '#ffffff' ? 'main-container-editor-header-light' : 'main-container-editor-header-dark'}`}>
@@ -272,7 +263,7 @@ const MainContainer = () => {
             <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
         )}
         {activeRunnerWorkspace && (
-            <Panel id="panel-runner-workspace" order={3} defaultSize={getPanelDefaultSize('runner')} minSize={20}>
+            <Panel id="panel-runner-workspace" order={3} defaultSize={panelSizes.runner} minSize={20}>
               <ContractRunnerPanel />
             </Panel>
         )}
@@ -280,7 +271,7 @@ const MainContainer = () => {
             <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
         )}
         {isPreviewVisible && (
-            <Panel id="panel-preview-workspace" order={4} defaultSize={getPanelDefaultSize('preview')} minSize={20}>
+            <Panel id="panel-preview-workspace" order={4} defaultSize={panelSizes.preview} minSize={20}>
               <div className="main-container-preview-panel tour-preview-panel" style={{ backgroundColor: previewBackgroundColor }}>
                 <div className={`main-container-preview-header ${backgroundColor === '#ffffff' ? 'main-container-preview-header-light' : 'main-container-preview-header-dark'}`} style={{ backgroundColor: previewHeaderColor }}>
                   <span>Preview</span>
@@ -309,7 +300,7 @@ const MainContainer = () => {
             <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
         )}
         {isAIChatOpen && (
-            <Panel id="panel-ai-chat" order={4} defaultSize={30} minSize={20}>
+            <Panel id="panel-ai-chat" order={5} defaultSize={panelSizes.ai} minSize={20}>
               <AIChatPanel />
             </Panel>
         )}

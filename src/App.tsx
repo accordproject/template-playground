@@ -136,7 +136,7 @@ const App = () => {
                 ) : (
                 <>
                   <PlaygroundSidebar />
-                  <Content style={{ marginLeft: "64px" }}>
+                  <Content style={{ marginLeft: "64px", minWidth: 0 }}>
                     {loading ? (
                       <div className="app-content-loading">
                         <Spinner />

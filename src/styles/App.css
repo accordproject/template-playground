@@ -10,6 +10,7 @@
 
 .app-main-content {
   @apply h-full;
+  min-width: 0;
 }
 
 .app-spinner-container {
