@@ -141,6 +141,15 @@ describe('ModelDataView', () => {
     expect(setData).toHaveBeenCalledWith(pretty);
   });
 
+  it('"format" preserves integers larger than Number.MAX_SAFE_INTEGER', () => {
+    useAppStore.setState({ editorAgreementData: '{"invoiceId":9007199254740993}' });
+    render(<ModelDataView />);
+    fireEvent.click(pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: MODEL_DATA.format }));
+    const expected = '{\n  "invoiceId": 9007199254740993\n}';
+    expect(useAppStore.getState().editorAgreementData).toBe(expected);
+    expect(setData).toHaveBeenCalledWith(expected);
+  });
+
   it('"format" is disabled when data or model editor is empty', () => {
     useAppStore.setState({ editorAgreementData: '   ', editorModelCto: '   ' });
     render(<ModelDataView />);
