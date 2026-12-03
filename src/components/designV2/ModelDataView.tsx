@@ -6,6 +6,7 @@ import useDesignV2Store, { type ModelDataPane } from "../../store/designV2Store"
 import TemplateModel from "../../editors/editorsContainer/TemplateModel";
 import AgreementData from "../../editors/editorsContainer/AgreementData";
 import { formatConcertoModel } from "../../utils/formatConcertoModel";
+import { formatJson } from "../../utils/formatJson";
 import HelpRail, { HelpRailReopen, type ChecklistItem } from "./HelpRail";
 import PreviewToggle from "./PreviewToggle";
 import PreviewPane from "./PreviewPane";
@@ -152,7 +153,7 @@ export const ModelDataView = () => {
 
   const formatData = () => {
     try {
-      const formatted = JSON.stringify(JSON.parse(editorAgreementData), null, 2);
+      const formatted = formatJson(editorAgreementData);
       setEditorAgreementData(formatted);
       void setData(formatted);
     } catch {
