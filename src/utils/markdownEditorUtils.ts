@@ -348,8 +348,10 @@ export function insertMarkdownLinkOrImage(
   );
 
   // Place cursor inside the URL parentheses
-  const openParenIndex = textToInsert.lastIndexOf("](") + 1;
-  if (openParenIndex !== -1) {
+  const markdownLinkIndex = textToInsert.lastIndexOf("](");
+
+  if (markdownLinkIndex !== -1) {
+    const openParenIndex = markdownLinkIndex + 1;
     const textBeforeCursor = textToInsert.slice(0, openParenIndex + 1);
     const linesBeforeCursor = textBeforeCursor.split(/\r\n|\r|\n/);
 

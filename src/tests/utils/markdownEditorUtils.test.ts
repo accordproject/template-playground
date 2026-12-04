@@ -27,33 +27,58 @@ describe("insertMarkdownLinkOrImage", () => {
     expect(mockEditor.executeEdits).toHaveBeenCalled();
 
     expect(mockEditor.setSelection).toHaveBeenCalledWith(
-        new Selection(2, 26, 2, 26)
+      new Selection(2, 26, 2, 26)
     );
   });
-});
-it("places the cursor inside the URL parentheses for multiline image text", () => {
-  const selection = new Selection(1, 1, 2, 24);
 
-  const mockEditor = {
-    getModel: vi.fn().mockReturnValue({}),
-    getSelection: vi.fn().mockReturnValue(selection),
-    executeEdits: vi.fn(),
-    setSelection: vi.fn(),
-    focus: vi.fn(),
-  };
+  it("places the cursor inside the URL parentheses for single-line text", () => {
+    const selection = new Selection(1, 5, 1, 10);
 
-  const selectedText =
-    "This is my first line.\nThis is my second line.";
+    const mockEditor = {
+      getModel: vi.fn().mockReturnValue({}),
+      getSelection: vi.fn().mockReturnValue(selection),
+      executeEdits: vi.fn(),
+      setSelection: vi.fn(),
+      focus: vi.fn(),
+    };
 
-  insertMarkdownLinkOrImage(
-    mockEditor as any,
-    selectedText,
-    true
-  );
+    insertMarkdownLinkOrImage(
+      mockEditor as any,
+      "Hello",
+      false
+    );
 
-  expect(mockEditor.executeEdits).toHaveBeenCalled();
+    expect(mockEditor.executeEdits).toHaveBeenCalled();
 
-  expect(mockEditor.setSelection).toHaveBeenCalledWith(
-    new Selection(2, 26, 2, 26)
-  );
+    expect(mockEditor.setSelection).toHaveBeenCalledWith(
+      new Selection(1, 13, 1, 13)
+    );
+  });
+
+  it("places the cursor inside the URL parentheses for multiline image text", () => {
+    const selection = new Selection(1, 1, 2, 24);
+
+    const mockEditor = {
+      getModel: vi.fn().mockReturnValue({}),
+      getSelection: vi.fn().mockReturnValue(selection),
+      executeEdits: vi.fn(),
+      setSelection: vi.fn(),
+      focus: vi.fn(),
+    };
+
+    const selectedText =
+      "This is my first line.\nThis is my second line.";
+
+    insertMarkdownLinkOrImage(
+      mockEditor as any,
+      selectedText,
+      true
+    );
+
+    expect(mockEditor.executeEdits).toHaveBeenCalled();
+
+    expect(mockEditor.setSelection).toHaveBeenCalledWith(
+      new Selection(2, 26, 2, 26)
+    );
+  });
 });
