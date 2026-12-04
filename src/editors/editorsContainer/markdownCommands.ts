@@ -54,12 +54,12 @@ export function createMarkdownCommands(
     },
     toggleUnorderedList: () => {
       if (editorRef.current) {
-        applyLinePrefixToggle(editorRef.current, "-", ["1."]);
+        applyLinePrefixToggle(editorRef.current, "-", ["1.", "*", "+"]);
       }
     },
     toggleOrderedList: () => {
       if (editorRef.current) {
-        applyOrderedListToggle(editorRef.current, ["-"]);
+        applyOrderedListToggle(editorRef.current, ["-", "*", "+"]);
       }
     },
     insertImage: () => {

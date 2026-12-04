@@ -1,4 +1,12 @@
-import { lazy, Suspense, useMemo, useCallback, useEffect, MutableRefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+  MutableRefObject,
+} from "react";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
 import { useMonaco } from "@monaco-editor/react";
@@ -6,7 +14,17 @@ import { useCodeSelection } from "../components/CodeSelectionMenu";
 import type { editor } from "monaco-editor";
 import { registerAutocompletion } from "../ai-assistant/autocompletion";
 import { registerEditor, unregisterEditor } from "../utils/editorNavigation";
+import { useMarkdownEditorContext } from "../contexts/MarkdownEditorContext";
+import { getFormattingState } from "../utils/markdownFormattingState";
+import { getInclusiveLineRangeFromSelection } from "../utils/markdownEditorUtils";
 
+const UNAVAILABLE_FORMATTING_STATE = {
+  heading1: "unavailable",
+  heading2: "unavailable",
+  heading3: "unavailable",
+  unorderedList: "unavailable",
+  orderedList: "unavailable",
+} as const;
 
 const MonacoEditor = lazy(() =>
   import("@monaco-editor/react").then((mod) => ({ default: mod.Editor }))
@@ -24,6 +42,8 @@ export default function MarkdownEditor({
   editorRef?: MutableRefObject<editor.IStandaloneCodeEditor | null>;
 }) {
   const { handleSelection, MenuComponent } = useCodeSelection("markdown");
+  const { setFormattingState } = useMarkdownEditorContext();
+  const editorListenerCleanup = useRef<(() => void) | null>(null);
   const { backgroundColor, textColor, aiConfig, showLineNumbers } = useAppStore((state) => ({
     backgroundColor: state.backgroundColor,
     textColor: state.textColor,
@@ -82,13 +102,50 @@ export default function MarkdownEditor({
   }), [aiConfig?.enableInlineSuggestions, showLineNumbers]);
 
   const handleEditorDidMount = (editorInstance: editor.IStandaloneCodeEditor) => {
+    editorListenerCleanup.current?.();
+    editorListenerCleanup.current = null;
+
     if (editorRef) {
       editorRef.current = editorInstance;
     }
     registerEditor('template', editorInstance);
-    editorInstance.onDidChangeCursorSelection(() => {
-      handleSelection(editorInstance);
-    });
+
+    const updateFormattingState = () => {
+      const model = editorInstance.getModel();
+      const selection = editorInstance.getSelection();
+      if (!model || !selection) {
+        setFormattingState(UNAVAILABLE_FORMATTING_STATE);
+        return;
+      }
+
+      const selectedLines = getInclusiveLineRangeFromSelection(selection);
+      setFormattingState(getFormattingState(model.getValue(), selectedLines));
+    };
+
+    let updateScheduled = false;
+    let disposed = false;
+    const scheduleFormattingStateUpdate = () => {
+      if (updateScheduled || disposed) return;
+      updateScheduled = true;
+      queueMicrotask(() => {
+        updateScheduled = false;
+        if (!disposed) updateFormattingState();
+      });
+    };
+
+    const listeners = [
+      editorInstance.onDidChangeCursorSelection(() => {
+        handleSelection(editorInstance);
+        scheduleFormattingStateUpdate();
+      }),
+      editorInstance.onDidChangeModelContent(scheduleFormattingStateUpdate),
+      editorInstance.onDidChangeModel(scheduleFormattingStateUpdate),
+    ];
+    editorListenerCleanup.current = () => {
+      disposed = true;
+      listeners.forEach((listener) => listener.dispose());
+    };
+    updateFormattingState();
 
     if (monaco) {
       registerAutocompletion('markdown', monaco);
@@ -101,9 +158,12 @@ export default function MarkdownEditor({
 
   useEffect(() => {
     return () => {
+      editorListenerCleanup.current?.();
+      editorListenerCleanup.current = null;
+      setFormattingState(UNAVAILABLE_FORMATTING_STATE);
       unregisterEditor('template');
     };
-  }, []);
+  }, [setFormattingState]);
 
   const handleChange = useCallback(
     (val: string | undefined) => {

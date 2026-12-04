@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { act } from 'react-dom/test-utils';
+import type { ReactNode } from "react";
 import { message } from 'antd';
 import '@testing-library/jest-dom';
 import { TextView } from '../../../components/designV2/TextView';
@@ -8,6 +9,36 @@ import { HELP_RAIL, TEXT } from '../../../components/designV2/constants';
 import useAppStore from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
 import * as latePayment from '../../../samples/latePaymentPenalty';
+
+const toolbarMock = vi.hoisted(() => ({
+  context: {
+    formattingState: {
+      heading1: "inactive",
+      heading2: "inactive",
+      heading3: "inactive",
+      unorderedList: "inactive",
+      orderedList: "inactive",
+    },
+    commands: {
+      toggleBold: vi.fn(),
+      toggleItalic: vi.fn(),
+      insertLink: vi.fn(),
+      toggleHeading1: vi.fn(),
+      toggleHeading2: vi.fn(),
+      toggleHeading3: vi.fn(),
+      toggleUnorderedList: vi.fn(),
+      toggleOrderedList: vi.fn(),
+      insertImage: vi.fn(),
+    },
+    setCommands: vi.fn(),
+    setFormattingState: vi.fn(),
+  },
+}));
+
+vi.mock('../../../contexts/MarkdownEditorContext', () => ({
+  MarkdownEditorProvider: ({ children }: { children: ReactNode }) => children,
+  useMarkdownEditorContext: () => toolbarMock.context,
+}));
 
 /*
  * Monaco is replaced by a plain div: the view under test is the chrome around
@@ -23,6 +54,14 @@ describe('TextView', () => {
   beforeEach(() => {
     useDesignV2Store.setState({ helpRailOpen: true });
     useAppStore.setState({ editorValue: latePayment.TEMPLATE, templateMarkdown: latePayment.TEMPLATE, error: undefined });
+    toolbarMock.context.formattingState = {
+      heading1: "inactive",
+      heading2: "inactive",
+      heading3: "inactive",
+      unorderedList: "inactive",
+      orderedList: "inactive",
+    };
+    vi.clearAllMocks();
   });
 
   const pane = () => within(screen.getByRole('region', { name: TEXT.paneLabel }));
@@ -36,6 +75,72 @@ describe('TextView', () => {
       expect(toolbar.getByRole('button', { name: button.title })).toBeInTheDocument();
     }
     expect(await pane().findByTestId('monaco-markdown')).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      heading1: "active",
+      heading2: "inactive",
+      unorderedList: "mixed",
+    },
+    {
+      heading1: "unavailable",
+      heading2: "active",
+      unorderedList: "inactive",
+    },
+    {
+      heading1: "mixed",
+      heading2: "unavailable",
+      unorderedList: "active",
+    },
+    {
+      heading1: "inactive",
+      heading2: "mixed",
+      unorderedList: "unavailable",
+    },
+  ])('maps supported formatting states to toolbar buttons: %o', (states) => {
+    toolbarMock.context.formattingState = {
+      ...toolbarMock.context.formattingState,
+      ...states,
+    };
+    render(<TextView />);
+
+    const toolbar = within(screen.getByRole('toolbar', { name: TEXT.toolbarLabel }));
+    const buttons = [
+      { title: "Heading 1", state: states.heading1 },
+      { title: "Heading 2", state: states.heading2 },
+      { title: "Bulleted list", state: states.unorderedList },
+    ];
+
+    for (const { title, state } of buttons) {
+      const button = toolbar.getByRole("button", { name: title });
+      expect(button).toHaveAttribute("data-format-state", state);
+      if (state === "unavailable") {
+        expect(button).not.toHaveAttribute("aria-pressed");
+        expect(button).toBeEnabled();
+      } else {
+        expect(button).toHaveAttribute(
+          "aria-pressed",
+          state === "mixed" ? "mixed" : String(state === "active")
+        );
+      }
+    }
+
+    for (const title of ["Bold", "Italic", "Insert link"]) {
+      const button = toolbar.getByRole("button", { name: title });
+      expect(button).not.toHaveAttribute("data-format-state");
+      expect(button).not.toHaveAttribute("aria-pressed");
+    }
+  });
+
+  it('preserves every Design V2 formatting command handler', () => {
+    render(<TextView />);
+    const toolbar = within(screen.getByRole('toolbar', { name: TEXT.toolbarLabel }));
+
+    for (const { key, title } of TEXT.toolbar) {
+      fireEvent.click(toolbar.getByRole("button", { name: title }));
+      expect(toolbarMock.context.commands[key]).toHaveBeenCalledOnce();
+    }
   });
 
   it('mirrors the store error in the status bar and the checklist', () => {
