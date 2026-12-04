@@ -15,6 +15,7 @@ export default function defineEditorThemes(monaco: Monaco): void {
     base: "vs" | "vs-dark",
     background: string,
     foreground: string,
+    lineHighlightBorder: string,
   ) => {
     monaco.editor.defineTheme(name, {
       base,
@@ -23,12 +24,12 @@ export default function defineEditorThemes(monaco: Monaco): void {
       colors: {
         "editor.background": background,
         "editor.foreground": foreground,
-        "editor.lineHighlightBorder": "#EDE8DC",
+        "editor.lineHighlightBorder": lineHighlightBorder,
         "editorGhostText.foreground": "#9c9a9a",
       },
     });
   };
 
-  defineTheme("lightTheme", "vs", "#ffffff", "#121212");
-  defineTheme("darkTheme", "vs-dark", "#121212", "#ffffff");
+  defineTheme("lightTheme", "vs", "#ffffff", "#121212", "#EDE8DC");
+  defineTheme("darkTheme", "vs-dark", "#121212", "#ffffff", "#2b3b42");
 }
