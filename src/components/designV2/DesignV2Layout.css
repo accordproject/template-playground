@@ -333,6 +333,8 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
 
 /* Illustration at the top of the card: line art in the accent colour on a tinted, faintly gridded ground */
 .nd-sample-art {
+  --nd-art-paper: #fff;
+  --nd-art-badge-ink: #fff;
   flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center;
   color: var(--nd-spine);
   background:
@@ -679,6 +681,8 @@ html[data-theme="dark"] .nd-help-how li { color: var(--nd-content); }
 html[data-theme="dark"] .nd-logic-chip,
 html[data-theme="dark"] .nd-check-icon { background: var(--nd-input-surface); color: var(--nd-text-3); }
 html[data-theme="dark"] .nd-sample-art {
+  --nd-art-paper: var(--nd-card);
+  --nd-art-badge-ink: var(--nd-navy);
   background:
     linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
