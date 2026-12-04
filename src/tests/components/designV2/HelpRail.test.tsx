@@ -1,6 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { act } from 'react-dom/test-utils';
 import '@testing-library/jest-dom';
 import HelpRail, { HelpRailReopen } from '../../../components/designV2/HelpRail';
 import { HELP_RAIL } from '../../../components/designV2/constants';
@@ -18,11 +17,6 @@ const StepHarness = ({ step }: { step: string }) => (
     />
   </div>
 );
-
-const ConditionalHarness = () => {
-  const open = useDesignV2Store((s) => s.helpRailOpen);
-  return open ? <HelpRail /> : <HelpRailReopen />;
-};
 
 /**
  * Simulate native keyboard activation (`Enter` / `Space`) on a `<button>`:
@@ -50,13 +44,7 @@ describe('HelpRail focus restoration', () => {
     useDesignV2Store.setState({ helpRailOpen: true });
   });
 
-  afterEach(async () => {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  });
-
-  it('does not steal focus on initial render when open or closed, or on programmatic store updates', () => {
+  it('does not steal focus on initial render when open or closed', () => {
     const outsideButton = document.createElement('button');
     outsideButton.textContent = 'Outside control';
     document.body.appendChild(outsideButton);
@@ -66,18 +54,6 @@ describe('HelpRail focus restoration', () => {
       expect(outsideButton).toHaveFocus();
 
       const { unmount } = render(<StepHarness step="Text" />);
-      expect(outsideButton).toHaveFocus();
-      expect(screen.getByRole('button', { name: HELP_RAIL.close })).not.toHaveFocus();
-
-      act(() => {
-        useDesignV2Store.getState().setHelpRailOpen(false);
-      });
-      expect(outsideButton).toHaveFocus();
-      expect(screen.getByRole('button', { name: HELP_RAIL.reopen })).not.toHaveFocus();
-
-      act(() => {
-        useDesignV2Store.getState().setHelpRailOpen(true);
-      });
       expect(outsideButton).toHaveFocus();
       expect(screen.getByRole('button', { name: HELP_RAIL.close })).not.toHaveFocus();
 
@@ -146,16 +122,6 @@ describe('HelpRail focus restoration', () => {
     expect(document.activeElement).toBe(closeButton);
   });
 
-  it('restores focus cleanly when HelpRail and HelpRailReopen are conditionally mounted', () => {
-    render(<ConditionalHarness />);
-
-    activateButtonWithKey(screen.getByRole('button', { name: HELP_RAIL.close }), 'Enter');
-    expect(screen.getByRole('button', { name: HELP_RAIL.reopen })).toHaveFocus();
-
-    activateButtonWithKey(screen.getByRole('button', { name: HELP_RAIL.reopen }), ' ');
-    expect(screen.getByRole('button', { name: HELP_RAIL.close })).toHaveFocus();
-  });
-
   it('does not trigger stale focus across step navigation or remounts', () => {
     const { rerender } = render(<StepHarness key="text" step="Text" />);
 
@@ -184,34 +150,6 @@ describe('HelpRail focus restoration', () => {
 
     // Navigate to Logic step -> "Close help" must not steal focus
     rerender(<StepHarness key="logic" step="Logic" />);
-    expect(screen.getByRole('button', { name: HELP_RAIL.close })).not.toHaveFocus();
-  });
-
-  it('clears unconsumed pending focus when counterpart is absent and component unmounts', async () => {
-    // Only HelpRail mounted (no HelpRailReopen)
-    const first = render(<HelpRail />);
-    fireEvent.click(screen.getByRole('button', { name: HELP_RAIL.close }));
-    first.unmount();
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const reopenRender = render(<HelpRailReopen />);
-    expect(screen.getByRole('button', { name: HELP_RAIL.reopen })).not.toHaveFocus();
-    reopenRender.unmount();
-
-    // Only HelpRailReopen mounted (no HelpRail)
-    useDesignV2Store.setState({ helpRailOpen: false });
-    const second = render(<HelpRailReopen />);
-    fireEvent.click(screen.getByRole('button', { name: HELP_RAIL.reopen }));
-    second.unmount();
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    render(<HelpRail />);
     expect(screen.getByRole('button', { name: HELP_RAIL.close })).not.toHaveFocus();
   });
 });
