@@ -16,6 +16,7 @@ import {
   type LibraryTemplate,
 } from "../../utils/templateLibrary";
 import { IMPORT } from "./constants";
+import { hasUnsavedTemplateChanges } from "../../utils/templateChanges";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "unknown error");
 
@@ -29,14 +30,50 @@ const useImportTemplate = () => {
   const loadImportedTemplate = useAppStore((s) => s.loadImportedTemplate);
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
   const goNext = useDesignV2Store((s) => s.goNext);
+  const [modal, modalContext] = Modal.useModal();
   const [busy, setBusy] = useState(false);
   // Bumped by cancel(): an import that finishes after that must not touch the store or navigate.
   const generation = useRef(0);
+  const pendingConfirmation = useRef<{
+    destroy: () => void;
+    resolve: (confirmed: boolean) => void;
+  } | null>(null);
   const cancel = useCallback(() => {
     generation.current += 1;
     setBusy(false);
+    const pending = pendingConfirmation.current;
+    if (pending) {
+      pending.destroy();
+      pending.resolve(false);
+    }
   }, []);
   useEffect(() => cancel, [cancel]);
+
+  const confirmReplacement = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (confirmed: boolean) => {
+          if (settled) return;
+          settled = true;
+          pendingConfirmation.current = null;
+          resolve(confirmed);
+        };
+        const instance = modal.confirm({
+          title: IMPORT.confirmReplace.title,
+          content: IMPORT.confirmReplace.content,
+          okText: IMPORT.confirmReplace.ok,
+          cancelText: IMPORT.confirmReplace.cancel,
+          onOk: () => finish(true),
+          onCancel: () => finish(false),
+        });
+        pendingConfirmation.current = {
+          destroy: () => instance.destroy(),
+          resolve: finish,
+        };
+      }),
+    [modal]
+  );
 
   const run = useCallback(
     async (load: () => Promise<ImportedTemplate>): Promise<boolean> => {
@@ -45,6 +82,12 @@ const useImportTemplate = () => {
       try {
         const imported = await load();
         if (mine !== generation.current) return false;
+        const current = useAppStore.getState();
+        const currentSample = current.samples.find((sample) => sample.NAME === current.sampleName);
+        if (hasUnsavedTemplateChanges(current, currentSample)) {
+          const confirmed = await confirmReplacement();
+          if (!confirmed || mine !== generation.current) return false;
+        }
         /*
          * loadImportedTemplate replaces the sources and names the template
          * before its first await, so the selection is set with them, by the
@@ -69,9 +112,9 @@ const useImportTemplate = () => {
         if (mine === generation.current) setBusy(false);
       }
     },
-    [loadImportedTemplate, selectTemplate, goNext]
+    [confirmReplacement, loadImportedTemplate, selectTemplate, goNext]
   );
-  return { run, busy, cancel };
+  return { run, busy, cancel, modalContext };
 };
 
 interface LibraryModalProps {
@@ -87,7 +130,7 @@ interface LibraryModalProps {
  */
 const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
   const library = LIBRARIES[0];
-  const { run, busy, cancel } = useImportTemplate();
+  const { run, busy, cancel, modalContext } = useImportTemplate();
   const close = () => {
     cancel();
     onClose();
@@ -159,6 +202,7 @@ const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
 
   return (
     <Modal open={open} onCancel={close} footer={null} title={IMPORT.library.modalTitle} width={860} destroyOnClose>
+      {modalContext}
       <Space direction="vertical" size={12} style={{ width: "100%" }}>
         <Input.Search
           allowClear
@@ -234,7 +278,7 @@ const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
  * "Start with this template".
  */
 const ImportTemplates = () => {
-  const { run, busy } = useImportTemplate();
+  const { run, busy, modalContext } = useImportTemplate();
   const fileInput = useRef<HTMLInputElement>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
 
@@ -245,6 +289,7 @@ const ImportTemplates = () => {
 
   return (
     <Space direction="vertical" size={8} role="group" aria-label={IMPORT.groupLabel}>
+      {modalContext}
       <Typography.Text strong>{IMPORT.title}</Typography.Text>
       <Space size={12} wrap>
         <Button disabled={busy} onClick={() => setLibraryOpen(true)}>
