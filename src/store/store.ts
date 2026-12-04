@@ -1385,8 +1385,8 @@ const useAppStore = create<AppState>()(
                     templateToCompile.getModelManager(),
                     fqn,
                   ).getCompilationContext();
-                  // const declarationsStr = atob(SMART_LEGAL_CONTRACT_BASE64);
-                  const prependedText = `\n${contextStr}          `;
+                  // Template Engine wraps user code as `\n${this.context}\n${typescript}\n`
+                  const prependedText = `\n${contextStr}\n`;
                   lineOffset = prependedText.split("\n").length - 1;
                 }
               } catch (e) {
