@@ -241,4 +241,24 @@ describe('StartView', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText(/draft with ai/i)).not.toBeInTheDocument();
   });
+
+  it('uses themed CSS variables instead of hardcoded white fills or strokes in all SampleArt variants', () => {
+    render(<StartView />);
+    for (const card of [...START_SAMPLES, START_BLANK]) {
+      const article = screen.getByRole('article', { name: card.name });
+      const svg = article.querySelector('svg.nd-sample-art-svg');
+      expect(svg, card.name).not.toBeNull();
+
+      const elements = Array.from(svg!.querySelectorAll('*'));
+      const fills = elements.map((el) => el.getAttribute('fill')).filter((v): v is string => v !== null);
+      const strokes = elements.map((el) => el.getAttribute('stroke')).filter((v): v is string => v !== null);
+
+      for (const value of [...fills, ...strokes]) {
+        expect(value, card.name).not.toMatch(/^#fff(?:fff)?$/i);
+      }
+
+      expect(fills, card.name).toContain('var(--nd-art-paper)');
+      expect([...fills, ...strokes], card.name).toContain('var(--nd-art-badge-ink)');
+    }
+  });
 });

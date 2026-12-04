@@ -152,6 +152,32 @@ describe('LogicView', () => {
     for (const step of LOGIC.help.how) expect(rail().getByText(step)).toBeInTheDocument();
   });
 
+  it('renders distinct chip status icon classes for todo, error, and done states', () => {
+    useAppStore.setState({
+      modelCto: helloworld.MODEL,
+      compiledLogicJs: null,
+      compilationErrors: [{ message: "Cannot find name 'foo'." }],
+    });
+    const { unmount } = render(<LogicView />);
+
+    const typesIcon = pane().getByText(LOGIC.chips.types.label).closest('li')!.querySelector('.nd-check-icon')!;
+    expect(typesIcon).toHaveClass('nd-check-icon', 'nd-check-icon-todo');
+
+    const pairErrorIcon = pane().getByText(LOGIC.chips.pair.label).closest('li')!.querySelector('.nd-check-icon')!;
+    expect(pairErrorIcon).toHaveClass('nd-check-icon', 'nd-check-icon-error');
+    unmount();
+
+    useAppStore.setState({
+      modelCto: latePayment.MODEL,
+      compiledLogicJs: 'js',
+      compilationErrors: [],
+    });
+    render(<LogicView />);
+
+    const pairDoneIcon = pane().getByText(LOGIC.chips.pair.label).closest('li')!.querySelector('.nd-check-icon')!;
+    expect(pairDoneIcon).toHaveClass('nd-check-icon', 'nd-check-icon-done');
+  });
+
   describe('compiles on arrival', () => {
     it('compiles logic that was never compiled, so a template that ships logic opens compiled', () => {
       render(<LogicView />);
