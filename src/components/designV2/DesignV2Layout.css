@@ -773,6 +773,7 @@ html[data-theme="dark"] .nd-sim-pane-ok .nd-sim-tabs .ant-tabs-nav { background:
   .nd-view-simulate .nd-sim-pane { flex: none; }
   .nd-view-simulate .nd-sim-json { flex: none; height: 180px; }
   .nd-view-simulate .nd-sim-events .obligations-list-container { position: static; }
+  .nd-view-simulate .nd-sim-events .editorwrapper { height: 180px; }
 }
 /* Phones: the chip list takes a row of its own so each chip can wrap inside the card. */
 @media (max-width: 600px) {
