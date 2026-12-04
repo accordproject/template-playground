@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Button, Tabs } from "antd";
 import { CloseOutlined } from "@ant-design/icons";
 import useDesignV2Store from "../../store/designV2Store";
@@ -37,6 +38,23 @@ interface HelpRailProps {
 
 const TONE_ICON: Record<ChecklistTone, string> = { done: "✓", todo: "○", error: "✕" };
 
+type FocusTarget = "reopen" | "close";
+
+let pendingFocus: { target: FocusTarget; id: number } | null = null;
+let nextFocusId = 0;
+
+const requestFocus = (target: FocusTarget) => {
+  pendingFocus = { target, id: ++nextFocusId };
+};
+
+const deferClearPendingFocus = (target: FocusTarget) => {
+  if (pendingFocus?.target !== target) return;
+  const requestId = pendingFocus.id;
+  void Promise.resolve().then(() => {
+    if (pendingFocus?.id === requestId) pendingFocus = null;
+  });
+};
+
 /**
  * Chip that brings the help rail back once it has been closed.
  * Renders nothing while the rail is open; place it in the step's title row.
@@ -44,9 +62,30 @@ const TONE_ICON: Record<ChecklistTone, string> = { done: "✓", todo: "○", err
 export const HelpRailReopen = () => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const buttonRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!open && pendingFocus?.target === "reopen") {
+      pendingFocus = null;
+      buttonRef.current?.focus();
+      return;
+    }
+    if (open) {
+      deferClearPendingFocus("close");
+    }
+  }, [open]);
+
+  useEffect(() => () => deferClearPendingFocus("close"), []);
+
   if (open) return null;
+
+  const handleReopen = () => {
+    requestFocus("close");
+    setOpen(true);
+  };
+
   return (
-    <Button type="dashed" size="small" onClick={() => setOpen(true)}>
+    <Button ref={buttonRef} type="dashed" size="small" onClick={handleReopen}>
       {HELP_RAIL.reopen}
     </Button>
   );
@@ -62,6 +101,21 @@ export const HelpRailReopen = () => {
 const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const closeButtonRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (open && pendingFocus?.target === "close") {
+      pendingFocus = null;
+      closeButtonRef.current?.focus();
+      return;
+    }
+    if (!open) {
+      deferClearPendingFocus("reopen");
+    }
+  }, [open]);
+
+  useEffect(() => () => deferClearPendingFocus("reopen"), []);
+
   const done = checklist?.items.filter((item) => item.tone === "done").length ?? 0;
   if (!open) return null;
   const tabs = [
@@ -114,12 +168,16 @@ const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
             <span className="nd-mono nd-checklist-count">{HELP_RAIL.count(done, checklist.items.length)}</span>
           )}
           <Button
+            ref={closeButtonRef}
             type="text"
             size="small"
             className="nd-pane-close nd-help-close"
             aria-label={HELP_RAIL.close}
             icon={<CloseOutlined />}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              requestFocus("reopen");
+              setOpen(false);
+            }}
           />
         </div>
         <ul className="nd-checklist">
