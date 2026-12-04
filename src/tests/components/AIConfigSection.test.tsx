@@ -532,4 +532,48 @@ describe('AIConfigSection', () => {
     expect(screen.getByText('Max Tokens')).toBeInTheDocument();
     expect(screen.getByText('Show Full Prompts in Chat History')).toBeInTheDocument();
   });
+
+  // ── Custom endpoint inline validation ──────────────────────────────────────
+
+  it('shows inline validation error, skips fetchModels, and disables Save for insecure non-local HTTP endpoints', async () => {
+    const fetchMock = makeFetchMock(['gpt-4']);
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await act(async () => {
+      render(<AIConfigSection />);
+    });
+
+    await act(async () => {
+      fireEvent.change(providerSelect(), { target: { value: 'openai-compatible' } });
+    });
+
+    const endpointInput = screen.getByPlaceholderText('https://your-api-endpoint/v1');
+    const apiKeyInput = screen.getByPlaceholderText('Enter API key');
+
+    await act(async () => {
+      fireEvent.change(apiKeyInput, { target: { value: 'sk-test-key' } });
+      fireEvent.change(endpointInput, { target: { value: 'http://192.168.1.5:1234/v1' } });
+    });
+
+    expect(
+      screen.getByText('Custom API endpoint must use HTTPS for non-local hosts.')
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saveButton()).toBeDisabled();
+
+    // Switching to a valid loopback HTTP endpoint clears the error and fetches models
+    await act(async () => {
+      fireEvent.change(endpointInput, { target: { value: 'http://localhost:1234/v1' } });
+    });
+
+    expect(
+      screen.queryByText('Custom API endpoint must use HTTPS for non-local hosts.')
+    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost:1234/v1/models',
+        expect.any(Object)
+      );
+    }, WAIT);
+  });
 });
