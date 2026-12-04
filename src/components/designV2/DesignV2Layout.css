@@ -710,19 +710,24 @@ html[data-theme="dark"] .nd-logic-done-all,
 html[data-theme="dark"] .nd-logic-chip-tag-done,
 html[data-theme="dark"] .nd-status-ok,
 html[data-theme="dark"] .nd-check-done .nd-check-icon,
+html[data-theme="dark"] .nd-check-icon-done,
 html[data-theme="dark"] .nd-problem-pill-ok,
 html[data-theme="dark"] .nd-run-status-ok { color: #7dd9ad; }
 html[data-theme="dark"] .nd-check-done .nd-check-icon,
+html[data-theme="dark"] .nd-check-icon-done,
 html[data-theme="dark"] .nd-problem-pill-ok,
 html[data-theme="dark"] .nd-run-status-ok { background: #1d382f; }
 html[data-theme="dark"] .nd-check-error .nd-check-icon,
+html[data-theme="dark"] .nd-check-icon-error,
 html[data-theme="dark"] .nd-run-id-failed,
 html[data-theme="dark"] .nd-problem-pill-err,
 html[data-theme="dark"] .nd-run-status-failed { color: #f0a3a5; background: #3a2729; }
+html[data-theme="dark"] .nd-check-icon-todo { color: var(--nd-teal); background: var(--nd-teal-tint); }
 html[data-theme="dark"] .nd-run-failed { border-color: #63383b; }
 html[data-theme="dark"] .nd-run-failed .nd-run-summary,
 html[data-theme="dark"] .nd-logic-chip-tag-error { color: #f0a3a5; }
-html[data-theme="dark"] .nd-check-error .nd-check-icon { background: #3a2729; }
+html[data-theme="dark"] .nd-check-error .nd-check-icon,
+html[data-theme="dark"] .nd-check-icon-error { background: #3a2729; }
 html[data-theme="dark"] .nd-sim-pane-ok .nd-sim-tabs .ant-tabs-nav { background: #1d382f; }
 
 /* ---------- Placeholders ---------- */
