@@ -11,7 +11,8 @@ interface FooterProps {
 }
 
 /**
- * Bottom bar: problems pill on the left, Back / Next on the right.
+ * Bottom bar: problems pill on the left, Back / Next on the right (kept
+ * together in `.nd-footer-nav`, so on a narrow screen they wrap as a pair).
  * The pill mirrors the app store: green "no problems", or a red "✕ error"
  * followed by the store's full message — `error` from the rebuild, or the
  * first compilation error on the Logic and Simulate steps (the logic is
@@ -43,17 +44,19 @@ const Footer = ({ view, onBack, onNext }: FooterProps) => {
       ) : (
         <span className="nd-problem-pill nd-problem-pill-ok" role="status">{FOOTER.noProblems}</span>
       )}
-      <div className="nd-spacer" />
-      {canBack && (
-        <Button type="text" onClick={onBack}>
-          {FOOTER.back}
-        </Button>
-      )}
-      {canNext && (
-        <Button type="primary" size="large" onClick={onNext} loading={isCompiling}>
-          {FOOTER.next}
-        </Button>
-      )}
+      {/* Back and Next stay together on the right, even when a narrow footer wraps. */}
+      <div className="nd-footer-nav">
+        {canBack && (
+          <Button type="text" onClick={onBack}>
+            {FOOTER.back}
+          </Button>
+        )}
+        {canNext && (
+          <Button type="primary" size="large" onClick={onNext} loading={isCompiling}>
+            {FOOTER.next}
+          </Button>
+        )}
+      </div>
     </footer>
   );
 };
