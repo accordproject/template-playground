@@ -17,7 +17,7 @@ export const V2_PALETTE = {
 export const designV2Theme = (isDark: boolean): ThemeConfig => ({
   algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
   token: {
-    colorPrimary: isDark ? "#0a8188" : V2_PALETTE.teal,
+    colorPrimary: isDark ? "#50c5c7" : V2_PALETTE.teal,
     colorInfo: isDark ? "#50c5c7" : V2_PALETTE.teal,
     colorLink: isDark ? "#72d4d3" : V2_PALETTE.tealDark,
     ...(isDark ? {} : { colorTextBase: V2_PALETTE.ink }),
