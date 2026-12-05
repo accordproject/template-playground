@@ -19,6 +19,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { ChatCompletionStreamRequest } from '@mistralai/mistralai/models/components';
 import type { Template } from '@accordproject/cicero-core';
 import { sdkLoaders } from './sdkLoaders';
+import { validateCustomEndpoint } from '../utils/fetchModels';
 import {
   LLMExecutor,
   LLMExecutorConfig,
@@ -346,7 +347,7 @@ export function getLLMProvider(config: AIConfig): LLMProvider {
       if (!config.customEndpoint) {
         throw new Error('Custom API endpoint is required for OpenAI Compatible API');
       }
-      return new OpenAICompatibleProvider(config, config.customEndpoint);
+      return new OpenAICompatibleProvider(config, validateCustomEndpoint(config.customEndpoint));
     default:
       throw new Error(`Unsupported provider: ${config.provider}`);
   }
@@ -397,6 +398,10 @@ export function buildLLMExecutorConfig(
   const config = aiConfig!;
   const provider = config.provider as LLMProviderId;
   const capabilities = getProviderCapabilities(provider);
+  const customEndpoint =
+    provider === 'openai-compatible' && config.customEndpoint
+      ? validateCustomEndpoint(config.customEndpoint)
+      : config.customEndpoint;
 
   return {
     mode,
@@ -404,7 +409,7 @@ export function buildLLMExecutorConfig(
       provider,
       model: config.model,
       apiKey: config.apiKey,
-      customEndpoint: config.customEndpoint,
+      customEndpoint,
       isStructuredOutputSupported: capabilities.structuredOutput,
       ...(capabilities.effort && config.effort
         ? { effort: config.effort as ReasoningEffort }
