@@ -66,7 +66,7 @@ const copyWhenReady = async (text: Promise<string>) => {
 
 /** Step 7: Deploy — what to do with the agreement and the template, one card per option. */
 export const DeployView = () => {
-  // Titles of the cards whose action is running; only those buttons show a spinner.
+  // Titles of the cards whose action is currently running.
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
 
   const runAction = async (card: DeployCard): Promise<Outcome | void> => {
