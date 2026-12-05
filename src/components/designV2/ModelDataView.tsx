@@ -81,14 +81,24 @@ const EditorPane = ({
  * Display-only: the message itself comes from the store's validators and the
  * Accord template engine, this just decides where to show it. CTO syntax
  * errors ("Invalid CTO model", legacy "c:" prefix) and the engine's
- * "@template decorator" errors are model problems; everything else (invalid
- * JSON, an instance that does not match the model) is a data problem.
+ * "@template decorator" errors are model problems; grammar.tem.md and
+ * `{{% ... %}}` formula compile/runtime errors are text problems; everything
+ * else (invalid JSON, an instance that does not match the model) is a data
+ * problem.
  */
 export const errorPane = (error: string | undefined): "model" | "data" | "text" | null => {
   if (!error) return null;
   const lines = error.split("\n");
   if (lines.some((l) => /^c:|Invalid CTO model|@template decorator/i.test(l))) return "model";
-  if (lines.some((l) => /text\/grammar\.tem\.md|grammar\.tem\.md/i.test(l))) return "text";
+  if (
+    lines.some((l) =>
+      /text\/grammar\.tem\.md|grammar\.tem\.md|Compilation error in 'formula_|Formula '|ES_2020 JavaScript|\bevaluating\b/i.test(
+        l
+      )
+    )
+  ) {
+    return "text";
+  }
   return "data";
 };
 
