@@ -691,6 +691,9 @@ html[data-theme="dark"] .nd-sample-art {
   background-size: 22px 22px, 22px 22px, 100% 100%;
 }
 html[data-theme="dark"] .nd-step-active { border-color: #42676c; }
+html[data-theme="dark"] .nd-step-active .nd-step-badge { color: var(--nd-navy); }
+/* Button.colorTextLightSolid also applies to solid danger buttons in antd v5; keep them white on red. */
+html[data-theme="dark"] .ant-btn-primary.ant-btn-dangerous:not(.ant-btn-background-ghost):not(:disabled) { color: #fff; }
 html[data-theme="dark"] .nd-sim-pane-ok .nd-sim-pane-head { background: #1d382f; border-bottom-color: #2c5143; }
 html[data-theme="dark"] .nd-sim-pane-failed { background: #3a2729; border-color: #63383b; }
 html[data-theme="dark"] .nd-sim-pane-failed .nd-sim-pane-head,
