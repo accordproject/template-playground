@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 import { debounce } from "ts-debounce";
-import { SAMPLES, Sample } from "../samples";
+import { DEFAULT_REQUEST_JSON, SAMPLES, Sample, requestJsonForSample } from "../samples";
 import * as playground from "../samples/playground";
 import { compress, decompress } from "../utils/compression/compression";
 // Import removed: compileLogicTs is now a no-op
@@ -850,7 +850,7 @@ const useAppStore = create<AppState>()(
           persistChain(chain);
         },
 
-        requestJson: '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}',
+        requestJson: DEFAULT_REQUEST_JSON,
         setRequestJson: (json: string) => set({ requestJson: json }),
 
         toggleModelCollapse: () =>
@@ -945,8 +945,7 @@ const useAppStore = create<AppState>()(
           if (sample) {
             const logicTs = sample.LOGIC ?? "";
             const hasLogic = !!sample.LOGIC;
-            const defaultRequest = '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}';
-            const requestJson = sample.REQUEST ? JSON.stringify(sample.REQUEST, null, 2) : defaultRequest;
+            const requestJson = requestJsonForSample(sample);
             invalidateCompilations();
             set(() => ({
               ...TEMPLATE_CACHE_RESET,
