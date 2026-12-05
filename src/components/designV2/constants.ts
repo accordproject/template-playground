@@ -164,6 +164,13 @@ export const START = {
   openLabel: (name: string) => `Start with ${name}`,
   /** Tag on the card whose template is currently loaded (shown after coming back from a later step). */
   current: "✓ current",
+  confirmSwitch: {
+    title: "Switch templates?",
+    content:
+      "This replaces your text, model, data and logic. Your unsaved edits may be lost.",
+    ok: "Switch template",
+    cancel: "Keep editing",
+  },
   /** Accessible name of the list of things a card's template demonstrates. */
   learnLabel: (name: string) => `What ${name} demonstrates`,
 } as const;
@@ -649,6 +656,13 @@ export const DEPLOY_CARDS: readonly DeployCard[] = DEPLOY.groups.flatMap((g): re
 export const IMPORT = {
   title: "Or bring your own",
   groupLabel: "Import a template",
+  confirmReplace: {
+    title: "Replace your current template?",
+    content:
+      "Importing this template replaces your text, model, data and logic. Your unsaved edits may be lost.",
+    ok: "Import template",
+    cancel: "Keep editing",
+  },
   library: {
     button: "Template library",
     hint: "Browse templates.accordproject.org",
