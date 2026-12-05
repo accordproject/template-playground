@@ -59,6 +59,7 @@ describe('SimulateView', () => {
       initContract,
       triggerContract,
       setLogicTs,
+      error: undefined,
     });
 
     useDesignV2Store.setState({
@@ -371,6 +372,38 @@ describe('SimulateView', () => {
       fireEvent.click(screen.getByRole('button', { name: SIMULATE.send }));
       expect(triggerContract).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(useDesignV2Store.getState().selectedRunId).toBeNull());
+    });
+
+    describe('with a model or data error', () => {
+      beforeEach(() => {
+        useAppStore.setState({ error: 'Invalid JSON data: Expected double-quoted property name in JSON at position 20' });
+      });
+
+      it('disables Send and restart, and says why', () => {
+        render(<SimulateView />);
+        expect(screen.getByRole('button', { name: SIMULATE.send })).toBeDisabled();
+        expect(screen.getByRole('button', { name: SIMULATE.restart })).toBeDisabled();
+        expect(screen.getByRole('note')).toHaveTextContent(SIMULATE.blockedByData);
+      });
+
+      it('disables starting the contract when there are no runs yet', () => {
+        useAppStore.setState({ executionHistory: [], isContractInitialized: false });
+        render(<SimulateView />);
+        expect(screen.getByRole('button', { name: SIMULATE.init })).toBeDisabled();
+      });
+
+      it('links to the Data step', () => {
+        render(<SimulateView />);
+        fireEvent.click(screen.getByRole('button', { name: SIMULATE.openData }));
+        expect(useDesignV2Store.getState().view).toBe(STEP_ID.modelData);
+      });
+
+      it('does not block anything for an error in the text', () => {
+        useAppStore.setState({ error: 'Unexpected token in text/grammar.tem.md at line 3' });
+        render(<SimulateView />);
+        expect(screen.getByRole('button', { name: SIMULATE.send })).toBeEnabled();
+        expect(screen.queryByRole('note')).toBeNull();
+      });
     });
 
     it('Send is disabled until the contract is initialised', () => {
