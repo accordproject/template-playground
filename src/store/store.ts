@@ -582,6 +582,28 @@ const getInitialLLMExecutionMode = (): LLMMode => {
 
 const CHAIN_STORAGE_KEY = "contractRunnerChain";
 
+const isChainRecord = (
+  value: unknown,
+): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isChainStep = (value: unknown): value is ChainStep => {
+  if (!isChainRecord(value)) return false;
+
+  const isNullableRecord = (candidate: unknown) =>
+    candidate === null || isChainRecord(candidate);
+
+  return (
+    typeof value.label === "string" &&
+    isNullableRecord(value.request) &&
+    isNullableRecord(value.priorState) &&
+    isNullableRecord(value.result) &&
+    isChainRecord(value.state) &&
+    Array.isArray(value.events) &&
+    value.events.every(isChainRecord) &&
+    typeof value.edited === "boolean"
+  );
+};
 /**
  * Reads the persisted execution chain. Storage is a single flat key, the
  * same pattern `llmExecutionMode` uses above — it holds whatever chain the
@@ -592,13 +614,19 @@ const getInitialChain = (): ChainStep[] => {
   if (typeof window !== "undefined") {
     try {
       const saved = localStorage.getItem(CHAIN_STORAGE_KEY);
-      if (saved) return JSON.parse(saved) as ChainStep[];
-    } catch (e) {
-      // ignore malformed/stale data
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.every(isChainStep)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore malformed or stale data.
     }
   }
   return [];
 };
+
 
 /** Persists the execution chain, or clears storage once it's empty. */
 const persistChain = (chain: ChainStep[]) => {
@@ -824,11 +852,20 @@ const useAppStore = create<AppState>()(
           const step = executionChain[selectedChainIndex];
           if (!step) return "No step selected.";
 
-          let parsed: object;
+          let parsed: unknown;
+
           try {
-            parsed = JSON.parse(stateJson) as object;
+            parsed = JSON.parse(stateJson);
           } catch {
             return "Enter valid JSON before saving.";
+          }
+
+          if (
+            typeof parsed !== "object" ||
+            parsed === null ||
+            Array.isArray(parsed)
+          ) {
+            return "State must be a JSON object.";
           }
 
           const chain = executionChain.map((s, i) =>
@@ -1782,9 +1819,19 @@ const useAppStore = create<AppState>()(
               throw parseErr;
             }
             try {
-              parsedRequest = JSON.parse(requestJson) as object;
+              const parsed: unknown = JSON.parse(requestJson);
+
+              if (
+                typeof parsed !== "object" ||
+                parsed === null ||
+                Array.isArray(parsed)
+              ) {
+                throw new Error("Request must be a JSON object.");
+              }
+
+              parsedRequest = parsed;
             } catch (parseErr) {
-              // Nothing reaches the logic: report it as a request problem, not a trigger() failure
+              // Nothing reaches the logic: report it as a request problem, not a trigger() failure.
               stage = "parse";
               throw parseErr;
             }
