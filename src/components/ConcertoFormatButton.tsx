@@ -1,4 +1,4 @@
-import { message } from "antd";
+import { Button, message } from "antd";
 import { MdFormatAlignLeft } from "react-icons/md";
 import useAppStore from "../store/store";
 import { formatConcertoModel } from "../utils/formatConcertoModel";
@@ -8,8 +8,9 @@ interface ConcertoFormatButtonProps {
 }
 
 const ConcertoFormatButton = ({ disabled = false }: ConcertoFormatButtonProps) => {
-  const { editorModelCto, setEditorModelCto, setModelCto } = useAppStore((state) => ({
+  const { editorModelCto, setEditorModelCto, setModelCto, textColor } = useAppStore((state) => ({
     editorModelCto: state.editorModelCto,
+    textColor: state.textColor,
     setEditorModelCto: state.setEditorModelCto,
     setModelCto: state.setModelCto,
   }));
@@ -24,17 +25,19 @@ const ConcertoFormatButton = ({ disabled = false }: ConcertoFormatButtonProps) =
     }
   };
 
+  const isDisabled = disabled || !editorModelCto.trim();
+
   return (
-    <button
+    <Button
+      type="text"
+      size="small"
+      icon={<MdFormatAlignLeft size={16} />}
+      style={isDisabled ? undefined : { color: textColor }}
       onClick={() => void handleFormat()}
-      className="px-1 pt-1 border-gray-300 bg-white hover:bg-gray-200 rounded shadow-md"
-      disabled={disabled || !editorModelCto.trim()}
+      disabled={isDisabled}
       title="Format Concerto"
       aria-label="Format Concerto"
-      type="button"
-    >
-      <MdFormatAlignLeft size={16} />
-    </button>
+    />
   );
 };
 
