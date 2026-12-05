@@ -66,7 +66,8 @@ const copyWhenReady = async (text: Promise<string>) => {
 
 /** Step 7: Deploy — what to do with the agreement and the template, one card per option. */
 export const DeployView = () => {
-  const [working, setWorking] = useState<string | null>(null);
+  // Titles of the cards whose action is currently running.
+  const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
 
   const runAction = async (card: DeployCard): Promise<Outcome | void> => {
     const { renderAgreement, generateShareableLink, requestJson, templateMarkdown, modelCto, data, editorLogicTs, sampleName } =
@@ -169,7 +170,7 @@ export const DeployView = () => {
   };
 
   const run = async (card: DeployCard) => {
-    setWorking(card.title);
+    setWorking((prev) => new Set(prev).add(card.title));
     try {
       const outcome = await runAction(card);
       if (outcome?.cancelled) return;
@@ -179,7 +180,11 @@ export const DeployView = () => {
     } catch (error) {
       void message.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
     } finally {
-      setWorking(null);
+      setWorking((prev) => {
+        const next = new Set(prev);
+        next.delete(card.title);
+        return next;
+      });
     }
   };
 
@@ -212,8 +217,7 @@ export const DeployView = () => {
           <Button
             block
             type="primary"
-            loading={working === card.title}
-            disabled={working !== null}
+            loading={working.has(card.title)}
             onClick={() => void run(card)}
           >
             {card.button}
