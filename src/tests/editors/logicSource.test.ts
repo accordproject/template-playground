@@ -86,6 +86,34 @@ describe('scaffoldFromModel', () => {
     expect(src).toContain('sellerMayTerminate: false,');
   });
 
+  it('uses ISO strings for DateTime fields in generated init() and trigger() skeletons', () => {
+    const modelWithDateTime = `namespace org.example.datetime@1.0.0
+
+import org.accordproject.runtime@0.2.0.{Request,Response,State} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto
+
+@template
+concept Agreement {
+  o String party
+}
+
+transaction PingRequest extends Request {
+  o DateTime sentAt
+}
+
+transaction PingResponse extends Response {
+  o DateTime recordedAt
+}
+
+asset PingState extends State {
+  o DateTime lastUpdated
+}
+`;
+    const src = scaffoldFromModel(describeLogicModel(modelWithDateTime));
+    expect(src).toContain('lastUpdated: new Date().toISOString(),');
+    expect(src).toContain('recordedAt: new Date().toISOString(),');
+    expect(src).not.toMatch(/:\s*new Date\(\),/);
+  });
+
   it('gives the state the runtime State $class when the model declares no state asset', () => {
     expect(DEFAULT_LOGIC_BOILERPLATE).toContain("$class: 'org.accordproject.runtime@0.2.0.State'");
     expect(DEFAULT_LOGIC_BOILERPLATE).toContain('$timestamp: new Date().toISOString(),');
@@ -94,6 +122,45 @@ describe('scaffoldFromModel', () => {
   it('falls back to the generic boilerplate without request/response', () => {
     expect(scaffoldFromModel(describeLogicModel(helloworld.MODEL))).toBe(DEFAULT_LOGIC_BOILERPLATE);
     expect(scaffoldFromModel(null)).toBe(DEFAULT_LOGIC_BOILERPLATE);
+  });
+
+  it('deduplicates import type identifiers when template concept and request share the same name', () => {
+    const cto = `
+      namespace org.test.duplicate@1.0.0
+      concept Action {
+        o String name
+      }
+      transaction Action {
+        o String reason
+      }
+      transaction ActionResponse {
+        o String status
+      }
+    `;
+    const src = scaffoldFromModel(describeLogicModel(cto));
+    expect(src).toContain("import type { IAction } from './generated/org.test.duplicate@1.0.0';");
+    expect(src).not.toContain("import type { IAction, IAction }");
+  });
+
+  it('does not duplicate $identifier when state is identified by $identifier', () => {
+    const cto = `
+      namespace org.test.stateid@1.0.0
+      concept ContractData {
+        o String terms
+      }
+      transaction TriggerRequest {
+        o String input
+      }
+      transaction TriggerResponse {
+        o String output
+      }
+      asset ContractState identified by $identifier {
+        o String description
+      }
+    `;
+    const src = scaffoldFromModel(describeLogicModel(cto));
+    const identifierMatches = src.match(/\$identifier: 'contract-state'/g);
+    expect(identifierMatches).toHaveLength(1);
   });
 });
 
