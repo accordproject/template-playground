@@ -2,7 +2,7 @@ import ConcertoEditor from "../ConcertoEditor";
 import useAppStore from "../../store/store";
 import { updateEditorActivity } from "../../ai-assistant/activityTracker";
 
-function TemplateModel() {
+function TemplateModel({ path }: { path?: string }) {
   const editorModelCto = useAppStore((state) => state.editorModelCto);
   const setEditorModelCto = useAppStore((state) => state.setEditorModelCto);
   const setModelCto = useAppStore((state) => state.setModelCto);
@@ -16,7 +16,7 @@ function TemplateModel() {
   };
 
   return (
-    <ConcertoEditor value={editorModelCto} onChange={handleChange} />
+    <ConcertoEditor key={path} path={path} value={editorModelCto} onChange={handleChange} />
   );
 }
 
