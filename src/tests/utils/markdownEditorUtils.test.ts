@@ -1,4 +1,3 @@
-
 import { describe, it, expect, vi } from "vitest";
 import { Selection } from "monaco-editor";
 import { insertMarkdownLinkOrImage } from "../../utils/markdownEditorUtils";
@@ -79,6 +78,30 @@ describe("insertMarkdownLinkOrImage", () => {
 
     expect(mockEditor.setSelection).toHaveBeenCalledWith(
       new Selection(2, 26, 2, 26)
+    );
+  });
+
+  it("places the cursor inside the URL parentheses when no text is selected", () => {
+    const selection = new Selection(1, 1, 1, 1);
+
+    const mockEditor = {
+      getModel: vi.fn().mockReturnValue({}),
+      getSelection: vi.fn().mockReturnValue(selection),
+      executeEdits: vi.fn(),
+      setSelection: vi.fn(),
+      focus: vi.fn(),
+    };
+
+    insertMarkdownLinkOrImage(
+      mockEditor as any,
+      "",
+      false
+    );
+
+    expect(mockEditor.executeEdits).toHaveBeenCalled();
+
+    expect(mockEditor.setSelection).toHaveBeenCalledWith(
+      new Selection(1, 13, 1, 13)
     );
   });
 });
