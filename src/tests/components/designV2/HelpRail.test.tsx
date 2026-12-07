@@ -91,6 +91,25 @@ describe("HelpRail focus", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("does not focus a later-mounted ? Help button after closing without it mounted", () => {
+    const { rerender } = render(<HelpRail />);
+    fireEvent.click(screen.getByRole("button", { name: HELP_RAIL.close }));
+
+    rerender(<HelpRailReopen />);
+
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: HELP_RAIL.reopen }));
+  });
+
+  it("does not focus a later-mounted Close help button after reopening without it mounted", () => {
+    useDesignV2Store.setState({ helpRailOpen: false });
+    const { rerender } = render(<HelpRailReopen />);
+    fireEvent.click(screen.getByRole("button", { name: HELP_RAIL.reopen }));
+
+    rerender(<HelpRail />);
+
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: HELP_RAIL.close }));
+  });
+
   it("does not steal focus when switching between Text, Data, and Logic", () => {
     render(renderHelpRail());
     const stepNavigation = screen.getByTestId("step-navigation");

@@ -4,10 +4,6 @@ import { CloseOutlined } from "@ant-design/icons";
 import useDesignV2Store from "../../store/designV2Store";
 import { HELP_RAIL } from "./constants";
 
-type HelpRailFocusTarget = "reopen" | "close" | null;
-
-let pendingFocusTarget: HelpRailFocusTarget = null;
-
 export type ChecklistTone = "done" | "todo" | "error";
 
 export interface ChecklistItem {
@@ -50,12 +46,13 @@ export const HelpRailReopen = () => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const previousOpen = useRef(open);
 
   useEffect(() => {
-    if (!open && pendingFocusTarget === "reopen" && buttonRef.current) {
-      buttonRef.current.focus();
-      pendingFocusTarget = null;
+    if (previousOpen.current && !open) {
+      buttonRef.current?.focus();
     }
+    previousOpen.current = open;
   }, [open]);
 
   if (open) return null;
@@ -65,7 +62,6 @@ export const HelpRailReopen = () => {
       type="dashed"
       size="small"
       onClick={() => {
-        pendingFocusTarget = "close";
         setOpen(true);
       }}
     >
@@ -85,13 +81,14 @@ const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousOpen = useRef(open);
   const done = checklist?.items.filter((item) => item.tone === "done").length ?? 0;
 
   useEffect(() => {
-    if (open && pendingFocusTarget === "close" && closeButtonRef.current) {
-      closeButtonRef.current.focus();
-      pendingFocusTarget = null;
+    if (!previousOpen.current && open) {
+      closeButtonRef.current?.focus();
     }
+    previousOpen.current = open;
   }, [open]);
 
   if (!open) return null;
@@ -152,7 +149,6 @@ const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
             aria-label={HELP_RAIL.close}
             icon={<CloseOutlined />}
             onClick={() => {
-              pendingFocusTarget = "reopen";
               setOpen(false);
             }}
           />
