@@ -784,6 +784,18 @@ html[data-theme="dark"] .nd-sim-pane-ok .nd-sim-tabs .ant-tabs-nav { background:
   .nd-view-text .nd-editor-card { flex: none; }
   .nd-view-text .nd-editor-card-body-editor { flex: none; height: clamp(260px, 45vh, 380px); }
   .nd-view-text .nd-help-rail { max-height: none; overflow: visible; }
+  /*
+   * The Data step too: its model and data panes sit in a flex child of the
+   * column, which the help rail squeezes until the column shows a line or two
+   * and data.json is scrolled out of sight. Let the body scroll and give each
+   * editor a height of its own, as above.
+   */
+  .nd-body-content:has(.nd-view-model-data) { overflow-y: auto; }
+  .nd-view-model-data { min-height: 0; overflow: visible; }
+  .nd-view-model-data .nd-editor-column { flex: none; min-height: auto; overflow: visible; }
+  .nd-view-model-data .nd-split { flex: none; grid-auto-rows: auto; }
+  .nd-view-model-data .nd-editor-card-body-editor { flex: none; height: clamp(260px, 45vh, 380px); }
+  .nd-view-model-data .nd-help-rail { max-height: none; overflow: visible; }
 }
 /* Phones: the chip list takes a row of its own so each chip can wrap inside the card. */
 @media (max-width: 600px) {
