@@ -59,9 +59,18 @@ const renderFormattedValue = (value: unknown): React.ReactNode => {
 
     // MonetaryAmount shape: { doubleValue: number, currencyCode: string }
     if (typeof obj.doubleValue === "number" && typeof obj.currencyCode === "string") {
+      let fractionDigits = 2;
+      try {
+        fractionDigits = new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: obj.currencyCode,
+        }).resolvedOptions().maximumFractionDigits ?? 2;
+      } catch {
+        // Event objects are shape-checked only; malformed codes must still render.
+      }
       const formattedAmount = obj.doubleValue.toLocaleString("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
       });
       return (
         <Text className="obligation-detail-value" strong>
