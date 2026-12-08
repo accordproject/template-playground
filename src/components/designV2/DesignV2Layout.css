@@ -784,6 +784,17 @@ html[data-theme="dark"] .nd-sim-pane-ok .nd-sim-tabs .ant-tabs-nav { background:
   .nd-view-text .nd-editor-card { flex: none; }
   .nd-view-text .nd-editor-card-body-editor { flex: none; height: clamp(260px, 45vh, 380px); }
   .nd-view-text .nd-help-rail { max-height: none; overflow: visible; }
+  /* Stack Simulate's runs/request column above the run-detail column and let the body scroll. */
+  .nd-body-content:has(.nd-view-simulate) { overflow-y: auto; }
+  .nd-view-simulate { flex-direction: column; min-height: 0; overflow: visible; }
+  .nd-view-simulate .nd-sim-runs { flex: none; overflow: visible; }
+  .nd-view-simulate .nd-sim-list { flex: none; max-height: 220px; }
+  .nd-view-simulate .nd-sim-detail { flex: none; overflow: visible; }
+  .nd-view-simulate .nd-sim-detail-empty { min-height: 140px; }
+  .nd-view-simulate .nd-sim-pane { flex: none; }
+  .nd-view-simulate .nd-sim-json { flex: none; height: 180px; }
+  .nd-view-simulate .nd-sim-events .obligations-list-container { position: static; }
+  .nd-view-simulate .nd-sim-events .editorwrapper { height: 180px; }
 }
 /* Phones: the chip list takes a row of its own so each chip can wrap inside the card. */
 @media (max-width: 600px) {
@@ -791,4 +802,7 @@ html[data-theme="dark"] .nd-sim-pane-ok .nd-sim-tabs .ant-tabs-nav { background:
   .nd-logic-chip { width: 100%; min-width: 0; box-sizing: border-box; flex-wrap: wrap; white-space: normal; overflow-wrap: anywhere; }
   .nd-logic-chip-label, .nd-logic-chip-tag { min-width: 0; max-width: 100%; }
   .nd-logic-chip-action { max-width: 100%; white-space: normal; }
+  /* Stack Simulate's request editor above the Send button so the editor keeps full width. */
+  .nd-sim-request-body { flex-direction: column; align-items: stretch; }
+  .nd-sim-request-editor { flex: none; width: 100%; }
 }
