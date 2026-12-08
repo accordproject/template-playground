@@ -1,5 +1,5 @@
-import { colors } from '../utils/theme';
-import React, { useEffect, useState } from "react";
+import { colors } from "../utils/theme";
+import React, { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeHighlight from "rehype-highlight";
@@ -24,29 +24,94 @@ import { steps } from "../constants/learningSteps/steps";
 import { LearnContentProps } from "../types/components/Content.types";
 import "highlight.js/styles/github.css";
 
+interface CodeBlockProps {
+  children: React.ReactNode;
+}
+
+/** Renders a `<pre>` code block with a Copy button that reads rendered `textContent`. */
+const CodeBlock: React.FC<CodeBlockProps> = ({ children }) => {
+  const preRef = useRef<HTMLPreElement>(null);
+  const timeoutRef = useRef<number | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    const codeText = preRef.current?.textContent ?? "";
+    if (!navigator.clipboard?.writeText) {
+      void message.error("Clipboard is unavailable");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(codeText);
+      setCopied(true);
+      void message.success("Copied to clipboard!");
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+      }
+      timeoutRef.current = window.setTimeout(() => {
+        setCopied(false);
+        timeoutRef.current = null;
+      }, 2000);
+    } catch {
+      void message.error("Failed to copy to clipboard");
+    }
+  };
+
+  return (
+    <CodeBlockContainer>
+      <pre ref={preRef}>{children}</pre>
+      <CopyButton
+        type="button"
+        aria-label={copied ? "Copied" : "Copy code"}
+        onClick={() => {
+          void handleCopy();
+        }}
+      >
+        {copied ? <CheckOutlined /> : <CopyOutlined />}
+      </CopyButton>
+    </CodeBlockContainer>
+  );
+};
+
 const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
   const [content, setContent] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
+    let cancelled = false;
+
     const loadContent = async () => {
       try {
         setLoading(true);
         const contentData = await fetchContent(file);
+        if (cancelled) return;
         setContent(contentData);
         setError(null);
       } catch (err) {
+        if (cancelled) return;
         setError("Failed to load content");
         console.error(err);
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     void loadContent();
+    return () => {
+      cancelled = true;
+    };
   }, [file]);
 
   const currentIndex = steps.findIndex((step) =>
@@ -67,13 +132,6 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
 
   const handleExitLearning = () => {
     navigate("/");
-  };
-
-  const copyToClipboard = (code: string) => {
-    void navigator.clipboard.writeText(code);
-    setCopied(code);
-    void message.success("Copied to clipboard!");
-    setTimeout(() => setCopied(null), 2000);
   };
 
   if (loading) {
@@ -101,45 +159,31 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
 
   return (
     <ContentContainer>
-	  {currentIndex !== steps.length - 1 && (
-  		<div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "12px" }}>
-    	  <Button
-			type="link"
-			onClick={handleExitLearning}
-			style={{
-    		  background: "transparent",
-			  border: "none",
-			  color: "#6b7280",
-			  cursor: "pointer",
-			  fontSize: "0.9rem",
-			  textDecoration: "underline",
-			  padding: 0,
-			  height: "auto"
-			}}
-		  >
-			Exit learning
-		  </Button>
-	    </div>
-	  )}
+      {currentIndex !== steps.length - 1 && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "12px" }}>
+          <Button
+            type="link"
+            onClick={handleExitLearning}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "#6b7280",
+              cursor: "pointer",
+              fontSize: "0.9rem",
+              textDecoration: "underline",
+              padding: 0,
+              height: "auto",
+            }}
+          >
+            Exit learning
+          </Button>
+        </div>
+      )}
       {content && (
         <ReactMarkdown
           rehypePlugins={[rehypeRaw, rehypeHighlight]}
           components={{
-            pre: ({ children }) => {
-              const codeElement = React.Children.toArray(children)[0] as React.ReactElement | undefined;
-              if (!codeElement || typeof codeElement !== "object") return <pre>{children}</pre>;
-
-              const codeElementProps = codeElement.props as { children?: unknown } | undefined;
-              const codeText = (typeof codeElementProps?.children === 'string' ? codeElementProps.children : String(codeElementProps?.children ?? "")) ?? "";
-              return (
-                <CodeBlockContainer>
-                  <pre>{children}</pre>
-                  <CopyButton onClick={() => copyToClipboard(String(codeText))}>
-                    {copied === codeText ? <CheckOutlined /> : <CopyOutlined />}
-                  </CopyButton>
-                </CodeBlockContainer>
-              );
-            },
+            pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
           }}
         >
           {content}
@@ -153,14 +197,14 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
           <LeftOutlined /> Previous
         </NavigationButton>
         {currentIndex === steps.length - 1 ? (
-		  <NavigationButton onClick={handleExitLearning}>
-		  Finish
-		  </NavigationButton>
-		) : (
-		  <NavigationButton onClick={handleNext}>
-		  Next <RightOutlined />
-		  </NavigationButton>
-		)}
+          <NavigationButton onClick={handleExitLearning}>
+            Finish
+          </NavigationButton>
+        ) : (
+          <NavigationButton onClick={handleNext}>
+            Next <RightOutlined />
+          </NavigationButton>
+        )}
       </NavigationButtons>
     </ContentContainer>
   );
