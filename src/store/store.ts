@@ -20,6 +20,10 @@ import type {
   TriggerResponse,
 } from "../ai-assistant/llmProviders";
 import { validateBeforeRebuild } from "../utils/validators";
+import {
+  safeGetStorageItem,
+  safeSetStorageItem,
+} from "../utils/storage";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox } from "./rebuildSandbox";
@@ -505,33 +509,6 @@ export async function convertCiceroMark(
     { verbose: false },
   )) as string;
 }
-
-/**
- * Safely reads a key from `window.localStorage`.
- * Accessing `window.localStorage` itself can throw `SecurityError` in
- * restricted contexts, and `localStorage` may be `undefined` in non-browser
- * test environments.
- */
-const safeGetStorageItem = (key: string): string | null => {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage?.getItem(key) ?? null;
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Safely writes a key to `window.localStorage`, ignoring access/quota errors.
- */
-const safeSetStorageItem = (key: string, value: string): void => {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage?.setItem(key, value);
-  } catch {
-    // Ignore storage access or quota errors
-  }
-};
 
 const getInitialTheme = () => {
   const savedTheme = safeGetStorageItem("theme");

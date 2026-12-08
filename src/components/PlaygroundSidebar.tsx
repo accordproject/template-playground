@@ -6,6 +6,7 @@ import { FaCirclePlay } from "react-icons/fa6";
 import { IoChatbubbleEllipsesOutline } from "react-icons/io5";
 import useAppStore from "../store/store";
 import { message, Tooltip } from "antd";
+import { safeSetStorageItem } from "../utils/storage";
 import FullScreenModal from "./FullScreenModal";
 import SettingsModal from "./SettingsModal";
 import tour from "./Tour";
@@ -64,7 +65,7 @@ const PlaygroundSidebar = () => {
   const handleStartTour = async () => {
     try {
       await tour.start();
-      localStorage.setItem("hasVisited", "true");
+      safeSetStorageItem("hasVisited", "true");
     } catch (error) {
       console.error("Tour failed to start:", error);
     }

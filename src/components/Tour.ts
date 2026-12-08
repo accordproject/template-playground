@@ -16,6 +16,7 @@ import { colors } from "../utils/theme";
 import Shepherd from "shepherd.js";
 import "shepherd.js/dist/css/shepherd.css";
 import useAppStore from "../store/store";
+import { safeSetStorageItem } from "../utils/storage";
 
 const style = document.createElement("style");
 style.textContent = `
@@ -320,9 +321,7 @@ tour.addStep({
     {
       text: "Skip",
       action: () => {
-        if (typeof window !== "undefined") {
-          localStorage.setItem("hasVisitedLogicTour", "true");
-        }
+        safeSetStorageItem("hasVisitedLogicTour", "true");
         void tour.cancel();
       },
       classes: "shepherd-button-secondary",
@@ -330,9 +329,7 @@ tour.addStep({
     {
       text: "Start Logic Tour",
       action: () => {
-        if (typeof window !== "undefined") {
-          localStorage.setItem("hasVisitedLogicTour", "true");
-        }
+        safeSetStorageItem("hasVisitedLogicTour", "true");
         const store = useAppStore.getState();
         store.setLogicPanelVisible(true);
         store.setContractRunnerVisible(true);

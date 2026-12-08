@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import useAppStore from '../store/store';
+import { safeGetStorageItem, safeSetStorageItem } from '../utils/storage';
 
 interface ResizableContainerProps {
   leftPane: React.ReactNode;
@@ -36,9 +37,9 @@ const ResizableContainer: React.FC<ResizableContainerProps> = ({
   const scaledInitialRightWidth = initialRightWidth * scaleFactor;
   const scaledInitialAiChatWidth = hasAiChatPane ? initialAiChatWidth * scaleFactor : 0;
   
-  const storedLeftWidth = localStorage.getItem('leftPaneWidth');
-  const storedRightWidth = localStorage.getItem('rightPaneWidth');
-  const storedAiChatWidth = localStorage.getItem('aiChatPaneWidth');
+  const storedLeftWidth = safeGetStorageItem('leftPaneWidth');
+  const storedRightWidth = safeGetStorageItem('rightPaneWidth');
+  const storedAiChatWidth = safeGetStorageItem('aiChatPaneWidth');
   
   const [leftWidth, setLeftWidth] = useState(
     storedLeftWidth ? Number(storedLeftWidth) : scaledInitialLeftWidth
@@ -70,13 +71,13 @@ const ResizableContainer: React.FC<ResizableContainerProps> = ({
   
   useEffect(() => {
     if (!storedLeftWidth) {
-      localStorage.setItem('leftPaneWidth', leftWidth.toString());
+      safeSetStorageItem('leftPaneWidth', leftWidth.toString());
     }
     if (!storedRightWidth) {
-      localStorage.setItem('rightPaneWidth', rightWidth.toString());
+      safeSetStorageItem('rightPaneWidth', rightWidth.toString());
     }
     if (!storedAiChatWidth && hasAiChatPane) {
-      localStorage.setItem('aiChatPaneWidth', aiChatWidth.toString());
+      safeSetStorageItem('aiChatPaneWidth', aiChatWidth.toString());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -158,11 +159,11 @@ const ResizableContainer: React.FC<ResizableContainerProps> = ({
 
     const { leftWidth, rightWidth, aiChatWidth } = currentWidthsRef.current;
     
-    localStorage.setItem('leftPaneWidth', leftWidth.toString());
-    localStorage.setItem('rightPaneWidth', rightWidth.toString());
+    safeSetStorageItem('leftPaneWidth', leftWidth.toString());
+    safeSetStorageItem('rightPaneWidth', rightWidth.toString());
     
     if (hasAiChatPane) {
-      localStorage.setItem('aiChatPaneWidth', aiChatWidth.toString());
+      safeSetStorageItem('aiChatPaneWidth', aiChatWidth.toString());
     }
     
     isDraggingLeft.current = false;
@@ -248,12 +249,12 @@ const ResizableContainer: React.FC<ResizableContainerProps> = ({
       setRightWidth(newRightWidth);
       setAiChatWidth(newAiChatWidth);
       
-      localStorage.setItem('leftPaneWidth', newLeftWidth.toString());
-      localStorage.setItem('rightPaneWidth', newRightWidth.toString());
-      localStorage.setItem('aiChatPaneWidth', newAiChatWidth.toString());
+      safeSetStorageItem('leftPaneWidth', newLeftWidth.toString());
+      safeSetStorageItem('rightPaneWidth', newRightWidth.toString());
+      safeSetStorageItem('aiChatPaneWidth', newAiChatWidth.toString());
     } else {
       setRightWidth(100 - leftWidth);
-      localStorage.setItem('rightPaneWidth', (100 - leftWidth).toString());
+      safeSetStorageItem('rightPaneWidth', (100 - leftWidth).toString());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasAiChatPane]);
