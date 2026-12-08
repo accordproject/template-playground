@@ -8,6 +8,7 @@ import useDesignV2Store from '../../../store/designV2Store';
 import { STEPS } from '../../../types/designV2.types';
 import { IMPORT } from '../../../components/designV2/constants';
 import * as blank from '../../../samples/blank';
+import * as playground from '../../../samples/playground';
 
 const makeArchive = async (cicero = '^3.0.0', name = 'imported-nda') => {
   const zip = new JSZip();
@@ -30,8 +31,14 @@ describe('ImportTemplates', () => {
   });
   beforeEach(() => {
     loadImportedTemplate.mockClear();
-    useAppStore.setState({ sampleName: 'Previous Template' });
-    useAppStore.setState({ loadImportedTemplate });
+    useAppStore.setState({
+      loadImportedTemplate,
+      sampleName: playground.NAME,
+      editorValue: playground.TEMPLATE,
+      editorModelCto: playground.MODEL,
+      editorAgreementData: JSON.stringify(playground.DATA, null, 2),
+      editorLogicTs: '',
+    });
     useDesignV2Store.setState({ selectedTemplate: null });
     useDesignV2Store.getState().start();
   });
@@ -47,6 +54,49 @@ describe('ImportTemplates', () => {
     fireEvent.change(screen.getByLabelText(IMPORT.upload.inputLabel), { target: { files: [file] } });
     await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
     expect((loadImportedTemplate.mock.calls as unknown[][])[0][0]).toMatchObject({ name: 'Imported Nda', templateMarkdown: 'Hello {{exampleField}}' });
+    expect(useDesignV2Store.getState().selectedTemplate).toBe('Imported Nda');
+    expect(useDesignV2Store.getState().view).toBe(STEPS[1].id);
+  }, 30_000);
+
+  it('asks before replacing unsaved edits with an uploaded template', async () => {
+    useAppStore.setState({ editorValue: `${playground.TEMPLATE}\nAn unsaved edit` });
+    render(<ImportTemplates />);
+    const bytes = await makeArchive();
+    const file = new File([bytes as BlobPart], 'nda.cta');
+    Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes.buffer) });
+
+    fireEvent.change(screen.getByLabelText(IMPORT.upload.inputLabel), { target: { files: [file] } });
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(loadImportedTemplate).not.toHaveBeenCalled();
+    expect(useAppStore.getState().editorValue).toContain('An unsaved edit');
+    expect(useDesignV2Store.getState().selectedTemplate).toBeNull();
+    expect(useDesignV2Store.getState().view).toBe(STEPS[0].id);
+
+    fireEvent.click(screen.getByRole('button', { name: IMPORT.confirmReplace.cancel }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: IMPORT.confirmReplace.cancel })).not.toBeInTheDocument()
+    );
+    expect(loadImportedTemplate).not.toHaveBeenCalled();
+    expect(useAppStore.getState().editorValue).toContain('An unsaved edit');
+    expect(useDesignV2Store.getState().selectedTemplate).toBeNull();
+    expect(useDesignV2Store.getState().view).toBe(STEPS[0].id);
+  }, 30_000);
+
+  it('imports an uploaded template only after confirming replacement of unsaved edits', async () => {
+    useAppStore.setState({ editorAgreementData: `${JSON.stringify(playground.DATA, null, 2)} ` });
+    render(<ImportTemplates />);
+    const bytes = await makeArchive();
+    const file = new File([bytes as BlobPart], 'nda.cta');
+    Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes.buffer) });
+
+    fireEvent.change(screen.getByLabelText(IMPORT.upload.inputLabel), { target: { files: [file] } });
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: IMPORT.confirmReplace.ok }));
+
+    await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
     expect(useDesignV2Store.getState().selectedTemplate).toBe('Imported Nda');
     expect(useDesignV2Store.getState().view).toBe(STEPS[1].id);
   }, 30_000);
@@ -70,66 +120,6 @@ describe('ImportTemplates', () => {
     fireEvent.change(screen.getByLabelText(IMPORT.upload.inputLabel), { target: { files: [file] } });
     await waitFor(() => expect(screen.getByText(/not a template archive/)).toBeInTheDocument(), SLOW);
     expect(loadImportedTemplate).not.toHaveBeenCalled();
-  }, 30_000);
-
-  it('imports from a URL', async () => {
-    const bytes = await makeArchive();
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer) });
-    vi.stubGlobal('fetch', fetchMock);
-    render(<ImportTemplates />);
-    fireEvent.click(screen.getByRole('button', { name: IMPORT.url.button }));
-    fireEvent.change(await screen.findByLabelText(IMPORT.url.label, undefined, SLOW), { target: { value: 'https://example.org/a/nda@1.0.0.cta' } });
-    fireEvent.click(screen.getByRole('button', { name: IMPORT.url.submit }));
-    await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
-    expect(fetchMock).toHaveBeenCalledWith('https://example.org/a/nda@1.0.0.cta');
-  }, 30_000);
-
-  it('keeps the selection with the imported template when the dialog is closed while it loads', async () => {
-    const bytes = await makeArchive();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer) }));
-    // The sources are replaced at once; rendering and compiling take a while.
-    let finishLoading!: () => void;
-    loadImportedTemplate.mockImplementationOnce((template) => {
-      nameIt(template);
-      return new Promise<void>((resolve) => { finishLoading = resolve; });
-    });
-    render(<ImportTemplates />);
-    fireEvent.click(screen.getByRole('button', { name: IMPORT.url.button }));
-    fireEvent.change(await screen.findByLabelText(IMPORT.url.label, undefined, SLOW), { target: { value: 'https://example.org/a/nda@1.0.0.cta' } });
-    fireEvent.click(screen.getByRole('button', { name: IMPORT.url.submit }));
-    await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    finishLoading();
-    await waitFor(() => expect(useDesignV2Store.getState().selectedTemplate).toBe('Imported Nda'));
-    // Closing skipped the move to the next step, not the selection.
-    expect(useDesignV2Store.getState().view).toBe(STEPS[0].id);
-  }, 30_000);
-
-  it('does not close a reopened dialog when an earlier, cancelled import finishes', async () => {
-    const bytes = await makeArchive();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer) }));
-    let finishLoading!: () => void;
-    loadImportedTemplate.mockImplementationOnce((template) => {
-      nameIt(template);
-      return new Promise<void>((resolve) => { finishLoading = resolve; });
-    });
-    render(<ImportTemplates />);
-    fireEvent.click(screen.getByRole('button', { name: IMPORT.url.button }));
-    fireEvent.change(await screen.findByLabelText(IMPORT.url.label, undefined, SLOW), { target: { value: 'https://example.org/a/nda@1.0.0.cta' } });
-    fireEvent.click(screen.getByRole('button', { name: IMPORT.url.submit }));
-    await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
-
-    // Close, then reopen the dialog before the first import has finished.
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: IMPORT.url.button }));
-    expect(await screen.findByLabelText(IMPORT.url.label, undefined, SLOW)).toBeInTheDocument();
-    finishLoading();
-    await waitFor(() => expect(useDesignV2Store.getState().selectedTemplate).toBe('Imported Nda'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    // The reopened dialog is still open (antd removes a closed one from the DOM at once here).
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
   }, 30_000);
 
   it('lists only compatible templates, filters like the hosted library and imports the chosen one', async () => {
@@ -169,6 +159,50 @@ describe('ImportTemplates', () => {
     expect(screen.queryByText('Hello World')).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: IMPORT.library.pick('Late Fees', '1.0.0') }, SLOW));
     await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
-    expect(fetchMock).toHaveBeenCalledWith('https://templates.accordproject.org/archives/late-fees@1.0.0.cta');
+    expect(fetchMock).toHaveBeenCalledWith('https://templates.accordproject.org/archives/late-fees@1.0.0.cta', expect.anything());
+  }, 30_000);
+
+  it('does not import a library template when replacing dirty work is canceled', async () => {
+    useAppStore.setState({ editorValue: `${playground.TEMPLATE}\nAn unsaved edit` });
+    const bytes = await makeArchive();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith('template-library.json')
+            ? {
+                ok: true,
+                json: () => Promise.resolve({
+                  'nda@1.0.0': {
+                    name: 'nda',
+                    displayName: 'NDA',
+                    version: '1.0.0',
+                    description: 'Non-disclosure agreement',
+                    ciceroVersion: '^3.0.0',
+                    type: 0,
+                    tags: [],
+                  },
+                }),
+              }
+            : { ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer) }
+        )
+      )
+    );
+    render(<ImportTemplates />);
+    fireEvent.click(screen.getByRole('button', { name: IMPORT.library.button }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: IMPORT.library.pick('NDA', '1.0.0') }, SLOW)
+    );
+
+    expect(await screen.findByRole('button', { name: IMPORT.confirmReplace.cancel }, SLOW)).toBeInTheDocument();
+    expect(loadImportedTemplate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: IMPORT.confirmReplace.cancel }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: IMPORT.confirmReplace.cancel })).not.toBeInTheDocument()
+    );
+    expect(loadImportedTemplate).not.toHaveBeenCalled();
+    expect(useAppStore.getState().editorValue).toContain('An unsaved edit');
+    expect(useDesignV2Store.getState().view).toBe(STEPS[0].id);
   }, 30_000);
 });

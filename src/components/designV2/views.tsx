@@ -1,4 +1,4 @@
-import { Button } from "antd";
+import { Button, Modal } from "antd";
 import { ModelDataView } from "./ModelDataView";
 import { TextView } from "./TextView";
 import { LogicView } from "./LogicView";
@@ -7,7 +7,9 @@ import SampleArt from "./SampleArt";
 import ImportTemplates from "./ImportTemplates";
 import { DeployView } from "./DeployView";
 import useDesignV2Store from "../../store/designV2Store";
+import useAppStore from "../../store/store";
 import { usePickTemplate } from "./usePickTemplate";
+import { hasUnsavedTemplateChanges } from "../../utils/templateChanges";
 import { STEP_KEY, type DesignV2View } from "../../types/designV2.types";
 import {
   URLS,
@@ -15,6 +17,7 @@ import {
   START,
   START_SAMPLES,
   START_BLANK,
+  sampleNameFor,
   type StartSample,
 } from "./constants";
 
@@ -131,29 +134,58 @@ export const StartView = () => {
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
   const goNext = useDesignV2Store((s) => s.goNext);
   const pick = usePickTemplate();
+  const [modal, modalContext] = Modal.useModal();
+  // Opening the card already in use carries on with it as it is, so edits
+  // (including work kept from the classic playground) are not reloaded away.
+  // It only counts as in use while the app still holds that card's sample:
+  // the classic playground may have loaded another one since.
   const open = (name: string) => {
-    pick(name);
-    goNext();
+    const app = useAppStore.getState();
+    const inUse = name === selectedTemplate && app.sampleName === sampleNameFor(name);
+    if (inUse) {
+      goNext();
+      return;
+    }
+
+    const load = () => {
+      pick(name);
+      goNext();
+    };
+    const currentSample = app.samples.find((sample) => sample.NAME === app.sampleName);
+    if (hasUnsavedTemplateChanges(app, currentSample)) {
+      void modal.confirm({
+        title: START.confirmSwitch.title,
+        content: START.confirmSwitch.content,
+        okText: START.confirmSwitch.ok,
+        cancelText: START.confirmSwitch.cancel,
+        onOk: load,
+      });
+      return;
+    }
+    load();
   };
 
   return (
-    <div className="nd-view nd-view-start">
-      <div className="nd-start-head">
-        <span className="nd-start-title">{START.title}</span>
-        <span className="nd-start-hint">{START.hint}</span>
+    <>
+      {modalContext}
+      <div className="nd-view nd-view-start">
+        <div className="nd-start-head">
+          <span className="nd-start-title">{START.title}</span>
+          <span className="nd-start-hint">{START.hint}</span>
+        </div>
+        <div className="nd-sample-grid">
+          {[...START_SAMPLES, START_BLANK].map((sample) => (
+            <SampleCard
+              key={sample.name}
+              sample={sample}
+              current={selectedTemplate === sample.name}
+              onOpen={() => open(sample.name)}
+            />
+          ))}
+        </div>
+        <ImportTemplates />
       </div>
-      <div className="nd-sample-grid">
-        {[...START_SAMPLES, START_BLANK].map((sample) => (
-          <SampleCard
-            key={sample.name}
-            sample={sample}
-            current={selectedTemplate === sample.name}
-            onOpen={() => open(sample.name)}
-          />
-        ))}
-      </div>
-      <ImportTemplates />
-    </div>
+    </>
   );
 };
 

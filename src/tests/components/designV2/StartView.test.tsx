@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { StartView } from '../../../components/designV2/views';
 import useDesignV2Store from '../../../store/designV2Store';
@@ -7,6 +7,7 @@ import useAppStore from '../../../store/store';
 import { START, START_BLANK, START_SAMPLES, sampleNameFor } from '../../../components/designV2/constants';
 import { FIRST_STEP, STEPS } from '../../../types/designV2.types';
 import { SAMPLES } from '../../../samples';
+import * as playground from '../../../samples/playground';
 
 /**
  * Covers the "Choose a template" gallery: one card per START_SAMPLES entry,
@@ -53,7 +54,14 @@ describe('StartView', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    useAppStore.setState({ loadSample });
+    useAppStore.setState({
+      loadSample,
+      sampleName: playground.NAME,
+      editorValue: playground.TEMPLATE,
+      editorModelCto: playground.MODEL,
+      editorAgreementData: JSON.stringify(playground.DATA, null, 2),
+      editorLogicTs: '',
+    });
     useDesignV2Store.setState({ view: FIRST_STEP, selectedTemplate: null });
   });
 
@@ -97,6 +105,119 @@ describe('StartView', () => {
     expect(useDesignV2Store.getState().selectedTemplate).toBe(second.name);
     expect(loadSample).toHaveBeenCalledWith(second.sampleName);
     expect(useDesignV2Store.getState().view).toBe(secondStep);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks before replacing dirty editor sources and switches only after confirmation', async () => {
+    const [current, next] = START_SAMPLES;
+    const currentSample = SAMPLES.find((sample) => sample.NAME === current.sampleName)!;
+    useAppStore.setState({
+      sampleName: currentSample.NAME,
+      editorValue: `${currentSample.TEMPLATE}\nAn unsaved edit`,
+      editorModelCto: currentSample.MODEL,
+      editorAgreementData: JSON.stringify(currentSample.DATA, null, 2),
+      editorLogicTs: currentSample.LOGIC ?? '',
+    });
+    render(<StartView />);
+
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(next.name) }));
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(loadSample).not.toHaveBeenCalled();
+    expect(useDesignV2Store.getState().selectedTemplate).toBeNull();
+    expect(useDesignV2Store.getState().view).toBe(FIRST_STEP);
+    expect(useAppStore.getState().editorValue).toContain('An unsaved edit');
+
+    fireEvent.click(screen.getByRole('button', { name: START.confirmSwitch.ok }));
+
+    await waitFor(() => {
+      expect(loadSample).toHaveBeenCalledWith(next.sampleName);
+      expect(useDesignV2Store.getState().selectedTemplate).toBe(next.name);
+      expect(useDesignV2Store.getState().view).toBe(secondStep);
+    });
+  });
+
+  it.each(['editorModelCto', 'editorAgreementData', 'editorLogicTs'] as const)(
+    'asks before replacing a template when %s has unsaved edits',
+    async (field) => {
+      const currentSample = SAMPLES.find((sample) => sample.NAME === START_SAMPLES[0].sampleName)!;
+      const sources = {
+        editorValue: currentSample.TEMPLATE,
+        editorModelCto: currentSample.MODEL,
+        editorAgreementData: JSON.stringify(currentSample.DATA, null, 2),
+        editorLogicTs: currentSample.LOGIC ?? '',
+      };
+      useAppStore.setState({
+        sampleName: currentSample.NAME,
+        ...sources,
+        [field]: `${sources[field]} with an edit`,
+      });
+      render(<StartView />);
+
+      fireEvent.click(screen.getByRole('button', { name: START.openLabel(START_SAMPLES[1].name) }));
+
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      expect(loadSample).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps dirty editor sources when switching templates is canceled', async () => {
+    useAppStore.setState({ editorValue: `${playground.TEMPLATE}\nAn unsaved edit` });
+    render(<StartView />);
+
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(START_SAMPLES[1].name) }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: START.confirmSwitch.cancel }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(loadSample).not.toHaveBeenCalled();
+    expect(useAppStore.getState().editorValue).toContain('An unsaved edit');
+    expect(useDesignV2Store.getState().selectedTemplate).toBeNull();
+    expect(useDesignV2Store.getState().view).toBe(FIRST_STEP);
+  });
+
+  it('asks before replacing sources when the current template has no known sample baseline', async () => {
+    useAppStore.setState({ sampleName: 'Imported template' });
+    render(<StartView />);
+
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(START_SAMPLES[1].name) }));
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(loadSample).not.toHaveBeenCalled();
+  });
+
+  it('opening the current card carries on with it without reloading, so edits are kept', () => {
+    const [, second] = START_SAMPLES;
+    useDesignV2Store.setState({ selectedTemplate: second.name });
+    useAppStore.setState({
+      sampleName: second.sampleName,
+      editorValue: `${playground.TEMPLATE}\nAn unsaved edit`,
+    });
+    render(<StartView />);
+
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(second.name) }));
+    expect(loadSample).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(useDesignV2Store.getState().selectedTemplate).toBe(second.name);
+    expect(useDesignV2Store.getState().view).toBe(secondStep);
+  });
+
+  it('reloads the current card when another sample was loaded since (in the classic playground)', () => {
+    const [first, second] = START_SAMPLES;
+    const currentSample = SAMPLES.find((sample) => sample.NAME === first.sampleName)!;
+    useDesignV2Store.setState({ selectedTemplate: second.name });
+    useAppStore.setState({
+      sampleName: first.sampleName,
+      editorValue: currentSample.TEMPLATE,
+      editorModelCto: currentSample.MODEL,
+      editorAgreementData: JSON.stringify(currentSample.DATA, null, 2),
+      editorLogicTs: currentSample.LOGIC ?? '',
+    });
+    render(<StartView />);
+
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(second.name) }));
+    expect(loadSample).toHaveBeenCalledWith(second.sampleName);
+    expect(useDesignV2Store.getState().view).toBe(secondStep);
   });
 
   it('clicking the card body does nothing — only the button opens a template', () => {
@@ -119,5 +240,25 @@ describe('StartView', () => {
     render(<StartView />);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText(/draft with ai/i)).not.toBeInTheDocument();
+  });
+
+  it('uses themed CSS variables instead of hardcoded white fills or strokes in all SampleArt variants', () => {
+    render(<StartView />);
+    for (const card of [...START_SAMPLES, START_BLANK]) {
+      const article = screen.getByRole('article', { name: card.name });
+      const svg = article.querySelector('svg.nd-sample-art-svg');
+      expect(svg, card.name).not.toBeNull();
+
+      const elements = Array.from(svg!.querySelectorAll('*'));
+      const fills = elements.map((el) => el.getAttribute('fill')).filter((v): v is string => v !== null);
+      const strokes = elements.map((el) => el.getAttribute('stroke')).filter((v): v is string => v !== null);
+
+      for (const value of [...fills, ...strokes]) {
+        expect(value, card.name).not.toMatch(/^#fff(?:fff)?$/i);
+      }
+
+      expect(fills, card.name).toContain('var(--nd-art-paper)');
+      expect([...fills, ...strokes], card.name).toContain('var(--nd-art-badge-ink)');
+    }
   });
 });

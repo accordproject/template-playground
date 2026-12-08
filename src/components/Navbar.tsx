@@ -16,6 +16,7 @@ import {
 import { FaDiscord } from 'react-icons/fa';
 import { message, Modal } from "antd";
 import useAppStore from "../store/store";
+import { hasUnsavedTemplateChanges } from "../utils/templateChanges";
 import { shallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 
@@ -205,7 +206,7 @@ function Navbar() {
   const screens = useBreakpoint();
   const location = useLocation();
 
-  const { samples, loadSample, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs, isLogicFeatureEnabled } =
+  const { samples, loadSample, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs } =
     useStoreWithEqualityFn(
       useAppStore,
       (state) => ({
@@ -216,7 +217,6 @@ function Navbar() {
         editorModelCto: state.editorModelCto,
         editorAgreementData: state.editorAgreementData,
         editorLogicTs: state.editorLogicTs,
-        isLogicFeatureEnabled: state.isLogicFeatureEnabled,
       }),
       shallow
     );
@@ -236,20 +236,17 @@ function Navbar() {
   const handleSampleClick = useCallback(
     (name: string) => {
       const currentSample = samples.find((s) => s.NAME === sampleName);
-      const hasUnsavedChanges =
-        !currentSample ||
-        editorValue !== currentSample.TEMPLATE ||
-        editorModelCto !== currentSample.MODEL ||
-        editorAgreementData !== JSON.stringify(currentSample.DATA, null, 2) ||
-        (editorLogicTs !== (currentSample.LOGIC ?? ''));
+      const hasUnsavedChanges = hasUnsavedTemplateChanges(
+        { editorValue, editorModelCto, editorAgreementData, editorLogicTs },
+        currentSample
+      );
 
       if (hasUnsavedChanges) {
         Modal.confirm({
           title: "Load Sample Template",
           icon: <ExclamationCircleOutlined />,
-          content: isLogicFeatureEnabled
-            ? "Loading a new sample will replace your current Concerto Model, TemplateMark, JSON Data, and Logic. Any unsaved changes will be lost. Do you want to continue?"
-            : "Loading a new sample will replace your current Concerto Model, TemplateMark, and JSON Data. Any unsaved changes will be lost. Do you want to continue?",
+          content:
+            "Loading a new sample will replace your current Concerto Model, TemplateMark, JSON Data, and Logic. Any unsaved changes will be lost. Do you want to continue?",
           okText: "Continue",
           cancelText: "Cancel",
           maskClosable: true,
@@ -269,7 +266,7 @@ function Navbar() {
         void performLoadSample(name);
       }
     },
-    [performLoadSample, samples, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs, isLogicFeatureEnabled]
+    [performLoadSample, samples, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs]
   );
 
   const props = useSpring({
