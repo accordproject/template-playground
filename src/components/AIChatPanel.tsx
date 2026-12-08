@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import useAppStore from "../store/store";
 import { sendMessage, stopMessage } from "../ai-assistant/chatRelay";
+import { safeGetStorageItem, safeSetStorageItem } from "../utils/storage";
 
 export const AIChatPanel = () => {
   const [promptPreset, setPromptPreset] = useState<string | null>(null);
@@ -73,13 +74,13 @@ export const AIChatPanel = () => {
   }, [backgroundColor]);
   
   const [includeTemplateMarkContent, setIncludeTemplateMarkContent] = useState<boolean>(
-    localStorage.getItem('aiIncludeTemplateMark') === 'true'
+    safeGetStorageItem('aiIncludeTemplateMark') === 'true'
   );
   const [includeConcertoModelContent, setIncludeConcertoModelContent] = useState<boolean>(
-    localStorage.getItem('aiIncludeConcertoModel') === 'true'
+    safeGetStorageItem('aiIncludeConcertoModel') === 'true'
   );
   const [includeDataContent, setIncludeDataContent] = useState<boolean>(
-    localStorage.getItem('aiIncludeData') === 'true'
+    safeGetStorageItem('aiIncludeData') === 'true'
   );
   
   const handleSendMessage = async () => {
@@ -104,7 +105,7 @@ export const AIChatPanel = () => {
   
   const handleTemplateMarkToggle = (checked: boolean) => {
     setIncludeTemplateMarkContent(checked);
-    localStorage.setItem('aiIncludeTemplateMark', checked.toString());
+    safeSetStorageItem('aiIncludeTemplateMark', checked.toString());
     
     if (aiConfig) {
       const updatedConfig = {
@@ -118,7 +119,7 @@ export const AIChatPanel = () => {
   
   const handleConcertoModelToggle = (checked: boolean) => {
     setIncludeConcertoModelContent(checked);
-    localStorage.setItem('aiIncludeConcertoModel', checked.toString());
+    safeSetStorageItem('aiIncludeConcertoModel', checked.toString());
     
     if (aiConfig) {
       const updatedConfig = {
@@ -132,7 +133,7 @@ export const AIChatPanel = () => {
   
   const handleDataToggle = (checked: boolean) => {
     setIncludeDataContent(checked);
-    localStorage.setItem('aiIncludeData', checked.toString());
+    safeSetStorageItem('aiIncludeData', checked.toString());
     
     if (aiConfig) {
       const updatedConfig = {

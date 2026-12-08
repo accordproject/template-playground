@@ -29,6 +29,11 @@ import {
   clearStoredKey,
 } from '../utils/secureKeyStorage';
 import { fetchModels } from '../utils/fetchModels';
+import {
+  safeGetStorageItem,
+  safeSetStorageItem,
+  safeRemoveStorageItem,
+} from '../utils/storage';
 import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
 
 const { Text } = Typography;
@@ -71,16 +76,16 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
 
   // Load config on mount
   const loadConfig = useCallback(async () => {
-    const savedProvider = localStorage.getItem('aiProvider');
-    const savedModel = localStorage.getItem('aiModel');
-    const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
-    const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
-    const savedEffort = localStorage.getItem('aiEffort');
-    const savedTemperature = localStorage.getItem('aiTemperature');
+    const savedProvider = safeGetStorageItem('aiProvider');
+    const savedModel = safeGetStorageItem('aiModel');
+    const savedCustomEndpoint = safeGetStorageItem('aiCustomEndpoint');
+    const savedMaxTokens = safeGetStorageItem('aiResMaxTokens');
+    const savedEffort = safeGetStorageItem('aiEffort');
+    const savedTemperature = safeGetStorageItem('aiTemperature');
 
-    const savedShowFullPrompt = localStorage.getItem('aiShowFullPrompt') === 'true';
-    const savedEnableCodeSelection = localStorage.getItem('aiEnableCodeSelectionMenu') !== 'false';
-    const savedEnableInlineSuggestions = localStorage.getItem('aiEnableInlineSuggestions') !== 'false';
+    const savedShowFullPrompt = safeGetStorageItem('aiShowFullPrompt') === 'true';
+    const savedEnableCodeSelection = safeGetStorageItem('aiEnableCodeSelectionMenu') !== 'false';
+    const savedEnableInlineSuggestions = safeGetStorageItem('aiEnableInlineSuggestions') !== 'false';
 
     if (savedProvider) setProvider(savedProvider);
     if (savedModel) setModel(savedModel);
@@ -93,7 +98,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
         setTemperature(Math.min(1, Math.max(0, parsed)));
       }
     }
-    setThinking(localStorage.getItem('aiThinking') !== 'false');
+    setThinking(safeGetStorageItem('aiThinking') !== 'false');
 
     setShowFullPrompt(savedShowFullPrompt);
     setEnableCodeSelectionMenu(savedEnableCodeSelection);
@@ -186,44 +191,44 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   const handleSave = async () => {
     setIsEncrypting(true);
 
-    localStorage.setItem('aiProvider', provider);
-    localStorage.setItem('aiModel', model);
+    safeSetStorageItem('aiProvider', provider);
+    safeSetStorageItem('aiModel', model);
 
     if (provider === 'openai-compatible') {
-      localStorage.setItem('aiCustomEndpoint', customEndpoint);
+      safeSetStorageItem('aiCustomEndpoint', customEndpoint);
     } else {
-      localStorage.removeItem('aiCustomEndpoint');
+      safeRemoveStorageItem('aiCustomEndpoint');
     }
 
     if (maxTokens) {
-      localStorage.setItem('aiResMaxTokens', maxTokens);
+      safeSetStorageItem('aiResMaxTokens', maxTokens);
     } else {
-      localStorage.removeItem('aiResMaxTokens');
+      safeRemoveStorageItem('aiResMaxTokens');
     }
 
     // Execution tuning — only persisted for the providers that honour it, so a
     // stale value can't leak across a provider switch.
     if (capabilities.effort && effort) {
-      localStorage.setItem('aiEffort', effort);
+      safeSetStorageItem('aiEffort', effort);
     } else {
-      localStorage.removeItem('aiEffort');
+      safeRemoveStorageItem('aiEffort');
     }
 
     if (capabilities.temperature) {
-      localStorage.setItem('aiTemperature', String(temperature));
+      safeSetStorageItem('aiTemperature', String(temperature));
     } else {
-      localStorage.removeItem('aiTemperature');
+      safeRemoveStorageItem('aiTemperature');
     }
 
     if (capabilities.thinking) {
-      localStorage.setItem('aiThinking', String(thinking));
+      safeSetStorageItem('aiThinking', String(thinking));
     } else {
-      localStorage.removeItem('aiThinking');
+      safeRemoveStorageItem('aiThinking');
     }
 
-    localStorage.setItem('aiShowFullPrompt', showFullPrompt.toString());
-    localStorage.setItem('aiEnableCodeSelectionMenu', enableCodeSelectionMenu.toString());
-    localStorage.setItem('aiEnableInlineSuggestions', enableInlineSuggestions.toString());
+    safeSetStorageItem('aiShowFullPrompt', showFullPrompt.toString());
+    safeSetStorageItem('aiEnableCodeSelectionMenu', enableCodeSelectionMenu.toString());
+    safeSetStorageItem('aiEnableInlineSuggestions', enableInlineSuggestions.toString());
 
     // Securely store the API key
     let protectionLevel: KeyProtectionLevel = 'memory-only';
@@ -235,7 +240,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
           if (success) {
             protectionLevel = 'webauthn';
             // Only remove legacy plaintext key when encryption succeeds
-            localStorage.removeItem('aiApiKey');
+            safeRemoveStorageItem('aiApiKey');
           }
         } catch {
           // Encryption failed — fall through to memory-only
@@ -250,9 +255,9 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       provider,
       model,
       apiKey: provider === 'ollama' ? '' : apiKey,
-      includeTemplateMarkContent: localStorage.getItem('aiIncludeTemplateMark') === 'true',
-      includeConcertoModelContent: localStorage.getItem('aiIncludeConcertoModel') === 'true',
-      includeDataContent: localStorage.getItem('aiIncludeData') === 'true',
+      includeTemplateMarkContent: safeGetStorageItem('aiIncludeTemplateMark') === 'true',
+      includeConcertoModelContent: safeGetStorageItem('aiIncludeConcertoModel') === 'true',
+      includeDataContent: safeGetStorageItem('aiIncludeData') === 'true',
       showFullPrompt,
       enableCodeSelectionMenu,
       enableInlineSuggestions,
@@ -308,7 +313,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
         'aiIncludeConcertoModel',
         'aiIncludeData',
       ];
-      keysToRemove.forEach(key => localStorage.removeItem(key));
+      keysToRemove.forEach(key => safeRemoveStorageItem(key));
 
       // Reset all state variables to default
       setProvider('');

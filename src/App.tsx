@@ -10,6 +10,7 @@ import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
 import "./styles/App.css";
 import { colors } from './utils/theme';
+import { safeGetStorageItem, safeSetStorageItem } from './utils/storage';
 
 const LearnNow = lazy(() => import("./pages/LearnNow"));
 const MainContainer = lazy(() => import("./pages/MainContainer"));
@@ -83,7 +84,7 @@ const App = () => {
     const startTour = async () => {
       try {
         await tour.start();
-        localStorage.setItem("hasVisited", "true");
+        safeSetStorageItem("hasVisited", "true");
       } catch (error) {
         console.error("Tour failed to start:", error);
       }
@@ -93,7 +94,7 @@ const App = () => {
     if (isDesignV2Enabled) return;
 
     const showTour = searchParams.get("showTour") === "true";
-    if (showTour || !localStorage.getItem("hasVisited")) {
+    if (showTour || !safeGetStorageItem("hasVisited")) {
       void startTour();
     }
   }, [searchParams, isDesignV2Enabled]);

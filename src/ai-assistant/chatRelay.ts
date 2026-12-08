@@ -5,26 +5,27 @@ import { getLLMProvider } from './llmProviders';
 import useAppStore from '../store/store';
 import { extractErrorMessage } from '../utils/helpers/errorUtils';
 import { loadAndDecryptApiKey } from '../utils/secureKeyStorage';
+import { safeGetStorageItem } from '../utils/storage';
 import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
 
 export const loadConfigFromLocalStorage = async () => {
   const { setAIConfig, setKeyProtectionLevel } = useAppStore.getState();
 
-  const savedProvider = localStorage.getItem('aiProvider');
-  const savedModel = localStorage.getItem('aiModel');
-  const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
-  const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
-  const savedEffort = localStorage.getItem('aiEffort');
-  const savedTemperature = localStorage.getItem('aiTemperature');
-  const savedThinking = localStorage.getItem('aiThinking');
+  const savedProvider = safeGetStorageItem('aiProvider');
+  const savedModel = safeGetStorageItem('aiModel');
+  const savedCustomEndpoint = safeGetStorageItem('aiCustomEndpoint');
+  const savedMaxTokens = safeGetStorageItem('aiResMaxTokens');
+  const savedEffort = safeGetStorageItem('aiEffort');
+  const savedTemperature = safeGetStorageItem('aiTemperature');
+  const savedThinking = safeGetStorageItem('aiThinking');
 
-  const savedIncludeTemplateMark = localStorage.getItem('aiIncludeTemplateMark') === 'true';
-  const savedIncludeConcertoModel = localStorage.getItem('aiIncludeConcertoModel') === 'true';
-  const savedIncludeData = localStorage.getItem('aiIncludeData') === 'true';
+  const savedIncludeTemplateMark = safeGetStorageItem('aiIncludeTemplateMark') === 'true';
+  const savedIncludeConcertoModel = safeGetStorageItem('aiIncludeConcertoModel') === 'true';
+  const savedIncludeData = safeGetStorageItem('aiIncludeData') === 'true';
 
-  const savedShowFullPrompt = localStorage.getItem('aiShowFullPrompt') === 'true';
-  const savedEnableCodeSelectionMenu = localStorage.getItem('aiEnableCodeSelectionMenu') !== 'false';
-  const savedEnableInlineSuggestions = localStorage.getItem('aiEnableInlineSuggestions') !== 'false';
+  const savedShowFullPrompt = safeGetStorageItem('aiShowFullPrompt') === 'true';
+  const savedEnableCodeSelectionMenu = safeGetStorageItem('aiEnableCodeSelectionMenu') !== 'false';
+  const savedEnableInlineSuggestions = safeGetStorageItem('aiEnableInlineSuggestions') !== 'false';
 
   // Load API key via secure decryption (WebAuthn) or legacy fallback
   let savedApiKey: string | null = null;
