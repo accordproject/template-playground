@@ -213,6 +213,29 @@ describe("extractErrorMessage", () => {
       expect(result).toBe("Error from error.message");
     });
 
+    it("should return error.message when it is valid JSON without inner.error.message", () => {
+      const innerPayload = '{"code":404,"reason":"Not Found"}';
+      const error = new Error(JSON.stringify({
+        error: {
+          message: innerPayload
+        },
+        message: "Fallback outer message"
+      }));
+
+      const result = extractErrorMessage(error);
+      expect(result).toBe(innerPayload);
+    });
+
+    it("should return error.message from prefixed JSON when inner JSON lacks error.message", () => {
+      const innerPayload = '{"detail":"Model unavailable"}';
+      const error = new Error(
+        `APIError: 503 ${JSON.stringify({ error: { message: innerPayload } })}`
+      );
+
+      const result = extractErrorMessage(error);
+      expect(result).toBe(innerPayload);
+    });
+
     it("should handle JSON with whitespace and newlines", () => {
       const error = new Error(`
         {
