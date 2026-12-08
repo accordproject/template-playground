@@ -506,14 +506,39 @@ export async function convertCiceroMark(
   )) as string;
 }
 
+/**
+ * Safely reads a key from `window.localStorage`.
+ * Accessing `window.localStorage` itself can throw `SecurityError` in
+ * restricted contexts, and `localStorage` may be `undefined` in non-browser
+ * test environments.
+ */
+const safeGetStorageItem = (key: string): string | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Safely writes a key to `window.localStorage`, ignoring access/quota errors.
+ */
+const safeSetStorageItem = (key: string, value: string): void => {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage?.setItem(key, value);
+  } catch {
+    // Ignore storage access or quota errors
+  }
+};
+
 const getInitialTheme = () => {
-  if (typeof window !== "undefined") {
-    const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "dark") {
-      return { backgroundColor: "#121212", textColor: "#ffffff" };
-    } else if (savedTheme === "light") {
-      return { backgroundColor: "#ffffff", textColor: "#121212" };
-    }
+  const savedTheme = safeGetStorageItem("theme");
+  if (savedTheme === "dark") {
+    return { backgroundColor: "#121212", textColor: "#ffffff" };
+  } else if (savedTheme === "light") {
+    return { backgroundColor: "#ffffff", textColor: "#121212" };
   }
   // Default to light theme
   return { backgroundColor: "#ffffff", textColor: "#121212" };
@@ -529,13 +554,12 @@ const getInitialPanelState = () => {
     isContractRunnerVisible: false,
     isAIChatOpen: false,
   };
-  if (typeof window !== "undefined") {
+  const saved = safeGetStorageItem("ui-panels");
+  if (saved) {
     try {
-      const saved = localStorage.getItem("ui-panels");
-      if (saved)
-        return { ...defaults, ...(JSON.parse(saved) as Partial<AppState>) };
-    } catch (e) {
-      // ignore
+      return { ...defaults, ...(JSON.parse(saved) as Partial<AppState>) };
+    } catch {
+      // ignore malformed JSON
     }
   }
   return defaults;
@@ -543,25 +567,21 @@ const getInitialPanelState = () => {
 
 // Helper to safely save panel state
 const savePanelState = (state: Partial<AppState>) => {
-  if (typeof window !== "undefined") {
-    const panels = {
-      isEditorsVisible: state.isEditorsVisible,
-      isPreviewVisible: state.isPreviewVisible,
-      isProblemPanelVisible: state.isProblemPanelVisible,
-      isLogicPanelVisible: state.isLogicPanelVisible,
-      isContractRunnerVisible: state.isContractRunnerVisible,
-      isAIChatOpen: state.isAIChatOpen,
-    };
-    localStorage.setItem("ui-panels", JSON.stringify(panels));
-  }
+  const panels = {
+    isEditorsVisible: state.isEditorsVisible,
+    isPreviewVisible: state.isPreviewVisible,
+    isProblemPanelVisible: state.isProblemPanelVisible,
+    isLogicPanelVisible: state.isLogicPanelVisible,
+    isContractRunnerVisible: state.isContractRunnerVisible,
+    isAIChatOpen: state.isAIChatOpen,
+  };
+  safeSetStorageItem("ui-panels", JSON.stringify(panels));
 };
 
 const getInitialLineNumbers = () => {
-  if (typeof window !== "undefined") {
-    const saved = localStorage.getItem("showLineNumbers");
-    if (saved !== null) {
-      return saved === "true";
-    }
+  const saved = safeGetStorageItem("showLineNumbers");
+  if (saved !== null) {
+    return saved === "true";
   }
   return true; // Default to showing line numbers
 };
@@ -571,11 +591,9 @@ const getInitialLineNumbers = () => {
  * without AI settings behaves exactly as it did before the LLM engine existed.
  */
 const getInitialLLMExecutionMode = (): LLMMode => {
-  if (typeof window !== "undefined") {
-    const saved = localStorage.getItem("llmExecutionMode");
-    if (saved === LLMMode.Disabled || saved === LLMMode.Fallback || saved === LLMMode.Force) {
-      return saved as LLMMode;
-    }
+  const saved = safeGetStorageItem("llmExecutionMode");
+  if (saved === LLMMode.Disabled || saved === LLMMode.Fallback || saved === LLMMode.Force) {
+    return saved as LLMMode;
   }
   return LLMMode.Disabled;
 };
@@ -777,9 +795,7 @@ const useAppStore = create<AppState>()(
         llmExecutionMode: getInitialLLMExecutionMode(),
         setLLMExecutionMode: (mode: LLMMode) => {
           if (get().llmExecutionMode === mode) return;
-          if (typeof window !== "undefined") {
-            localStorage.setItem("llmExecutionMode", mode);
-          }
+          safeSetStorageItem("llmExecutionMode", mode);
           /*
            * Artifacts belong to the engine that produced them. Carrying a
            * response, state or event list across a mode switch would let the
@@ -866,9 +882,7 @@ const useAppStore = create<AppState>()(
         toggleStateCollapse: () =>
           set((state) => ({ isStateCollapsed: !state.isStateCollapsed })),
         setShowLineNumbers: (value: boolean) => {
-          if (typeof window !== "undefined") {
-            localStorage.setItem("showLineNumbers", String(value));
-          }
+          safeSetStorageItem("showLineNumbers", String(value));
           set({ showLineNumbers: value });
         },
         setSettingsOpen: (value: boolean) => set({ isSettingsOpen: value }),
@@ -1001,9 +1015,9 @@ const useAppStore = create<AppState>()(
               hasLogic &&
               !get().isDesignV2Enabled &&
               typeof window !== "undefined" &&
-              !localStorage.getItem("hasVisitedLogicTour")
+              !safeGetStorageItem("hasVisitedLogicTour")
             ) {
-              localStorage.setItem("hasVisitedLogicTour", "true");
+              safeSetStorageItem("hasVisitedLogicTour", "true");
               setTimeout(() => {
                 if (get().isDesignV2Enabled) return;
                 try {
@@ -1215,7 +1229,7 @@ const useAppStore = create<AppState>()(
 
             if (typeof window !== "undefined") {
               const themeValue = isDark ? "light" : "dark";
-              localStorage.setItem("theme", themeValue);
+              safeSetStorageItem("theme", themeValue);
               try {
                 document.documentElement.setAttribute("data-theme", themeValue);
               } catch (e) {
