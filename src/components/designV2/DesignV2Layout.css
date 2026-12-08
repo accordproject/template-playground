@@ -654,6 +654,8 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
   flex: none; min-height: 48px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 8px 20px; background: var(--nd-card); border-top: 1px solid var(--nd-line);
 }
+/* Back / Next: one group pushed to the right, so wrapping never splits or reverses them. */
+.nd-footer-nav { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .nd-problem-pill { font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 6px 13px; white-space: nowrap; }
 .nd-problem-pill-ok { color: #0c8b57; background: #def3e9; }
 .nd-problem-pill-err { color: #a6272c; background: #fcedec; }
