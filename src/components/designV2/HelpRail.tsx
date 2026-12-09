@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Button, Tabs } from "antd";
 import { CloseOutlined } from "@ant-design/icons";
 import useDesignV2Store from "../../store/designV2Store";
@@ -44,9 +45,26 @@ const TONE_ICON: Record<ChecklistTone, string> = { done: "✓", todo: "○", err
 export const HelpRailReopen = () => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const previousOpen = useRef(open);
+
+  useEffect(() => {
+    if (previousOpen.current && !open) {
+      buttonRef.current?.focus();
+    }
+    previousOpen.current = open;
+  }, [open]);
+
   if (open) return null;
   return (
-    <Button type="dashed" size="small" onClick={() => setOpen(true)}>
+    <Button
+      ref={buttonRef}
+      type="dashed"
+      size="small"
+      onClick={() => {
+        setOpen(true);
+      }}
+    >
       {HELP_RAIL.reopen}
     </Button>
   );
@@ -62,7 +80,17 @@ export const HelpRailReopen = () => {
 const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousOpen = useRef(open);
   const done = checklist?.items.filter((item) => item.tone === "done").length ?? 0;
+
+  useEffect(() => {
+    if (!previousOpen.current && open) {
+      closeButtonRef.current?.focus();
+    }
+    previousOpen.current = open;
+  }, [open]);
+
   if (!open) return null;
   const tabs = [
     {
@@ -114,12 +142,15 @@ const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
             <span className="nd-mono nd-checklist-count">{HELP_RAIL.count(done, checklist.items.length)}</span>
           )}
           <Button
+            ref={closeButtonRef}
             type="text"
             size="small"
             className="nd-pane-close nd-help-close"
             aria-label={HELP_RAIL.close}
             icon={<CloseOutlined />}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+            }}
           />
         </div>
         <ul className="nd-checklist">
