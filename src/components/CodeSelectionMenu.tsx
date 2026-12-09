@@ -247,6 +247,9 @@ const CodeSelectionMenu: React.FC<CodeSelectionMenuProps> = ({
   );
 };
 
+// approximate rendered height of the menu, used to place it above a selection
+const MENU_HEIGHT = 40;
+
 // eslint-disable-next-line react-refresh/only-export-components
 export const useCodeSelection = (editorType: 'markdown' | 'concerto' | 'json') => {
   const [selectedText, setSelectedText] = useState('');
@@ -260,19 +263,26 @@ export const useCodeSelection = (editorType: 'markdown' | 'concerto' | 'json') =
     if (selection && !selection.isEmpty()) {
       const selectedText = editor.getModel()?.getValueInRange(selection).trim();
       if (selectedText && selectedText.length > 0) {
-        const position = editor.getScrolledVisiblePosition(selection.getStartPosition());
+        const start = editor.getScrolledVisiblePosition(selection.getStartPosition());
+        const end = editor.getScrolledVisiblePosition(selection.getEndPosition()) ?? start;
         const editorNode = editor.getDomNode();
-        if (!position || !editorNode) {
+        if (!start || !end || !editorNode) {
           return;
         }
 
-        // the position is relative to the editor, but the menu is positioned in the viewport;
-        // place it below the first selected line so that it doesn't cover the selection
+        // the positions are relative to the editor, but the menu is positioned in the viewport;
+        // place it below the last selected line, or above the first one if there is no room below,
+        // so that it doesn't cover the selection
         const editorNodeRect = editorNode.getBoundingClientRect();
-        let x = editorNodeRect.left + position.left;
-        let y = editorNodeRect.top + position.top + position.height;
-
         const editorRect = editorNode.closest('.editorwrapper')?.getBoundingClientRect();
+        const bottomLimit = Math.min(editorRect?.bottom ?? Infinity, window.innerHeight) - 50;
+
+        let x = editorNodeRect.left + start.left;
+        let y = editorNodeRect.top + end.top + end.height;
+        if (y > bottomLimit) {
+          y = editorNodeRect.top + start.top - MENU_HEIGHT;
+        }
+
         if (editorRect) {
           x = Math.max(editorRect.left + 20, Math.min(x, editorRect.right - 150));
           y = Math.max(editorRect.top + 20, Math.min(y, editorRect.bottom - 50));
