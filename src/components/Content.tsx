@@ -190,7 +190,6 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
       )}
       {content && (
         <ReactMarkdown
-          key={file}
           rehypePlugins={[rehypeRaw, rehypeHighlight]}
           components={markdownComponents}
         >

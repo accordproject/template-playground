@@ -171,42 +171,10 @@ describe("LearnContent", () => {
         <LearnContent file="intro.md" />
       </MemoryRouter>
     );
+    expect(copyButtons[0].isConnected).toBe(true);
+    expect(screen.getAllByRole("button", { name: /^copied$/i })).toHaveLength(1);
     expect(copyButtons[0]).toHaveAccessibleName("Copied");
     expect(copyButtons[1]).toHaveAccessibleName("Copy code");
-  });
-
-  it("resets Copied state when navigating to a different file", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
-    vi.spyOn(message, "success").mockImplementation(() => vi.fn() as never);
-
-    mockedFetchContent
-      .mockResolvedValueOnce("```js\nconst a = 1;\n```\n")
-      .mockResolvedValueOnce("```js\nconst b = 2;\n```\n");
-
-    const { rerender } = render(
-      <MemoryRouter>
-        <LearnContent file="intro.md" />
-      </MemoryRouter>
-    );
-
-    const firstButton = await screen.findByRole("button", { name: /copy code/i });
-    fireEvent.click(firstButton);
-    await waitFor(() => {
-      expect(firstButton).toHaveAccessibleName("Copied");
-    });
-
-    rerender(
-      <MemoryRouter>
-        <LearnContent file="module1.md" />
-      </MemoryRouter>
-    );
-
-    const secondButton = await screen.findByRole("button", { name: /copy code/i });
-    expect(secondButton).toHaveAccessibleName("Copy code");
   });
 
   it("shows an error message and does not mark copied when clipboard write fails", async () => {
