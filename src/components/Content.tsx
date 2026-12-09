@@ -1,6 +1,6 @@
 import { colors } from "../utils/theme";
 import React, { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeHighlight from "rehype-highlight";
 import { useNavigate } from "react-router-dom";
@@ -32,10 +32,13 @@ interface CodeBlockProps {
 const CodeBlock: React.FC<CodeBlockProps> = ({ children }) => {
   const preRef = useRef<HTMLPreElement>(null);
   const timeoutRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timeoutRef.current !== null) {
         window.clearTimeout(timeoutRef.current);
       }
@@ -51,6 +54,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ children }) => {
 
     try {
       await navigator.clipboard.writeText(codeText);
+      if (!mountedRef.current) return;
       setCopied(true);
       void message.success("Copied to clipboard!");
       if (timeoutRef.current !== null) {
@@ -61,6 +65,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ children }) => {
         timeoutRef.current = null;
       }, 2000);
     } catch {
+      if (!mountedRef.current) return;
       void message.error("Failed to copy to clipboard");
     }
   };
@@ -79,6 +84,10 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ children }) => {
       </CopyButton>
     </CodeBlockContainer>
   );
+};
+
+const markdownComponents: Components = {
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
 };
 
 const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
@@ -181,10 +190,9 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
       )}
       {content && (
         <ReactMarkdown
+          key={file}
           rehypePlugins={[rehypeRaw, rehypeHighlight]}
-          components={{
-            pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-          }}
+          components={markdownComponents}
         >
           {content}
         </ReactMarkdown>
