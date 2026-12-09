@@ -110,8 +110,14 @@ describe('ModelDataView', () => {
     expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.data.notChecked)).toBeInTheDocument();
   });
 
-  it('does not route template/text errors to the data or model pane', () => {
-    useAppStore.setState({ error: 'Unknown property: notAField File text/grammar.tem.md' });
+  it.each([
+    'Unknown property: notAField File text/grammar.tem.md',
+    "TemplateCompilationError: Compilation error in 'formula_abc123': Cannot find name 'missingIdent'.",
+    "Formula 'formula_abc123' did not return a value",
+    'Cannot run formula as it is not ES_2020 JavaScript',
+    'Error: Caught error {"message":"boom"} evaluating formula',
+  ])('does not route template/text or formula errors to the data or model pane: %s', (textError) => {
+    useAppStore.setState({ error: textError });
     render(<ModelDataView />);
     expect(pane(MODEL_DATA.model.paneLabel).getByText(MODEL_DATA.model.ok)).toBeInTheDocument();
     expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.data.ok)).toBeInTheDocument();
