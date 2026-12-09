@@ -29,6 +29,7 @@ import {
   shouldShowDesignV2Notice,
   writeDesignV2Preference,
 } from "../utils/designV2Preference";
+import type { TemplateEditorSources } from "../utils/templateChanges";
 
 /** sampleName of a template opened from a share link; design v2 starts on it instead of the first card. */
 export const SHARED_TEMPLATE_NAME = "Shared template";
@@ -113,6 +114,8 @@ interface AppState {
    * samples, which reset to their own data.
    */
   importedData: string | null;
+  /** Initial editor sources when an archive, library template or share link was loaded; null for bundled samples. */
+  importedBaseline: TemplateEditorSources | null;
   isAIChatOpen: boolean;
   backgroundColor: string;
   textColor: string;
@@ -714,6 +717,7 @@ const useAppStore = create<AppState>()(
         textColor: initialTheme.textColor,
         sampleName: playground.NAME,
         importedData: null,
+        importedBaseline: null,
         templateMarkdown: playground.TEMPLATE,
         editorValue: playground.TEMPLATE,
         modelCto: playground.MODEL,
@@ -952,6 +956,7 @@ const useAppStore = create<AppState>()(
               ...TEMPLATE_CACHE_RESET,
               sampleName: sample.NAME,
               importedData: null,
+              importedBaseline: null,
               agreementHtml: undefined,
               agreementRevision: 0,
               error: undefined,
@@ -1180,6 +1185,12 @@ const useAppStore = create<AppState>()(
             ...TEMPLATE_CACHE_RESET,
             sampleName: importedTemplateName(name),
             importedData: data,
+            importedBaseline: {
+              editorValue: templateMarkdown,
+              editorModelCto: modelCto,
+              editorAgreementData: data,
+              editorLogicTs: logicTs || "",
+            },
             // The previous template's request means nothing to this one.
             requestJson: requestJson ?? "",
             templateMarkdown,

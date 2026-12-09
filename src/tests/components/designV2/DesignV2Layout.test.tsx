@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { act } from 'react-dom/test-utils';
 import { message } from 'antd';
@@ -486,6 +487,279 @@ describe('DesignV2Layout — moving to Simulate', () => {
     useDesignV2Store.setState({ view: STEP_ID.text });
     renderLayout();
     fireEvent.click(screen.getByRole('button', { name: FOOTER.next }));
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.modelData);
+  });
+});
+
+describe('DesignV2Layout — unsaved changes beforeunload guard', () => {
+  const dispatchBeforeUnload = () => {
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    window.dispatchEvent(event);
+    return event;
+  };
+
+  beforeEach(() => {
+    useAppStore.setState({
+      loadSample: vi.fn().mockResolvedValue(undefined),
+      sampleName: latePayment.NAME,
+      importedBaseline: null,
+      editorValue: latePayment.TEMPLATE,
+      editorModelCto: latePayment.MODEL,
+      editorAgreementData: JSON.stringify(latePayment.DATA, null, 2),
+      editorLogicTs: latePayment.LOGIC ?? '',
+    });
+    useDesignV2Store.setState({ view: STEP_ID.text, selectedTemplate: START_SAMPLES[2].name });
+  });
+
+  it('does not block beforeunload for an unmodified template', () => {
+    renderLayout();
+    const event = dispatchBeforeUnload();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each([
+    ['editorValue', `${latePayment.TEMPLATE}\nEdited line`],
+    ['editorModelCto', `${latePayment.MODEL}\n// edited model`],
+    ['editorAgreementData', '{"$class":"edited"}'],
+    ['editorLogicTs', `${latePayment.LOGIC ?? ''}\n// edited logic`],
+  ] as const)('blocks beforeunload when %s is modified, and unregisters on unmount', (field, value) => {
+    const { unmount } = renderLayout();
+
+    act(() => {
+      useAppStore.setState({ [field]: value });
+    });
+
+    const dirtyEvent = dispatchBeforeUnload();
+    expect(dirtyEvent.defaultPrevented).toBe(true);
+
+    unmount();
+    const afterUnmountEvent = dispatchBeforeUnload();
+    expect(afterUnmountEvent.defaultPrevented).toBe(false);
+  });
+
+  it('stops blocking beforeunload once edits are reverted', () => {
+    renderLayout();
+
+    act(() => {
+      useAppStore.setState({ editorValue: `${latePayment.TEMPLATE}\nEdited line` });
+    });
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+
+    act(() => {
+      useAppStore.setState({ editorValue: latePayment.TEMPLATE });
+    });
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+  });
+
+  it('does not block beforeunload for an untouched imported template, and blocks once edited', () => {
+    const importedBaseline = {
+      editorValue: 'Imported {{name}}',
+      editorModelCto: 'namespace org.example@1.0.0\nconcept C { o String name }',
+      editorAgreementData: '{\n  "$class": "org.example@1.0.0.C",\n  "name": "Ada"\n}',
+      editorLogicTs: '',
+    };
+    useAppStore.setState({
+      sampleName: SHARED_TEMPLATE_NAME,
+      importedBaseline,
+      ...importedBaseline,
+    });
+
+    renderLayout();
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+
+    act(() => {
+      useAppStore.setState({ editorValue: 'Imported {{name}} edited' });
+    });
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+  });
+});
+
+describe('DesignV2Layout — browser history synchronization', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    useAppStore.setState({
+      loadSample: vi.fn().mockResolvedValue(undefined),
+      sampleName: latePayment.NAME,
+      importedBaseline: null,
+      editorValue: latePayment.TEMPLATE,
+      editorModelCto: latePayment.MODEL,
+      editorAgreementData: JSON.stringify(latePayment.DATA, null, 2),
+      editorLogicTs: latePayment.LOGIC ?? '',
+      logicTs: latePayment.LOGIC ?? '',
+      compiledLogicJs: 'js',
+      compiledModelCto: latePayment.MODEL,
+      modelCto: latePayment.MODEL,
+      compilationErrors: [],
+    });
+    useDesignV2Store.setState({ view: 'welcome', selectedTemplate: null });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('pushes history entries on step transitions and moves back on popstate without pushing duplicates', () => {
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    renderLayout();
+
+    fireEvent.click(screen.getByRole('button', { name: `${WELCOME.start} →` }));
+    expect(useDesignV2Store.getState().view).toBe(FIRST_STEP);
+    expect(pushSpy).toHaveBeenCalledWith(expect.objectContaining({ designV2View: FIRST_STEP }), '', window.location.href);
+
+    act(() => {
+      useDesignV2Store.getState().setView(STEP_ID.text);
+    });
+    expect(pushSpy).toHaveBeenCalledWith(expect.objectContaining({ designV2View: STEP_ID.text }), '', window.location.href);
+
+    const callsBeforePop = pushSpy.mock.calls.length;
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { designV2View: FIRST_STEP } }));
+    });
+
+    expect(useDesignV2Store.getState().view).toBe(FIRST_STEP);
+    expect(pushSpy.mock.calls.length).toBe(callsBeforePop);
+  });
+
+  it('preserves hash fragments and existing history.state keys when pushing history state', () => {
+    window.history.replaceState({ idx: 2, usr: { from: 'router' } }, '', '/#data=abc123');
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    renderLayout();
+
+    fireEvent.click(screen.getByRole('button', { name: `${WELCOME.start} →` }));
+
+    expect(window.location.hash).toBe('#data=abc123');
+    expect(pushSpy).toHaveBeenCalledWith(
+      { idx: 2, usr: { from: 'router' }, designV2View: FIRST_STEP },
+      '',
+      expect.stringContaining('#data=abc123')
+    );
+  });
+
+  it('does not emit duplicate pushState entries under React StrictMode', () => {
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <DesignV2Layout />
+        </MemoryRouter>
+      </StrictMode>
+    );
+
+    expect(pushSpy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: `${WELCOME.start} →` }));
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores popstate events that do not carry a valid designV2View', () => {
+    useDesignV2Store.setState({ view: STEP_ID.text, selectedTemplate: START_SAMPLES[2].name });
+    renderLayout();
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { other: 1 } }));
+    });
+
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+  });
+
+  it('skips Simulate on popstate when there is no logic', () => {
+    useAppStore.setState({ editorLogicTs: '', logicTs: '', compiledLogicJs: null });
+    useDesignV2Store.setState({ view: STEP_ID.deploy, selectedTemplate: START_SAMPLES[0].name });
+    renderLayout();
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { designV2View: STEP_ID.simulate } }));
+    });
+
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.logic);
+  });
+
+  it('gates popstate to Simulate through logic compilation without pushing a duplicate entry', async () => {
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    const setLogicTs = vi.fn(async (ts: string) => {
+      await Promise.resolve();
+      useAppStore.setState({
+        logicTs: ts,
+        editorLogicTs: ts,
+        compiledModelCto: latePayment.MODEL,
+        compiledLogicJs: 'js',
+        compilationErrors: [],
+      });
+    });
+    useAppStore.setState({
+      setLogicTs,
+      editorLogicTs: `${latePayment.LOGIC}\n// edited`,
+    });
+    useDesignV2Store.setState({ view: STEP_ID.deploy, selectedTemplate: START_SAMPLES[2].name });
+    renderLayout();
+
+    const callsBeforePop = pushSpy.mock.calls.length;
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { designV2View: STEP_ID.simulate } }));
+    });
+
+    await waitFor(() => expect(useDesignV2Store.getState().view).toBe(STEP_ID.simulate));
+    expect(setLogicTs).toHaveBeenCalledTimes(1);
+    expect(pushSpy.mock.calls.length).toBe(callsBeforePop);
+  });
+
+  it('keeps current view and shows error when popstate to Simulate fails compilation', async () => {
+    const showError = vi.spyOn(message, 'error');
+    const setLogicTs = vi.fn(async (ts: string) => {
+      await Promise.resolve();
+      useAppStore.setState({
+        logicTs: ts,
+        editorLogicTs: ts,
+        compiledModelCto: latePayment.MODEL,
+        compiledLogicJs: null,
+        compilationErrors: [{ message: "Cannot find name 'broken'." }],
+      });
+    });
+    useAppStore.setState({
+      setLogicTs,
+      editorLogicTs: `${latePayment.LOGIC}\n// broken`,
+    });
+    useDesignV2Store.setState({ view: STEP_ID.deploy, selectedTemplate: START_SAMPLES[2].name });
+    renderLayout();
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { designV2View: STEP_ID.simulate } }));
+    });
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(FOOTER.logicBlocked));
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.deploy);
+  });
+
+  it('cancels an in-flight popstate move to Simulate if popstate returns to the starting step', async () => {
+    const { done, finish } = deferredCompile();
+    const setLogicTs = vi.fn(async (ts: string) => {
+      await done;
+      useAppStore.setState({
+        logicTs: ts,
+        editorLogicTs: ts,
+        compiledModelCto: latePayment.MODEL,
+        compiledLogicJs: 'js',
+        compilationErrors: [],
+      });
+    });
+    useAppStore.setState({
+      setLogicTs,
+      editorLogicTs: `${latePayment.LOGIC}\n// edited`,
+    });
+    useDesignV2Store.setState({ view: STEP_ID.modelData, selectedTemplate: START_SAMPLES[2].name });
+    renderLayout();
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { designV2View: STEP_ID.simulate } }));
+    });
+    await waitFor(() => expect(setLogicTs).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { designV2View: STEP_ID.modelData } }));
+    });
+
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(useDesignV2Store.getState().view).toBe(STEP_ID.modelData);
   });
 });
