@@ -23,6 +23,7 @@ import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox } from "./rebuildSandbox";
+import { blocksExecution } from "../utils/errorPane";
 import tour from "../components/Tour";
 import {
   readDesignV2Preference,
@@ -1630,6 +1631,13 @@ const useAppStore = create<AppState>()(
           }
 
           /*
+           * The model and data are validated whenever they change, and the
+           * problem is already in `error` and the problem panel. Nothing can
+           * run without them, so keep the last run instead of resetting it.
+           */
+          if (blocksExecution(get().error)) return;
+
+          /*
            * Init starts a fresh run of the contract, so anything left over from
            * the last one goes first — otherwise the Response tab keeps showing
            * a trigger result that this init did not produce. This also clears
@@ -1743,6 +1751,9 @@ const useAppStore = create<AppState>()(
             });
             return;
           }
+
+          // A model or data error is already reported; recording it as a trigger() failure would point at the logic
+          if (blocksExecution(get().error)) return;
 
           /*
            * A Send Request only ever extends the chain linearly, from

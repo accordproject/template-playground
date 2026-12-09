@@ -8,6 +8,7 @@ import { usePendingLogic } from "./useCompileOnArrival";
 import { STEP_ID } from "../../types/designV2.types";
 import { SIMULATE } from "./constants";
 import { pretty, runStats, runSummary } from "./simulateRuns";
+import { blocksExecution } from "../../utils/errorPane";
 
 /*
  * Step 5: Simulate.
@@ -186,6 +187,7 @@ const SimulateView = () => {
   const initContract = useAppStore((s) => s.initContract);
   const resetExecution = useAppStore((s) => s.resetExecution);
   const triggerContract = useAppStore((s) => s.triggerContract);
+  const error = useAppStore((s) => s.error);
 
   const selectedRunId = useDesignV2Store((s) => s.selectedRunId);
   const selectRun = useDesignV2Store((s) => s.selectRun);
@@ -199,6 +201,8 @@ const SimulateView = () => {
   const stats = runStats(history);
   const selected = history.find((run) => run.id === selectedRunId) ?? history[history.length - 1] ?? null;
   const canSend = !isTemplateStateful || isContractInitialized;
+  // init() and trigger() need a valid model and data (the store refuses too); a text error doesn't block them
+  const blocked = blocksExecution(error);
   const triggerRuns = history.filter((run) => run.method === "trigger");
   const lastTrigger = triggerRuns[triggerRuns.length - 1];
 
@@ -260,8 +264,8 @@ const SimulateView = () => {
           <Button
             size="small"
             onClick={() => { void restart(); }}
-            disabled={!compiled || isExecuting}
-            title={isTemplateStateful ? SIMULATE.restartHint : SIMULATE.restartHintStateless}
+            disabled={!compiled || isExecuting || (isTemplateStateful && blocked)}
+            title={isTemplateStateful ? (blocked ? SIMULATE.blockedByData : SIMULATE.restartHint) : SIMULATE.restartHintStateless}
           >
             {SIMULATE.restart}
           </Button>
@@ -282,7 +286,8 @@ const SimulateView = () => {
                         ghost
                         size="small"
                         onClick={() => { void restart(); }}
-                        disabled={!compiled || isExecuting}
+                        disabled={!compiled || isExecuting || blocked}
+                        title={blocked ? SIMULATE.blockedByData : undefined}
                     >
                         {SIMULATE.init}
                     </Button>
@@ -316,6 +321,14 @@ const SimulateView = () => {
               </Dropdown>
             )}
           </div>
+          {blocked && (
+            <div className="nd-sim-note" role="note">
+              {SIMULATE.blockedByData}{" "}
+              <Button type="link" size="small" onClick={() => setView(STEP_ID.modelData)}>
+                {SIMULATE.openData}
+              </Button>
+            </div>
+          )}
           <div className="nd-sim-request-body">
             <div className="nd-sim-request-editor">
               <JSONEditor id="request" value={requestJson} onChange={(val) => setRequestJson(val || "")} />
@@ -324,8 +337,8 @@ const SimulateView = () => {
               type="primary"
               onClick={() => { void send(); }}
               loading={isExecuting}
-              disabled={!compiled || !canSend || isExecuting}
-              title={compiled && !canSend ? SIMULATE.sendHintNoInit : undefined}
+              disabled={!compiled || !canSend || isExecuting || blocked}
+              title={blocked ? SIMULATE.blockedByData : compiled && !canSend ? SIMULATE.sendHintNoInit : undefined}
             >
               {SIMULATE.send}
             </Button>
