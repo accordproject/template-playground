@@ -12,6 +12,8 @@ import SandboxFrame from "../SandboxFrame";
 import { ViewSwitch } from "./views";
 import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } from "./usePickTemplate";
 import { ensureLogicCompiles, usePendingLogic } from "./useCompileOnArrival";
+import { useUnsavedChangesGuard } from "./useUnsavedChangesGuard";
+import { useDesignV2History } from "./useDesignV2History";
 import { FOOTER } from "./constants";
 import { FIRST_STEP, STEPS, STEP_ID, type DesignV2View } from "../../types/designV2.types";
 import "./DesignV2Layout.css";
@@ -59,6 +61,7 @@ const DesignV2Layout = () => {
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
   const pick = usePickTemplate();
+  useUnsavedChangesGuard();
 
   /**
    * "Start building": enter the flow on a template — the first card unless
@@ -97,26 +100,42 @@ const DesignV2Layout = () => {
    * if, meanwhile, a newer move started, the step changed (e.g. back to
    * Template to pick another sample) or the template was replaced.
    */
-  const navigate = (target: DesignV2View) => {
+  const navigate = (target: DesignV2View, options?: { fromHistory?: boolean }): void => {
     if (isSkipped(target)) return;
     const move = ++latestMove.current;
+    if (target !== STEP_ID.simulate) {
+      if (options?.fromHistory) {
+        recordHistoryView(target);
+      }
+      setView(target);
+      return;
+    }
     const from = useDesignV2Store.getState().view;
     void (async () => {
-      if (target === STEP_ID.simulate) {
-        const result = await ensureLogicCompiles();
-        const superseded = move !== latestMove.current || useDesignV2Store.getState().view !== from;
-        if (superseded || result === "cancelled") return;
-        if (result === "failed") {
-          void message.error(FOOTER.logicBlocked);
-          return;
-        }
-        // The editor may have been emptied while the compile ran: then there is
-        // no logic to simulate. Read the store now, not this render's hasLogic.
-        if (pendingLogic(useAppStore.getState().editorLogicTs) === null) return;
+      const result = await ensureLogicCompiles();
+      const superseded = move !== latestMove.current || useDesignV2Store.getState().view !== from;
+      if (superseded || result === "cancelled") return;
+      if (result === "failed") {
+        void message.error(FOOTER.logicBlocked);
+        return;
+      }
+      // The editor may have been emptied while the compile ran: then there is
+      // no logic to simulate. Read the store now, not this render's hasLogic.
+      if (pendingLogic(useAppStore.getState().editorLogicTs) === null) return;
+      if (options?.fromHistory) {
+        recordHistoryView(target);
       }
       setView(target);
     })();
   };
+
+  const recordHistoryView = useDesignV2History({
+    view,
+    isSkipped,
+    onPopStateView: (target) => {
+      navigate(target, { fromHistory: true });
+    },
+  });
   /** The nearest step before (-1) or after (+1) the current one that is not skipped. */
   const neighbour = (direction: -1 | 1) => {
     const index = STEPS.findIndex((step) => step.id === view);
