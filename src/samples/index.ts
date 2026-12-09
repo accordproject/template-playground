@@ -32,6 +32,19 @@ export type Sample = {
   REQUEST?: object;
 };
 
+/**
+ * Request Simulate starts with when a sample ships none. Samples with logic
+ * that need a different payload provide their own `REQUEST`.
+ */
+export const DEFAULT_REQUEST_JSON = `{
+  "$class": "org.acme.counter@1.0.0.CounterRequest",
+  "increment": 1
+}`;
+
+/** The Request JSON a sample starts with; also the baseline for unsaved-change checks. */
+export const requestJsonForSample = (sample: Sample): string =>
+  sample.REQUEST ? JSON.stringify(sample.REQUEST, null, 2) : DEFAULT_REQUEST_JSON;
+
 export const SAMPLES: Array<Sample> = [
   playground,
   consultingAgreement,
