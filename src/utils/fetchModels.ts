@@ -2,11 +2,87 @@
  * Utility for fetching available AI models from each supported provider.
  */
 
+/** Default timeout for AI model discovery requests (15 seconds). */
+export const FETCH_MODELS_TIMEOUT_MS = 15_000;
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+/**
+ * Validates and normalizes a user-supplied OpenAI-compatible base URL.
+ *
+ * - Requires `https:` for all remote hosts so `Authorization: Bearer` tokens
+ *   are never transmitted in cleartext.
+ * - Allows `http:` strictly for local loopback hosts (`localhost`, `127.0.0.1`,
+ *   `[::1]`) to support local inference servers (e.g. Ollama, LM Studio, vLLM).
+ * - Rejects embedded credentials (`user:pass@`) and non-HTTP(S) schemes.
+ * - Strips query strings, fragments, and trailing slashes.
+ */
+export function validateCustomEndpoint(rawEndpoint: string): string {
+  const trimmed = rawEndpoint.trim();
+  if (!trimmed) {
+    throw new Error('Custom API endpoint is required.');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Invalid custom API endpoint URL.');
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new Error('Custom API endpoint must not include embedded credentials.');
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (parsed.protocol === 'https:') {
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  }
+
+  if (parsed.protocol === 'http:') {
+    if (LOOPBACK_HOSTS.has(hostname)) {
+      return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+    }
+    throw new Error('Custom API endpoint must use HTTPS for non-local hosts.');
+  }
+
+  throw new Error(`Unsupported protocol "${parsed.protocol}" for custom API endpoint. Use HTTPS.`);
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+): Promise<Response> {
+  if (externalSignal?.aborted) {
+    throw new DOMException('The operation was aborted.', 'AbortError');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let unhookSignal: (() => void) | undefined;
+  if (externalSignal) {
+    const onAbort = () => controller.abort();
+    externalSignal.addEventListener('abort', onAbort, { once: true });
+    unhookSignal = () => externalSignal.removeEventListener('abort', onAbort);
+  }
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    unhookSignal?.();
+  }
+}
+
 export interface FetchModelsOptions {
   provider: string;
   apiKey?: string;
   customEndpoint?: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 interface ModelListResponse {
@@ -24,20 +100,24 @@ export async function fetchModels({
   apiKey,
   customEndpoint,
   signal,
+  timeoutMs = FETCH_MODELS_TIMEOUT_MS,
 }: FetchModelsOptions): Promise<string[]> {
   try {
     switch (provider) {
       case 'openai':
       case 'openai-compatible': {
         if (!apiKey) return [];
-        let endpoint =
-          provider === 'openai-compatible' ? customEndpoint : 'https://api.openai.com/v1';
+        const endpoint =
+          provider === 'openai-compatible'
+            ? (customEndpoint ? validateCustomEndpoint(customEndpoint) : '')
+            : 'https://api.openai.com/v1';
         if (!endpoint) return [];
-        endpoint = endpoint.replace(/\/$/, '');
-        const res = await fetch(`${endpoint}/models`, {
-          headers: { Authorization: `Bearer ${apiKey}` },
-          signal,
-        });
+        const res = await fetchWithTimeout(
+          `${endpoint}/models`,
+          { headers: { Authorization: `Bearer ${apiKey}` } },
+          timeoutMs,
+          signal
+        );
         if (!res.ok) {
           console.error(`Fetch error (${res.status}): ${res.statusText}`);
           return [];
@@ -48,14 +128,18 @@ export async function fetchModels({
 
       case 'anthropic': {
         if (!apiKey) return [];
-        const res = await fetch('https://api.anthropic.com/v1/models', {
-          headers: {
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true',
+        const res = await fetchWithTimeout(
+          'https://api.anthropic.com/v1/models',
+          {
+            headers: {
+              'x-api-key': apiKey,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true',
+            },
           },
-          signal,
-        });
+          timeoutMs,
+          signal
+        );
         if (!res.ok) {
           console.error(`Fetch error (${res.status}): ${res.statusText}`);
           return [];
@@ -66,9 +150,11 @@ export async function fetchModels({
 
       case 'google': {
         if (!apiKey) return [];
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           'https://generativelanguage.googleapis.com/v1beta2/models',
-          { headers: { 'x-goog-api-key': apiKey }, signal }
+          { headers: { 'x-goog-api-key': apiKey } },
+          timeoutMs,
+          signal
         );
         if (!res.ok) {
           console.error(`Fetch error (${res.status}): ${res.statusText}`);
@@ -83,10 +169,12 @@ export async function fetchModels({
         // envelope (`{ data: [{ id }] }`) as OpenAI/OpenRouter below, just
         // against Groq's own base URL.
         if (!apiKey) return [];
-        const res = await fetch('https://api.groq.com/openai/v1/models', {
-          headers: { Authorization: `Bearer ${apiKey}` },
-          signal,
-        });
+        const res = await fetchWithTimeout(
+          'https://api.groq.com/openai/v1/models',
+          { headers: { Authorization: `Bearer ${apiKey}` } },
+          timeoutMs,
+          signal
+        );
         if (!res.ok) {
           console.error(`Fetch error (${res.status}): ${res.statusText}`);
           return [];
@@ -97,10 +185,12 @@ export async function fetchModels({
 
       case 'mistral': {
         if (!apiKey) return [];
-        const res = await fetch('https://api.mistral.ai/v1/models', {
-          headers: { Authorization: `Bearer ${apiKey}` },
-          signal,
-        });
+        const res = await fetchWithTimeout(
+          'https://api.mistral.ai/v1/models',
+          { headers: { Authorization: `Bearer ${apiKey}` } },
+          timeoutMs,
+          signal
+        );
         if (!res.ok) {
           console.error(`Fetch error (${res.status}): ${res.statusText}`);
           return [];
@@ -110,7 +200,12 @@ export async function fetchModels({
       }
 
       case 'ollama': {
-        const res = await fetch('http://localhost:11434/api/tags', { signal });
+        const res = await fetchWithTimeout(
+          'http://localhost:11434/api/tags',
+          {},
+          timeoutMs,
+          signal
+        );
         if (!res.ok) {
           console.error(`Ollama fetch failed: ${res.statusText}`);
           return [];
@@ -125,10 +220,12 @@ export async function fetchModels({
 
       case 'openrouter': {
         if (!apiKey) return [];
-        const res = await fetch('https://openrouter.ai/api/v1/models', {
-          headers: { Authorization: `Bearer ${apiKey}` },
-          signal,
-        });
+        const res = await fetchWithTimeout(
+          'https://openrouter.ai/api/v1/models',
+          { headers: { Authorization: `Bearer ${apiKey}` } },
+          timeoutMs,
+          signal
+        );
         if (!res.ok) {
           console.error(`Fetch error (${res.status}): ${res.statusText}`);
           return [];

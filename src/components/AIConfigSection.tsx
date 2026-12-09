@@ -28,7 +28,7 @@ import {
   loadAndDecryptApiKey,
   clearStoredKey,
 } from '../utils/secureKeyStorage';
-import { fetchModels } from '../utils/fetchModels';
+import { fetchModels, validateCustomEndpoint } from '../utils/fetchModels';
 import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
 
 const { Text } = Typography;
@@ -127,6 +127,16 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
     loadConfig().catch(console.warn);
   }, [loadConfig]);
 
+  const customEndpointError = useMemo(() => {
+    if (provider !== 'openai-compatible' || !customEndpoint.trim()) return '';
+    try {
+      validateCustomEndpoint(customEndpoint);
+      return '';
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Invalid custom API endpoint URL.';
+    }
+  }, [provider, customEndpoint]);
+
   useEffect(() => {
     if (!provider) {
       setAvailableModels([]);
@@ -137,6 +147,11 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
     // Ollama does not require an API key, so allow it to proceed without debouncedApiKey.
     const requiresApiKey = provider !== 'ollama';
     if (requiresApiKey && !debouncedApiKey) {
+      setAvailableModels([]);
+      return;
+    }
+
+    if (provider === 'openai-compatible' && (!customEndpoint.trim() || customEndpointError)) {
       setAvailableModels([]);
       return;
     }
@@ -161,7 +176,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
     return () => {
       controller.abort();
     };
-  }, [provider, debouncedApiKey, customEndpoint]);
+  }, [provider, debouncedApiKey, customEndpoint, customEndpointError]);
 
   useEffect(() => {
     if (availableModels.length > 0 && model && !availableModels.includes(model)) {
@@ -189,8 +204,13 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
     localStorage.setItem('aiProvider', provider);
     localStorage.setItem('aiModel', model);
 
+    const normalizedEndpoint =
+      provider === 'openai-compatible' && customEndpoint
+        ? validateCustomEndpoint(customEndpoint)
+        : '';
+
     if (provider === 'openai-compatible') {
-      localStorage.setItem('aiCustomEndpoint', customEndpoint);
+      localStorage.setItem('aiCustomEndpoint', normalizedEndpoint);
     } else {
       localStorage.removeItem('aiCustomEndpoint');
     }
@@ -258,8 +278,8 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       enableInlineSuggestions,
     };
 
-    if (provider === 'openai-compatible' && customEndpoint) {
-      config.customEndpoint = customEndpoint;
+    if (provider === 'openai-compatible' && normalizedEndpoint) {
+      config.customEndpoint = normalizedEndpoint;
     }
 
     if (maxTokens) {
@@ -334,7 +354,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   const isSaveDisabled = isEncrypting || !provider || !model ||
     (availableModels.length > 0 && !availableModels.includes(model)) ||
     (provider !== 'ollama' && !apiKey) ||
-    (provider === 'openai-compatible' && !customEndpoint);
+    (provider === 'openai-compatible' && (!customEndpoint.trim() || Boolean(customEndpointError)));
 
   const providerOptions = [
     { value: 'anthropic', label: 'Anthropic' },
@@ -496,6 +516,8 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       {provider === 'openai-compatible' && (
         <Form.Item
           label="API Endpoint"
+          validateStatus={customEndpointError ? 'error' : undefined}
+          help={customEndpointError || undefined}
           extra="Enter the full base URL of the OpenAI-compatible API"
         >
           <Input
