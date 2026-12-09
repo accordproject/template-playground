@@ -117,12 +117,14 @@ const handleEditorWillMount = (monacoInstance: typeof monaco) => {
 
 interface ConcertoEditorProps {
   value: string;
+  path?: string;
   onChange?: (value: string | undefined) => void;
   editorRef?: MutableRefObject<monaco.editor.IStandaloneCodeEditor | null>;
 }
 
 export default function ConcertoEditor({
   value,
+  path,
   onChange,
   editorRef,
 }: ConcertoEditorProps) {
@@ -217,7 +219,7 @@ export default function ConcertoEditor({
   }, [ctoErr, monacoInstance]);
 
   return (
-    <div className="editorwrapper h-full w-full">
+    <div className="editorwrapper" style={{ height: "100%", width: "100%" }}>
       <Suspense
         fallback={
           <div
@@ -237,6 +239,7 @@ export default function ConcertoEditor({
       >
         <MonacoEditor
           options={options}
+          path={path}
           language="concerto"
           height="100%"
           value={value}
