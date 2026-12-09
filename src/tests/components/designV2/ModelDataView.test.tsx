@@ -110,8 +110,12 @@ describe('ModelDataView', () => {
     expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.data.notChecked)).toBeInTheDocument();
   });
 
-  it('does not route template/text errors to the data or model pane', () => {
-    useAppStore.setState({ error: 'Unknown property: notAField File text/grammar.tem.md' });
+  it.each([
+    'Unknown property: notAField File text/grammar.tem.md',
+    'Unknown variable `notAField` — add it to the template model',
+  ])('does not route template/text errors to the data or model pane: %s', (textError) => {
+    useAppStore.setState({ error: textError });
+
     render(<ModelDataView />);
     expect(pane(MODEL_DATA.model.paneLabel).getByText(MODEL_DATA.model.ok)).toBeInTheDocument();
     expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.data.ok)).toBeInTheDocument();
