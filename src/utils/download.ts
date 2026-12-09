@@ -4,8 +4,14 @@ export const downloadBlob = (blob: Blob, fileName: string) => {
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
+  link.style.display = "none";
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  }
 };
 
 /** File name of the rendered agreement as Markdown (Preview and the Deploy step). */
