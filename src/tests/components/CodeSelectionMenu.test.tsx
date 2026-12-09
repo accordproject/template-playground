@@ -10,9 +10,11 @@ vi.mock('../../ai-assistant/chatRelay', () => ({
 const rect = (left: number, top: number, right: number, bottom: number) =>
   ({ left, top, right, bottom, width: right - left, height: bottom - top }) as DOMRect;
 
-// editor placed away from the viewport origin, with a selection at the given
-// editor-relative position (as returned by getScrolledVisiblePosition)
-const makeEditor = (left: number, top: number) => {
+// editor placed away from the viewport origin, with a selection whose start (and,
+// for multi-line selections, end) is at the given editor-relative position, as
+// returned by getScrolledVisiblePosition
+type Pos = { left: number; top: number };
+const makeEditor = (start: Pos, end: Pos = start) => {
   const wrapper = document.createElement('div');
   wrapper.className = 'editorwrapper';
   const editorNode = document.createElement('div');
@@ -20,9 +22,13 @@ const makeEditor = (left: number, top: number) => {
   wrapper.getBoundingClientRect = () => rect(80, 270, 1000, 760);
   editorNode.getBoundingClientRect = () => rect(80, 270, 1000, 760);
   return {
-    getSelection: () => ({ isEmpty: () => false, getStartPosition: () => ({}) }),
+    getSelection: () => ({
+      isEmpty: () => false,
+      getStartPosition: () => start,
+      getEndPosition: () => end,
+    }),
     getModel: () => ({ getValueInRange: () => 'selected code' }),
-    getScrolledVisiblePosition: () => ({ left, top, height: 18 }),
+    getScrolledVisiblePosition: (pos: Pos) => ({ ...pos, height: 18 }),
     getDomNode: () => editorNode,
   } as unknown as monaco.editor.IStandaloneCodeEditor;
 };
@@ -68,14 +74,23 @@ it('follows the selection horizontally while staying within the viewport', () =>
   expect(menu).toHaveStyle({ left: `${window.innerWidth - 150}px` });
 });
 
-it('positions the menu below the start of the selection in viewport coordinates', () => {
-  const menu = menuForSelection(makeEditor(400, 100));
+it('positions the menu below the selection in viewport coordinates', () => {
+  const menu = menuForSelection(makeEditor({ left: 400, top: 100 }));
 
   expect(menu).toHaveStyle({ left: '480px', top: '388px' });
 });
 
-it('keeps the menu inside the editor for a selection near its edge', () => {
-  const menu = menuForSelection(makeEditor(900, 480));
+it('positions the menu below the last line of a multi-line selection', () => {
+  const menu = menuForSelection(
+    makeEditor({ left: 400, top: 100 }, { left: 120, top: 154 })
+  );
 
-  expect(menu).toHaveStyle({ left: '850px', top: '710px' });
+  expect(menu).toHaveStyle({ left: '480px', top: '442px' });
+});
+
+it('places the menu above the selection when there is no room below it', () => {
+  const menu = menuForSelection(makeEditor({ left: 900, top: 460 }));
+
+  // the selected line spans 730px to 748px
+  expect(menu).toHaveStyle({ left: '850px', top: '690px' });
 });
