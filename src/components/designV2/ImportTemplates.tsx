@@ -32,14 +32,17 @@ const useImportTemplate = () => {
   const goNext = useDesignV2Store((s) => s.goNext);
   const [modal, modalContext] = Modal.useModal();
   const [busy, setBusy] = useState(false);
-  // Bumped by cancel(): an import that finishes after that must not touch the store or navigate.
+  // A cancellation only invalidates work until the template has been committed.
   const generation = useRef(0);
+  const committedGeneration = useRef<number | null>(null);
   const pendingConfirmation = useRef<{
     destroy: () => void;
     resolve: (confirmed: boolean) => void;
   } | null>(null);
   const cancel = useCallback(() => {
+    const mine = generation.current;
     generation.current += 1;
+    if (committedGeneration.current === mine) return;
     setBusy(false);
     const pending = pendingConfirmation.current;
     if (pending) {
@@ -78,6 +81,7 @@ const useImportTemplate = () => {
   const run = useCallback(
     async (load: () => Promise<ImportedTemplate>): Promise<boolean> => {
       const mine = ++generation.current;
+      committedGeneration.current = null;
       setBusy(true);
       try {
         const imported = await load();
@@ -92,24 +96,28 @@ const useImportTemplate = () => {
          * loadImportedTemplate replaces the sources and names the template
          * before its first await, so the selection is set with them, by the
          * name the store gave it (an import named like a bundled sample is
-         * renamed). Past this point the import is committed, and closing the
-         * modal while the template renders or compiles only skips the toasts
-         * and the move to the next step. It then reports false, so its caller
-         * doesn't close a dialog that has been reopened since.
+         * renamed). Once committed, closing the modal must not interrupt the
+         * remaining render, feedback, or navigation.
          */
+        committedGeneration.current = mine;
         const loading = loadImportedTemplate(imported);
         selectTemplate(useAppStore.getState().sampleName);
         await loading;
-        if (mine !== generation.current) return false;
+        if (mine !== generation.current && committedGeneration.current !== mine) return false;
         for (const warning of imported.warnings) void message.warning(warning, 8);
         void message.success(IMPORT.imported(imported.name));
         goNext();
-        return true;
+        return mine === generation.current;
       } catch (error) {
-        if (mine === generation.current) void message.error(IMPORT.failed(errorText(error)));
+        if (mine === generation.current || committedGeneration.current === mine) {
+          void message.error(IMPORT.failed(errorText(error)));
+        }
         return false;
       } finally {
-        if (mine === generation.current) setBusy(false);
+        if (mine === generation.current || committedGeneration.current === mine) {
+          if (committedGeneration.current === mine) committedGeneration.current = null;
+          setBusy(false);
+        }
       }
     },
     [confirmReplacement, loadImportedTemplate, selectTemplate, goNext]
