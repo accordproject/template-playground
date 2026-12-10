@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { message } from 'antd';
 import JSZip from 'jszip';
 import ImportTemplates from '../../../components/designV2/ImportTemplates';
 import useAppStore, { importedTemplateName } from '../../../store/store';
@@ -204,5 +205,56 @@ describe('ImportTemplates', () => {
     expect(loadImportedTemplate).not.toHaveBeenCalled();
     expect(useAppStore.getState().editorValue).toContain('An unsaved edit');
     expect(useDesignV2Store.getState().view).toBe(STEPS[0].id);
+  }, 30_000);
+
+  it('finishes a committed library import after its modal is closed', async () => {
+    let finishLoad: (() => void) | undefined;
+    loadImportedTemplate.mockImplementationOnce((template: { name: string }) => {
+      nameIt(template);
+      return new Promise<void>((resolve) => {
+        finishLoad = resolve;
+      });
+    });
+
+    const bytes = await makeArchive();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith('template-library.json')
+            ? {
+                ok: true,
+                json: () => Promise.resolve({
+                  'nda@1.0.0': {
+                    name: 'nda',
+                    displayName: 'NDA',
+                    version: '1.0.0',
+                    description: 'Non-disclosure agreement',
+                    ciceroVersion: '^3.0.0',
+                    type: 0,
+                    tags: [],
+                  },
+                }),
+              }
+            : { ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer) }
+        )
+      )
+    );
+    const success = vi.spyOn(message, 'success');
+    render(<ImportTemplates />);
+    fireEvent.click(screen.getByRole('button', { name: IMPORT.library.button }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: IMPORT.library.pick('NDA', '1.0.0') }, SLOW)
+    );
+    await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    finishLoad?.();
+
+    await waitFor(() => expect(useDesignV2Store.getState().view).toBe(STEPS[1].id), SLOW);
+    expect(useDesignV2Store.getState().selectedTemplate).toBe('Imported Nda');
+    expect(success).toHaveBeenCalledWith(IMPORT.imported('Imported Nda'));
+    success.mockRestore();
   }, 30_000);
 });
