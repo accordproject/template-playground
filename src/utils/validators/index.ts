@@ -6,7 +6,7 @@ import { loadBundledModels } from "../modelCache";
  * Uses official library validators to ensure zero false positives/negatives.
  * Only validates what can be checked without external dependencies.
  * 
- * @param template - Template markdown string (not validated - would require external models)
+ * @param template - Template markdown string (its syntax is checked in generateCiceroMark, before the template is parsed)
  * @param model - CTO model string
  * @param data - JSON data string
  * @throws Error with specific validation message if any input is invalid
