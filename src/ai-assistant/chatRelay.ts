@@ -147,13 +147,17 @@ export const sendMessage = async (
     return;
   }
 
-  if (chatAbortController) {
+  // Only foreground chat and idle inline suggestions share chatAbortController
+  // so foreground chat can supersede pending suggestions without background
+  // requests (e.g. explainCode) aborting active chat or leaving isLoading stuck.
+  const usesSharedChatController = addToChat || promptPreset === 'inlineSuggestion';
+
+  if (usesSharedChatController && chatAbortController) {
     chatAbortController.abort();
     setChatAbortController(null);
   }
 
   const newAbortController = new AbortController();
-  setChatAbortController(newAbortController);
   const signal = newAbortController.signal;
 
   if (!aiConfig) {
@@ -176,6 +180,10 @@ export const sendMessage = async (
       setChatState(updatedChatState);
     }
     return;
+  }
+
+  if (usesSharedChatController) {
+    setChatAbortController(newAbortController);
   }
 
   let systemPrompt = "";
@@ -298,7 +306,9 @@ export const sendMessage = async (
               if (addToChat) {
                 updateChatState({ isLoading: false });
               }
-              setChatAbortController(null);
+              if (usesSharedChatController) {
+                setChatAbortController(null);
+              }
             }
           }
         ),
