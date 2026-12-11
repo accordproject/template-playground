@@ -255,4 +255,60 @@ describe('inline suggestions and foreground chat priority', () => {
     expect(useAppStore.getState().chatState.isLoading).toBe(false);
     expect(useAppStore.getState().chatAbortController).toBeNull();
   });
+
+  it('does not abort active foreground chat or stick isLoading when explainCode runs', async () => {
+    const foreground = chat();
+    const controller = useAppStore.getState().chatAbortController!;
+    streams[0].chunk('Foreground part');
+
+    const onChunk = vi.fn();
+    const onError = vi.fn();
+    const onComplete = vi.fn();
+    const explain = sendMessage('Code', 'explainCode', contents, false, 'markdown', onChunk, onError, onComplete);
+    runs.push(explain);
+
+    expect(streamChat).toHaveBeenCalledTimes(2);
+    expect(controller.signal.aborted).toBe(false);
+    expect(useAppStore.getState().chatAbortController).toBe(controller);
+    expect(useAppStore.getState().chatState.isLoading).toBe(true);
+
+    finish(streams[1], 'Explanation');
+    await explain;
+    expect(onChunk).toHaveBeenCalledWith('Explanation');
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+    expect(useAppStore.getState().chatAbortController).toBe(controller);
+    expect(useAppStore.getState().chatState.isLoading).toBe(true);
+
+    finish(streams[0], ' and rest');
+    await foreground;
+    expect(useAppStore.getState().chatState.messages.at(-1)?.content).toBe('Foreground part and rest');
+    expect(useAppStore.getState().chatState.isLoading).toBe(false);
+    expect(useAppStore.getState().chatAbortController).toBeNull();
+  });
+
+  it('keeps background explainCode isolated when foreground chat starts afterward', async () => {
+    const onChunk = vi.fn();
+    const onComplete = vi.fn();
+    const explain = sendMessage('Code', 'explainCode', contents, false, 'markdown', onChunk, undefined, onComplete);
+    runs.push(explain);
+
+    expect(useAppStore.getState().chatAbortController).toBeNull();
+
+    const foreground = chat();
+    const controller = useAppStore.getState().chatAbortController!;
+    expect(streamChat).toHaveBeenCalledTimes(2);
+
+    finish(streams[0], 'Explanation');
+    await explain;
+    expect(onChunk).toHaveBeenCalledWith('Explanation');
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().chatAbortController).toBe(controller);
+
+    finish(streams[1], 'Foreground answer');
+    await foreground;
+    expect(useAppStore.getState().chatState.messages.at(-1)?.content).toBe('Foreground answer');
+    expect(useAppStore.getState().chatState.isLoading).toBe(false);
+    expect(useAppStore.getState().chatAbortController).toBeNull();
+  });
 });
