@@ -95,6 +95,7 @@ interface ConcertoDeclaration {
   isAsset(): boolean;
   isEvent(): boolean;
   isConcept(): boolean;
+  isAbstract(): boolean;
 }
 
 /*
@@ -142,7 +143,8 @@ export const describeLogicModel = (modelCto: string): LogicModel | null => {
       getNamespace(): string;
       getAllDeclarations(): ConcertoDeclaration[];
     };
-    const declarations = modelFile.getAllDeclarations();
+    // Skip abstract base declarations — only concrete types can be instantiated at runtime.
+    const declarations = modelFile.getAllDeclarations().filter((d) => !d.isAbstract());
     const transactions = declarations.filter((d) => d.isTransaction());
     const assets = declarations.filter((d) => d.isAsset());
     const concepts = declarations.filter((d) => d.isConcept() && !d.isTransaction() && !d.isAsset() && !d.isEvent());
