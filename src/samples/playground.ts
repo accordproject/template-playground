@@ -36,7 +36,7 @@ and {{providerName}}, located at {{providerAddress}} (Provider).
 ### Services Provided
 
 {{#ulist services}}
-- {{description}} at {{rate as "0.00"}} per unit × {{quantity}}
+- {{description}} at {{rate as "0,0.00"}} per unit × {{quantity}}
 {{/ulist}}
 
 ### Payment Terms
