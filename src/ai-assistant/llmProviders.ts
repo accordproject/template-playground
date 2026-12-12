@@ -46,7 +46,8 @@ export abstract class LLMProvider {
     messages: Message[],
     onChunk: (chunk: string) => void,
     onError: (error: Error) => void,
-    onComplete: () => void
+    onComplete: () => void,
+    signal?: AbortSignal
   ): Promise<void>;
 }
 
@@ -62,9 +63,11 @@ export class OpenAICompatibleProvider extends LLMProvider {
     messages: Message[],
     onChunk: (chunk: string) => void,
     onError: (error: Error) => void,
-    onComplete: () => void
+    onComplete: () => void,
+    signal?: AbortSignal
   ): Promise<void> {
     try {
+      if (signal?.aborted) return;
       const formattedMessages = messages.map(msg => ({
         role: msg.role,
         content: msg.content
@@ -76,6 +79,7 @@ export class OpenAICompatibleProvider extends LLMProvider {
         baseURL: this.apiEndpoint,
         dangerouslyAllowBrowser: true
       });
+      if (signal?.aborted) return;
 
       const options: OpenAI.Chat.ChatCompletionCreateParamsStreaming = {
         model: this.config.model,
@@ -87,18 +91,21 @@ export class OpenAICompatibleProvider extends LLMProvider {
         options.max_tokens = this.config.maxTokens;
       }
 
-      const stream = await openai.chat.completions.create(options);
+      const stream = await openai.chat.completions.create(options, { signal });
 
       for await (const chunk of stream) {
+        if (signal?.aborted) break;
         const content = chunk.choices[0]?.delta?.content || '';
         if (content) {
           onChunk(content);
         }
       }
-      
-      onComplete();
+
+      if (!signal?.aborted) onComplete();
     } catch (error) {
-      onError(error instanceof Error ? error : new Error(String(error)));
+      if (!signal?.aborted) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
     }
   }
 }
@@ -133,9 +140,11 @@ export class GroqProvider extends LLMProvider {
     messages: Message[],
     onChunk: (chunk: string) => void,
     onError: (error: Error) => void,
-    onComplete: () => void
+    onComplete: () => void,
+    signal?: AbortSignal
   ): Promise<void> {
     try {
+      if (signal?.aborted) return;
       const formattedMessages = messages.map(msg => ({
         role: msg.role,
         content: msg.content
@@ -146,24 +155,28 @@ export class GroqProvider extends LLMProvider {
         apiKey: this.config.apiKey,
         dangerouslyAllowBrowser: true
       });
+      if (signal?.aborted) return;
 
       const stream = await groq.chat.completions.create({
         model: this.config.model,
         messages: formattedMessages,
         stream: true,
         ...(this.config.maxTokens ? { max_tokens: this.config.maxTokens } : {}),
-      });
+      }, { signal });
 
       for await (const chunk of stream) {
+        if (signal?.aborted) break;
         const content = chunk.choices[0]?.delta?.content || '';
         if (content) {
           onChunk(content);
         }
       }
 
-      onComplete();
+      if (!signal?.aborted) onComplete();
     } catch (error) {
-      onError(error instanceof Error ? error : new Error(String(error)));
+      if (!signal?.aborted) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
     }
   }
 }
@@ -173,14 +186,17 @@ export class AnthropicProvider extends LLMProvider {
     messages: Message[],
     onChunk: (chunk: string) => void,
     onError: (error: Error) => void,
-    onComplete: () => void
+    onComplete: () => void,
+    signal?: AbortSignal
   ): Promise<void> {
     try {
+      if (signal?.aborted) return;
       const { default: Anthropic } = await import('@anthropic-ai/sdk');
       const client = new Anthropic({
         apiKey: this.config.apiKey,
         dangerouslyAllowBrowser: true
       });
+      if (signal?.aborted) return;
 
       const systemInstruction = messages.slice(-2, -1)[0]?.content || '';
       const formattedMessages: Anthropic.MessageParam[] = [];
@@ -202,9 +218,9 @@ export class AnthropicProvider extends LLMProvider {
         max_tokens: this.config.maxTokens ?? 100000,
       }
 
-      const stream = client.messages.stream(params);
+      const stream = client.messages.stream(params, { signal });
       stream.on('text', (textDelta) => {
-        onChunk(textDelta);
+        if (!signal?.aborted) onChunk(textDelta);
       });
 
       // Wait for stream to complete
@@ -217,9 +233,11 @@ export class AnthropicProvider extends LLMProvider {
         });
       });
 
-      onComplete();
+      if (!signal?.aborted) onComplete();
     } catch (error) {
-      onError(error instanceof Error ? error : new Error('Unknown error'));
+      if (!signal?.aborted) {
+        onError(error instanceof Error ? error : new Error('Unknown error'));
+      }
     }
   }
 }
@@ -233,9 +251,11 @@ export class GoogleProvider extends LLMProvider {
     messages: Message[],
     onChunk: (chunk: string) => void,
     onError: (error: Error) => void,
-    onComplete: () => void
+    onComplete: () => void,
+    signal?: AbortSignal
   ): Promise<void> {
     try {
+      if (signal?.aborted) return;
       const { GoogleGenAI } = await import('@google/genai');
       const genAI = new GoogleGenAI({apiKey: this.config.apiKey});
       const systemInstruction = messages.slice(-2, -1)[0]?.content || '';
@@ -247,24 +267,33 @@ export class GoogleProvider extends LLMProvider {
       if (systemInstruction) {
         generationConfig.systemInstruction = systemInstruction;
       }
+      const requestConfig: GenerateContentConfig = {
+        ...generationConfig,
+        ...(signal ? { abortSignal: signal } : {}),
+      };
       const chat = genAI.chats.create({
         model: this.config.model,
         history: geminiMessages.slice(0,-1),
         config: generationConfig
       });
 
+      if (signal?.aborted) return;
       const stream = await chat.sendMessageStream({
         message: geminiMessages.slice(-1)[0].parts[0].text,
+        config: requestConfig,
       });
       for await (const chunk of stream) {
+        if (signal?.aborted) break;
         if (chunk.text) {
           onChunk(chunk.text);
         }
       }
 
-      onComplete();
+      if (!signal?.aborted) onComplete();
     } catch (error) {
-      onError(error instanceof Error ? error : new Error(String(error)));
+      if (!signal?.aborted) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
     }
   }
 
@@ -290,9 +319,11 @@ export class MistralProvider extends LLMProvider {
     messages: Message[],
     onChunk: (chunk: string) => void,
     onError: (error: Error) => void,
-    onComplete: () => void
+    onComplete: () => void,
+    signal?: AbortSignal
   ): Promise<void> {
     try {
+      if (signal?.aborted) return;
       const formattedMessages = messages.map(msg => ({
         role: msg.role,
         content: msg.content
@@ -310,18 +341,21 @@ export class MistralProvider extends LLMProvider {
         options.maxTokens = this.config.maxTokens;
       }
 
-      const stream = await mistral.chat.stream(options);
+      const stream = await mistral.chat.stream(options, { signal });
 
       for await (const chunk of stream) {
+        if (signal?.aborted) break;
         const content = chunk.data.choices[0]?.delta?.content || '';
         if (content) {
           onChunk((content as string));
         }
       }
-      
-      onComplete();
+
+      if (!signal?.aborted) onComplete();
     } catch (error) {
-      onError(error instanceof Error ? error : new Error(String(error)));
+      if (!signal?.aborted) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
     }
   }
 }
