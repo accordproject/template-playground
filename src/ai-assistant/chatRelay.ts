@@ -300,7 +300,8 @@ export const sendMessage = async (
               }
               setChatAbortController(null);
             }
-          }
+          },
+          signal
         ),
         abortPromise
       ]);

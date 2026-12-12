@@ -13,6 +13,7 @@ interface ControlledStream {
   chunk: StreamArgs[1];
   error: StreamArgs[2];
   complete: StreamArgs[3];
+  signal: StreamArgs[4];
   resolve: () => void;
   reject: (error: Error) => void;
 }
@@ -50,8 +51,8 @@ describe('inline suggestions and foreground chat priority', () => {
     streams.length = 0;
     runs.length = 0;
     for (const language of ['markdown', 'concerto', 'json'] as const) clearActivity(language);
-    streamChat.mockReset().mockImplementation((_messages, chunk, error, complete) =>
-      new Promise<void>((resolve, reject) => streams.push({ chunk, error, complete, resolve, reject })),
+    streamChat.mockReset().mockImplementation((_messages, chunk, error, complete, signal) =>
+      new Promise<void>((resolve, reject) => streams.push({ chunk, error, complete, signal, resolve, reject })),
     );
     registerProvider.mockReset().mockReturnValue({ dispose: vi.fn() });
     vi.spyOn(providers, 'getLLMProvider').mockImplementation((aiConfig) =>
@@ -240,6 +241,7 @@ describe('inline suggestions and foreground chat priority', () => {
   it('preserves Stop behavior and ignores later foreground chunks', async () => {
     const foreground = chat();
     const controller = useAppStore.getState().chatAbortController!;
+    expect(streams[0].signal).toBe(controller.signal);
     streams[0].chunk('Partial answer');
     const suggestion = suggest();
     await vi.advanceTimersByTimeAsync(1000);
@@ -251,6 +253,7 @@ describe('inline suggestions and foreground chat priority', () => {
     streams[0].complete();
     streams[0].resolve();
     expect(controller.signal.aborted).toBe(true);
+    expect(streams[0].signal?.aborted).toBe(true);
     expect(useAppStore.getState().chatState.messages.at(-1)?.content).toBe('Partial answer [Stopped]');
     expect(useAppStore.getState().chatState.isLoading).toBe(false);
     expect(useAppStore.getState().chatAbortController).toBeNull();
