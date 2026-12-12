@@ -194,6 +194,10 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
   display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
   font-size: 12.5px; color: var(--nd-text-2);
 }
+@media (max-width: 640px) {
+  /* Phones have no Alt key, and the button would cost the header another row. */
+  .nd-header-actions .nd-shortcuts-button { display: none; }
+}
 
 /* Help dropdown */
 .nd-help-caret { font-size: 9px; margin-left: 3px; }
