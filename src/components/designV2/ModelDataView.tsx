@@ -9,7 +9,8 @@ import { formatConcertoModel } from "../../utils/formatConcertoModel";
 import HelpRail, { HelpRailReopen, type ChecklistItem } from "./HelpRail";
 import PreviewToggle from "./PreviewToggle";
 import PreviewPane from "./PreviewPane";
-import { MODEL_DATA } from "./constants";
+import { FILE_RESET, MODEL_DATA } from "./constants";
+import { useFileReset } from "./useFileReset";
 
 interface EditorPaneProps {
   /** Accessible name of the pane region ("Model" / "Data"). */
@@ -113,13 +114,12 @@ export const ModelDataView = () => {
   const editorModelCto = useAppStore((s) => s.editorModelCto);
   const editorAgreementData = useAppStore((s) => s.editorAgreementData);
   const error = useAppStore((s) => s.error);
-  const sampleName = useAppStore((s) => s.sampleName);
-  const importedData = useAppStore((s) => s.importedData);
-  const samples = useAppStore((s) => s.samples);
   const setEditorModelCto = useAppStore((s) => s.setEditorModelCto);
   const setModelCto = useAppStore((s) => s.setModelCto);
   const setEditorAgreementData = useAppStore((s) => s.setEditorAgreementData);
   const setData = useAppStore((s) => s.setData);
+  const modelReset = useFileReset("model");
+  const dataReset = useFileReset("data");
   const panes = useDesignV2Store((s) => s.modelDataPanes);
   const setPaneOpen = useDesignV2Store((s) => s.setPaneOpen);
   const previewOpen = useDesignV2Store((s) => s.previewOpen);
@@ -158,21 +158,6 @@ export const ModelDataView = () => {
     } catch {
       void message.error(MODEL_DATA.data.formatFailed);
     }
-  };
-
-  // "reset" puts the original data.json back — the bundled sample's, or the
-  // imported template's as it arrived; it is greyed out while nothing changed.
-  const sample = importedData === null ? samples.find((s) => s.NAME === sampleName) : undefined;
-  const sampleData = importedData ?? (sample ? JSON.stringify(sample.DATA, null, 2) : undefined);
-  const canReset = sampleData !== undefined && sampleData !== editorAgreementData;
-  const resetData = () => {
-    if (sampleData === undefined) {
-      void message.warning(MODEL_DATA.data.resetUnavailable);
-      return;
-    }
-    setEditorAgreementData(sampleData);
-    void setData(sampleData);
-    void message.success(MODEL_DATA.data.resetDone(sampleName));
   };
 
   // Checklist tones mirror the store's validation result and nothing else.
@@ -225,6 +210,9 @@ export const ModelDataView = () => {
                   <Button type="text" size="small" onClick={() => void copyModel()} disabled={!editorModelCto.trim()}>
                     {MODEL_DATA.copy}
                   </Button>
+                  <Button type="text" size="small" onClick={modelReset.reset} disabled={!modelReset.canReset} title={modelReset.title}>
+                    {FILE_RESET.label}
+                  </Button>
                 </>
               }
             >
@@ -248,14 +236,8 @@ export const ModelDataView = () => {
                   <Button type="text" size="small" onClick={formatData} disabled={!editorAgreementData.trim()}>
                     {MODEL_DATA.format}
                   </Button>
-                  <Button
-                    type="text"
-                    size="small"
-                    onClick={resetData}
-                    disabled={!canReset}
-                    title={sample ? MODEL_DATA.data.resetTitle(sample.NAME) : undefined}
-                  >
-                    {MODEL_DATA.reset}
+                  <Button type="text" size="small" onClick={dataReset.reset} disabled={!dataReset.canReset} title={dataReset.title}>
+                    {FILE_RESET.label}
                   </Button>
                 </>
               }

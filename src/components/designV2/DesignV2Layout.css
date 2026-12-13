@@ -375,6 +375,11 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
   padding: 18px 20px 20px; display: flex; flex-direction: column; overflow: hidden;
 }
 .nd-editor-title { flex: none; display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+/* File actions in the Logic step header; stacked on phones so the title keeps its width. */
+.nd-editor-title-actions { flex: none; display: flex; gap: 8px; }
+@media (max-width: 600px) {
+  .nd-editor-title-actions { flex-direction: column; }
+}
 /* Preview toggle in the Text and Data step headers: the one primary control of the row */
 .nd-preview-toggle { flex: none; align-self: center; font-weight: 600; }
 .nd-editor-icon {
@@ -454,6 +459,10 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
 .nd-pane-close[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 .nd-pane .nd-editor-card-head { flex-wrap: wrap; }
 .nd-pane .nd-editor-card-foot { flex-wrap: wrap; gap: 8px 11px; }
+/* The model.cto header holds three actions and the ×: tighter, so they stay on one row beside the help rail. */
+.nd-view-model-data .nd-editor-card-head { column-gap: 4px; padding-inline: 12px; }
+.nd-view-model-data .nd-editor-card-head .nd-badge { margin-left: 3px; }
+.nd-view-model-data .nd-editor-card-head .ant-btn-sm:not(.nd-pane-close) { padding-inline: 4px; }
 
 /* Help rail */
 .nd-help-rail {

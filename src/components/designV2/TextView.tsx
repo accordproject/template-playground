@@ -10,7 +10,8 @@ import HelpRail, { HelpRailReopen, type ChecklistItem } from "./HelpRail";
 import PreviewToggle from "./PreviewToggle";
 import PreviewPane from "./PreviewPane";
 import useDesignV2Store from "../../store/designV2Store";
-import { TEXT } from "./constants";
+import { FILE_RESET, TEXT } from "./constants";
+import { useFileReset } from "./useFileReset";
 
 /**
  * Formatting buttons of the text editor. They call the same commands the
@@ -54,6 +55,7 @@ export const TextView = () => {
   const editorValue = useAppStore((s) => s.editorValue);
   const error = useAppStore((s) => s.error);
   const previewOpen = useDesignV2Store((s) => s.previewOpen);
+  const textReset = useFileReset("text");
 
   const copyText = async () => {
     try {
@@ -90,6 +92,9 @@ export const TextView = () => {
               <TextToolbar />
               <Button type="text" size="small" onClick={() => void copyText()} disabled={!editorValue.trim()}>
                 {TEXT.copy}
+              </Button>
+              <Button type="text" size="small" onClick={textReset.reset} disabled={!textReset.canReset} title={textReset.title}>
+                {FILE_RESET.label}
               </Button>
             </div>
             <div className="nd-editor-card-body nd-editor-card-body-editor">

@@ -277,6 +277,13 @@ export const LOGIC = {
   copy: "⧉ copy",
   copied: "logic.ts copied",
   copyFailed: "Couldn't copy — the clipboard is not available here",
+  /** Asked before a reset empties logic.ts (the template came without logic): there is no undo. */
+  resetConfirm: {
+    title: "Remove the logic?",
+    content: "This template came without logic, so reset empties logic.ts. This can't be undone.",
+    ok: "Remove",
+    cancel: "Keep",
+  },
   doneCount: (done: number, total: number) => `${done} of ${total} done`,
   chipsLabel: "Progress",
   /** Tag on the types chip: the request/response transactions found in model.cto, or that they are missing. */
@@ -366,6 +373,18 @@ export const TEXT = {
   },
 } as const;
 
+/**
+ * The "↺ reset" of each source file (model.cto, data.json, text.md, logic.ts).
+ * `sample` is the bundled sample's name; without one the template was imported.
+ */
+export const FILE_RESET = {
+  label: "↺ reset",
+  title: (file: string, sample?: string) =>
+    sample ? `Restore ${file} from the ${sample} sample` : `Restore ${file} as it was imported`,
+  done: (file: string, sample?: string) =>
+    sample ? `${file} reset to the ${sample} sample` : `${file} reset to the imported version`,
+} as const;
+
 /** Step "Data": model.cto on the left, data.json on the right — both wired to the app store. */
 export const MODEL_DATA = {
   icon: "⬡",
@@ -374,7 +393,6 @@ export const MODEL_DATA = {
     "Declare every value once as a Concerto concept on the left, then give it a concrete value on the right. Both feed the preview live.",
   format: "≡ format",
   copy: "⧉ copy",
-  reset: "↺ reset",
   /** Accessible name of the × on a pane header. */
   closePane: (file: string) => `Close ${file}`,
   /** Label of the chip that brings a closed pane back. */
@@ -399,9 +417,6 @@ export const MODEL_DATA = {
     /** Shown instead of the ✓ while the model itself does not parse. */
     notChecked: "○ not checked — fix the model first",
     formatFailed: "Fix JSON syntax errors before formatting.",
-    resetDone: (sample: string) => `data.json reset to the ${sample} sample`,
-    resetTitle: (sample: string) => `Restore the ${sample} sample data`,
-    resetUnavailable: "No sample to reset to.",
   },
   /** Status of a pane whose file the app store rejected; the message itself is in the footer. */
   error: "✕ error",

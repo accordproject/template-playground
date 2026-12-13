@@ -108,11 +108,14 @@ interface AppState {
   samples: Array<Sample>;
   sampleName: string;
   /**
-   * data.json as it was when the current template was imported (archive,
-   * library or share link), for the Data step's reset; null for bundled
-   * samples, which reset to their own data.
+   * The current template's files as they were imported (archive, library or
+   * share link), for each file's reset; null for bundled samples, which reset
+   * to their own files. importedLogicTs is "" for an import without logic.
    */
   importedData: string | null;
+  importedTemplateMarkdown: string | null;
+  importedModelCto: string | null;
+  importedLogicTs: string | null;
   isAIChatOpen: boolean;
   backgroundColor: string;
   textColor: string;
@@ -637,8 +640,8 @@ export const currentLogicEditRevision = () => logicEditRevision;
 
 /**
  * The name an imported template gets: its own, unless a bundled sample has
- * it. Views look samples up by name (the Data step's reset would load that
- * sample's data), so a clash gets " (imported)".
+ * it. Views look samples up by name (to tell whether the template was
+ * edited, for one), so a clash gets " (imported)".
  */
 export const importedTemplateName = (name: string): string =>
   SAMPLES.some((sample) => sample.NAME === name) ? `${name} (imported)` : name;
@@ -715,6 +718,9 @@ const useAppStore = create<AppState>()(
         textColor: initialTheme.textColor,
         sampleName: playground.NAME,
         importedData: null,
+        importedTemplateMarkdown: null,
+        importedModelCto: null,
+        importedLogicTs: null,
         templateMarkdown: playground.TEMPLATE,
         editorValue: playground.TEMPLATE,
         modelCto: playground.MODEL,
@@ -961,6 +967,9 @@ const useAppStore = create<AppState>()(
               ...TEMPLATE_CACHE_RESET,
               sampleName: sample.NAME,
               importedData: null,
+              importedTemplateMarkdown: null,
+              importedModelCto: null,
+              importedLogicTs: null,
               agreementHtml: undefined,
               agreementRevision: 0,
               error: undefined,
@@ -1190,6 +1199,9 @@ const useAppStore = create<AppState>()(
             ...TEMPLATE_CACHE_RESET,
             sampleName: importedTemplateName(name),
             importedData: data,
+            importedTemplateMarkdown: templateMarkdown,
+            importedModelCto: modelCto,
+            importedLogicTs: logicTs || "",
             // The previous template's request means nothing to this one.
             requestJson: requestJson ?? "",
             templateMarkdown,
