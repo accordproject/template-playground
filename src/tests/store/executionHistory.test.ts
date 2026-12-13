@@ -10,6 +10,7 @@ describe("useAppStore - executionHistory", () => {
   beforeEach(() => {
     useAppStore.setState({
       compiledLogicJs: "some_code",
+      compiledModelCto: useAppStore.getState().modelCto,
       data: '{"$class": "org.acme.counter@1.0.0.CounterContract", "owner": "Alice", "maxCount": 10}',
       requestJson: '{"$class": "org.acme.counter@1.0.0.CounterRequest", "increment": 2}',
       executionState: "",

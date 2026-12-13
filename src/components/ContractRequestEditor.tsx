@@ -1,7 +1,7 @@
 import React from "react";
 import { Button, Badge, Modal } from "antd";
 import JSONEditor from "../editors/JSONEditor";
-import useAppStore from "../store/store";
+import useAppStore, { isCompiledLogicStale, STALE_LOGIC_ERROR } from "../store/store";
 import usePanelHeaderBg from "../hooks/usePanelHeaderBg";
 import {
   ExecutionEngineTags,
@@ -27,6 +27,8 @@ const ContractRequestEditor: React.FC = () => {
     triggerContract,
     logicTs,
     compiledLogicJs,
+    compiledModelCto,
+    modelCto,
     llmExecutionMode,
     isTemplateStateful,
     isContractInitialized,
@@ -43,6 +45,8 @@ const ContractRequestEditor: React.FC = () => {
     triggerContract: s.triggerContract,
     logicTs: s.logicTs,
     compiledLogicJs: s.compiledLogicJs,
+    compiledModelCto: s.compiledModelCto,
+    modelCto: s.modelCto,
     llmExecutionMode: s.llmExecutionMode,
     isTemplateStateful: s.isTemplateStateful,
     isContractInitialized: s.isContractInitialized,
@@ -65,8 +69,10 @@ const ContractRequestEditor: React.FC = () => {
    * Coercing with `!!` normalizes these values to booleans for UI enable/disable logic.
    */
   const forceLLM = llmExecutionMode === "force";
-  const usesLLM = forceLLM || (llmExecutionMode !== "disabled" && !compiledLogicJs);
-  const usesTypeScript = !forceLLM && !!compiledLogicJs;
+  const staleCompiledLogic =
+    !!compiledLogicJs && isCompiledLogicStale(compiledModelCto, modelCto);
+  const usesTypeScript = !forceLLM && !!compiledLogicJs && !staleCompiledLogic;
+  const usesLLM = forceLLM || (llmExecutionMode !== "disabled" && !usesTypeScript);
   const llmReady = isLLMConfigured(aiConfig);
 
   const canInit = usesTypeScript || (usesLLM && llmReady);
@@ -88,7 +94,9 @@ const ContractRequestEditor: React.FC = () => {
     canInit && (!isTemplateStateful || isContractInitialized) && isOnLatestChainStep;
 
   let engineTooltip = "";
-  if (!usesTypeScript && !usesLLM) {
+  if (staleCompiledLogic && !usesLLM) {
+    engineTooltip = STALE_LOGIC_ERROR;
+  } else if (!usesTypeScript && !usesLLM) {
     engineTooltip =
       "No compiled logic and AI execution is disabled — compile the logic or switch the mode to Fallback";
   } else if (usesLLM && !llmReady) {
@@ -128,13 +136,13 @@ const ContractRequestEditor: React.FC = () => {
   };
 
   let statusBadge: React.ReactNode = null;
-  if (!compiledLogicJs && !usesLLM) {
+  if ((!compiledLogicJs || staleCompiledLogic) && !usesLLM) {
     statusBadge = (
       <Badge
         status="warning"
         text={
           <span className="contract-runner-panel-badge-text">
-            Requires Compilation
+            {staleCompiledLogic ? "Logic Needs Recompilation" : "Requires Compilation"}
           </span>
         }
       />
