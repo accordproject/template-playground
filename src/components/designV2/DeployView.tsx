@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Typography, message } from "antd";
+import { Button, Modal, Typography, message } from "antd";
 import {
   CloudServerOutlined,
   CodeOutlined,
@@ -17,6 +17,7 @@ import { pendingLogic } from "../../editors/logicSource";
 import { archiveFileName, buildExportArchive, checkExportJson, exportTemplateFiles } from "../../utils/templateArchive";
 import { canSaveToFolder, pickFolder, writeTemplateFiles } from "../../utils/saveToFolder";
 import { downloadBlob, downloadMarkdown } from "../../utils/download";
+import { isChunkLoadError, offerReloadAfterUpdate } from "../../utils/appUpdate";
 import { DEPLOY, type DeployCard } from "./constants";
 
 const ICONS: Record<DeployCard["icon"], JSX.Element> = {
@@ -67,6 +68,8 @@ const copyWhenReady = async (text: Promise<string>) => {
 /** Step 7: Deploy — what to do with the agreement and the template, one card per option. */
 export const DeployView = () => {
   const [working, setWorking] = useState<string | null>(null);
+  // Hook form so the dialog picks up design v2's ConfigProvider theme.
+  const [modal, modalContext] = Modal.useModal();
 
   const runAction = async (card: DeployCard): Promise<Outcome | void> => {
     const { renderAgreement, generateShareableLink, requestJson, templateMarkdown, modelCto, data, editorLogicTs, sampleName } =
@@ -177,7 +180,9 @@ export const DeployView = () => {
       else if (outcome?.success) void message.success(outcome.success, 8);
       else if (card.done) void message.success(card.done);
     } catch (error) {
-      void message.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
+      // The PDF and .cta exports load their code on first use; after a deploy it can be gone.
+      if (isChunkLoadError(error)) offerReloadAfterUpdate(modal);
+      else void message.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
     } finally {
       setWorking(null);
     }
@@ -237,6 +242,7 @@ export const DeployView = () => {
 
   return (
     <div className="nd-view nd-view-export">
+      {modalContext}
       <div className="nd-export-head">
         <h1>{DEPLOY.title}</h1>
         <Typography.Text type="secondary">{DEPLOY.subtitle}</Typography.Text>

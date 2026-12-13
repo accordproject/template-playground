@@ -5,6 +5,7 @@ import { message } from 'antd';
 import PreviewPane from '../../../components/designV2/PreviewPane';
 import { PREVIEW } from '../../../components/designV2/constants';
 import useAppStore from '../../../store/store';
+import { APP_UPDATED } from '../../../utils/appUpdate';
 
 /*
  * The preview shows the agreement the store last rendered, sanitised, and
@@ -151,6 +152,21 @@ describe('PreviewPane', () => {
     renderPane();
     fireEvent.click(pdfButton());
     await waitFor(() => expect(showError).toHaveBeenCalledWith(PREVIEW.pdfFailed));
+    expect(html2pdf.chain.save).not.toHaveBeenCalled();
+    showError.mockRestore();
+  });
+
+  it('offers to reload, keeping the work, when a deploy removed the PDF library', async () => {
+    const showError = vi.spyOn(message, 'error');
+    html2pdf.factory.mockImplementationOnce(() => {
+      throw new TypeError('Failed to fetch dynamically imported module: https://playground.accordproject.org/assets/html2pdf-7faffc88.js');
+    });
+    useAppStore.setState({ agreementHtml: '<p>Terms</p>', agreementRevision: 0, renderAgreement: vi.fn().mockResolvedValue('<p>Terms</p>') });
+    renderPane();
+    fireEvent.click(pdfButton());
+    expect(await screen.findByText(APP_UPDATED.title)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: APP_UPDATED.reload })).toBeInTheDocument();
+    expect(showError).not.toHaveBeenCalled();
     expect(html2pdf.chain.save).not.toHaveBeenCalled();
     showError.mockRestore();
   });

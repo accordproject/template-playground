@@ -1,6 +1,7 @@
 import { colors } from '../utils/theme';
 import { Component, ErrorInfo, ReactNode } from 'react';
 import useAppStore from '../store/store';
+import { APP_UPDATED, isChunkLoadError, reloadKeepingWork } from '../utils/appUpdate';
 
 interface Props {
   children: ReactNode;
@@ -34,7 +35,10 @@ class ErrorBoundary extends Component<Props, State> {
       const { backgroundColor, textColor } = useAppStore.getState();
       const isDarkMode = backgroundColor === '#121212';
       const showDevDetails = this.props.showDevDetails ?? import.meta.env.DEV;
-      
+      // A deploy removed a file this page still needs (see utils/appUpdate):
+      // say so, and reload without losing the work.
+      const updated = isChunkLoadError(this.state.error);
+
       return (
         <div style={{
           display: 'flex',
@@ -46,15 +50,15 @@ class ErrorBoundary extends Component<Props, State> {
           textAlign: 'center',
           backgroundColor: backgroundColor
         }}>
-          <h1 style={{ fontSize: '2rem', marginBottom: '1rem', color: '#d32f2f' }}>
-            Something went wrong
+          <h1 style={{ fontSize: '2rem', marginBottom: '1rem', color: updated ? textColor : '#d32f2f' }}>
+            {updated ? APP_UPDATED.title : 'Something went wrong'}
           </h1>
           <p style={{ fontSize: '1rem', marginBottom: '2rem', color: textColor, maxWidth: '600px', opacity: 0.8 }}>
-            We apologize for the inconvenience. An unexpected error has occurred.
+            {updated ? APP_UPDATED.content : 'We apologize for the inconvenience. An unexpected error has occurred.'}
           </p>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={updated ? reloadKeepingWork : () => window.location.reload()}
             style={{
               padding: '0.75rem 1.5rem',
               fontSize: '1rem',
@@ -65,7 +69,7 @@ class ErrorBoundary extends Component<Props, State> {
               cursor: 'pointer'
             }}
           >
-            Reload Page
+            {updated ? APP_UPDATED.reload : 'Reload Page'}
           </button>
           {this.state.error && showDevDetails && (
             <details style={{ marginTop: '2rem', maxWidth: '800px', textAlign: 'left' }}>

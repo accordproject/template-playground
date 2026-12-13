@@ -3,6 +3,7 @@ import { Button, Checkbox, Empty, Input, List, Modal, Select, Space, Spin, Tag, 
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { readTemplateArchive, type ImportedTemplate } from "../../utils/templateArchive";
+import { isChunkLoadError, offerReloadAfterUpdate } from "../../utils/appUpdate";
 import {
   EMPTY_FILTER,
   LIBRARIES,
@@ -106,13 +107,16 @@ const useImportTemplate = () => {
         goNext();
         return true;
       } catch (error) {
-        if (mine === generation.current) void message.error(IMPORT.failed(errorText(error)));
+        if (mine !== generation.current) return false;
+        // Reading an archive loads its code on first use; after a deploy it can be gone.
+        if (isChunkLoadError(error)) offerReloadAfterUpdate(modal);
+        else void message.error(IMPORT.failed(errorText(error)));
         return false;
       } finally {
         if (mine === generation.current) setBusy(false);
       }
     },
-    [confirmReplacement, loadImportedTemplate, selectTemplate, goNext]
+    [confirmReplacement, loadImportedTemplate, selectTemplate, goNext, modal]
   );
   return { run, busy, cancel, modalContext };
 };

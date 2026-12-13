@@ -7,6 +7,7 @@ import { DeployView } from '../../../components/designV2/DeployView';
 import { DEPLOY, DEPLOY_CARDS, URLS } from '../../../components/designV2/constants';
 import useAppStore, { SourcesChangedError } from '../../../store/store';
 import { decompress } from '../../../utils/compression/compression';
+import { APP_UPDATED } from '../../../utils/appUpdate';
 import * as latePayment from '../../../samples/latePaymentPenalty';
 
 /** html2pdf.js draws with a real canvas; record what it is asked to do instead. */
@@ -17,7 +18,7 @@ const pdf = vi.hoisted(() => {
     from: (source: HTMLElement) => ((calls.source = source), worker),
     save: () => (calls.saved++, Promise.resolve()),
   };
-  return { calls, html2pdf: () => worker };
+  return { calls, html2pdf: vi.fn(() => worker) };
 });
 vi.mock('html2pdf.js', () => ({ default: pdf.html2pdf }));
 
@@ -194,6 +195,21 @@ describe('DeployView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
     await waitFor(() => expect(error).toHaveBeenCalled(), SLOW);
     expect(String(error.mock.calls[0][0])).toContain('bad data');
+    expect(pdf.calls.saved).toBe(0);
+    error.mockRestore();
+  });
+
+  it('offers to reload, keeping the work, when a deploy removed the PDF library', async () => {
+    pdf.calls.saved = 0;
+    const error = vi.spyOn(message, 'error');
+    pdf.html2pdf.mockImplementationOnce(() => {
+      throw new TypeError('Failed to fetch dynamically imported module: https://playground.accordproject.org/assets/html2pdf-7faffc88.js');
+    });
+    render(<DeployView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(await screen.findByText(APP_UPDATED.title, {}, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: APP_UPDATED.reload })).toBeInTheDocument();
+    expect(error).not.toHaveBeenCalled();
     expect(pdf.calls.saved).toBe(0);
     error.mockRestore();
   });

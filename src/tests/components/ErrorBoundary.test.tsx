@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 import "@testing-library/jest-dom";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import useAppStore from "../../store/store";
+import { APP_UPDATED } from "../../utils/appUpdate";
+import { decompress } from "../../utils/compression/compression";
 
 // Component that throws an error for testing
 const ThrowError = ({ shouldThrow }: { shouldThrow: boolean }) => {
@@ -150,6 +152,55 @@ describe("ErrorBoundary", () => {
     await waitFor(() => {
       const preElement = screen.getByText(/Error: Test error/).closest('pre');
       expect(preElement?.textContent).toContain('Component Stack:');
+    });
+  });
+
+  describe("when a deploy removed a file the page still needs", () => {
+    // What a lazily loaded page (React.lazy) throws once its file is gone.
+    const ThrowChunkLoadError = () => {
+      throw new TypeError(
+        "Failed to fetch dynamically imported module: https://playground.accordproject.org/assets/LearnNow-1d23ed58.js"
+      );
+    };
+
+    it("says the playground was updated instead of that something went wrong", () => {
+      render(
+        <ErrorBoundary>
+          <ThrowChunkLoadError />
+        </ErrorBoundary>
+      );
+
+      expect(screen.getByRole("heading", { name: APP_UPDATED.title })).toBeInTheDocument();
+      expect(screen.getByText(APP_UPDATED.content)).toBeInTheDocument();
+      expect(screen.queryByText("Something went wrong")).not.toBeInTheDocument();
+    });
+
+    it("reloads into a share link of the work, so the reload keeps it", () => {
+      const reloadMock = vi.fn();
+      const originalLocation = window.location;
+      // jsdom cannot navigate, so stand in for location while the test reloads.
+      const setLocation = (value: unknown) => Object.defineProperty(window, "location", { configurable: true, writable: true, value });
+      setLocation({ ...originalLocation, origin: originalLocation.origin, reload: reloadMock });
+      const replaceState = vi.spyOn(window.history, "replaceState").mockReturnValue(undefined);
+      const previous = useAppStore.getState().templateMarkdown;
+      useAppStore.setState({ templateMarkdown: "Work in progress" });
+
+      try {
+        render(
+          <ErrorBoundary>
+            <ThrowChunkLoadError />
+          </ErrorBoundary>
+        );
+        screen.getByRole("button", { name: APP_UPDATED.reload }).click();
+
+        const url = String(replaceState.mock.calls[0][2]);
+        expect(decompress(url.split("#data=")[1])).toMatchObject({ templateMarkdown: "Work in progress" });
+        expect(reloadMock).toHaveBeenCalledTimes(1);
+      } finally {
+        replaceState.mockRestore();
+        useAppStore.setState({ templateMarkdown: previous });
+        setLocation(originalLocation);
+      }
     });
   });
 });

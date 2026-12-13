@@ -7,6 +7,7 @@ import useAppStore, { importedTemplateName } from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
 import { STEPS } from '../../../types/designV2.types';
 import { IMPORT } from '../../../components/designV2/constants';
+import { APP_UPDATED } from '../../../utils/appUpdate';
 import * as blank from '../../../samples/blank';
 import * as playground from '../../../samples/playground';
 
@@ -119,6 +120,20 @@ describe('ImportTemplates', () => {
     Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(new TextEncoder().encode('nope').buffer) });
     fireEvent.change(screen.getByLabelText(IMPORT.upload.inputLabel), { target: { files: [file] } });
     await waitFor(() => expect(screen.getByText(/not a template archive/)).toBeInTheDocument(), SLOW);
+    expect(loadImportedTemplate).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('offers to reload, keeping the work, when a deploy removed the code that reads archives', async () => {
+    render(<ImportTemplates />);
+    const file = new File(['x'], 'x.cta');
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: () =>
+        Promise.reject(new TypeError('Failed to fetch dynamically imported module: https://playground.accordproject.org/assets/jszip.min-c93549b4.js')),
+    });
+    fireEvent.change(screen.getByLabelText(IMPORT.upload.inputLabel), { target: { files: [file] } });
+    expect(await screen.findByText(APP_UPDATED.title, {}, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: APP_UPDATED.reload })).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch dynamically imported module/)).not.toBeInTheDocument();
     expect(loadImportedTemplate).not.toHaveBeenCalled();
   }, 30_000);
 
