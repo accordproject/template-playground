@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Button, Space, Typography, message } from "antd";
+import { Button, Modal, Space, Typography, message } from "antd";
 import {
   CheckOutlined,
   CloseOutlined,
@@ -12,9 +12,10 @@ import LogicMonaco from "../../editors/LogicMonaco";
 import { describeLogicModel, scaffoldFromModel } from "../../editors/logicSource";
 import { STEP_ID } from "../../types/designV2.types";
 import HelpRail, { HelpRailReopen, type ChecklistItem, type ChecklistTone } from "./HelpRail";
-import { LOGIC } from "./constants";
+import { FILE_RESET, LOGIC } from "./constants";
 import { logicStatus, type LogicStatus } from "./logicStatus";
 import { useCompileOnArrival } from "./useCompileOnArrival";
+import { useFileReset } from "./useFileReset";
 
 /** Icon and tone of the "init() & trigger()" chip for each compile state. */
 const PAIR: Record<LogicStatus, { icon: React.ReactNode; tone: ChecklistTone }> = {
@@ -44,8 +45,11 @@ const PAIR: Record<LogicStatus, { icon: React.ReactNode; tone: ChecklistTone }> 
  * that Simulate is skipped), and "Start from boilerplate" writes a skeleton
  * built from the model into the editor. Nothing is written until then.
  * Which of the two shows is decided when the step opens (or the boilerplate
- * is started), not on every edit: clearing the editor to retype it keeps
- * the editor, its focus and its undo history.
+ * is started, or the file is reset), not on every edit: clearing the editor
+ * to retype it keeps the editor, its focus and its undo history.
+ * "reset" on a template that came without logic empties logic.ts and goes
+ * back to that card. The editor and its undo history go with it, so it asks
+ * first.
  */
 export const LogicView = () => {
   const editorLogicTs = useAppStore((s) => s.editorLogicTs);
@@ -74,6 +78,29 @@ export const LogicView = () => {
     setShowEditor(true);
   };
 
+  const logicReset = useFileReset("logic");
+  const [modal, modalContext] = Modal.useModal();
+  const restoreLogic = () => {
+    if (logicReset.original === undefined) return;
+    logicReset.reset();
+    setShowEditor(logicReset.original.trim() !== "");
+  };
+  const resetLogic = () => {
+    // Restoring an empty file removes the editor, and Undo with it: ask before code is lost that way.
+    if (logicReset.original?.trim() !== "" || editorLogicTs.trim() === "") {
+      restoreLogic();
+      return;
+    }
+    void modal.confirm({
+      title: LOGIC.resetConfirm.title,
+      content: LOGIC.resetConfirm.content,
+      okText: LOGIC.resetConfirm.ok,
+      cancelText: LOGIC.resetConfirm.cancel,
+      okButtonProps: { danger: true },
+      onOk: restoreLogic,
+    });
+  };
+
   const copyLogic = async () => {
     try {
       if (!navigator.clipboard) throw new Error("clipboard unavailable");
@@ -99,9 +126,14 @@ export const LogicView = () => {
             <h1>{LOGIC.title}</h1>
             <p className="nd-editor-subtitle">{LOGIC.subtitle}</p>
           </div>
-          <Button size="small" onClick={() => void copyLogic()} disabled={!editorLogicTs.trim()}>
-            {LOGIC.copy}
-          </Button>
+          <div className="nd-editor-title-actions">
+            <Button size="small" onClick={() => void copyLogic()} disabled={!editorLogicTs.trim()}>
+              {LOGIC.copy}
+            </Button>
+            <Button size="small" onClick={resetLogic} disabled={!logicReset.canReset} title={logicReset.title}>
+              {FILE_RESET.label}
+            </Button>
+          </div>
           <HelpRailReopen />
         </div>
 
@@ -158,6 +190,7 @@ export const LogicView = () => {
         why={LOGIC.help.why}
         how={LOGIC.help.how}
       />
+      {modalContext}
     </div>
   );
 };
