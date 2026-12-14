@@ -33,6 +33,14 @@ import {
 /** sampleName of a template opened from a share link; design v2 starts on it instead of the first card. */
 export const SHARED_TEMPLATE_NAME = "Shared template";
 
+export const STALE_LOGIC_ERROR =
+  "Execution Error: Compiled logic is out of date with the current Concerto model. Recompile logic before running.";
+
+export const isCompiledLogicStale = (
+  compiledModelCto: string | null,
+  modelCto: string,
+): boolean => compiledModelCto !== modelCto;
+
 /**
  * A single step in a stateful template's execution chain: either the Init
  * step (index 0 — `request`/`priorState`/`result` all `null`) or a
@@ -1609,7 +1617,7 @@ const useAppStore = create<AppState>()(
         },
 
         initContract: async () => {
-          const { compiledLogicJs, data, llmExecutionMode } = get();
+          const { compiledLogicJs, compiledModelCto, modelCto, data, llmExecutionMode } = get();
 
           /*
            * Engine selection follows TemplateArchiveProcessor: the template's own
@@ -1617,13 +1625,18 @@ const useAppStore = create<AppState>()(
            * it is forced or there is no compiled logic to fall back from.
            */
           const forceLLM = llmExecutionMode === 'force';
-          const useTypeScript = !forceLLM && !!compiledLogicJs;
-          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs);
+          const staleCompiledLogic =
+            !!compiledLogicJs && isCompiledLogicStale(compiledModelCto, modelCto);
+          const useTypeScript = !forceLLM && !!compiledLogicJs && !staleCompiledLogic;
+          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !useTypeScript);
 
           if (!useTypeScript && !useLLM) {
-            if (compiledLogicJs) return;
             set({
-              compilationErrors: [{ message: "Execution Error: No executable logic found and LLM fallback is disabled." }],
+              compilationErrors: [{
+                message: staleCompiledLogic
+                  ? STALE_LOGIC_ERROR
+                  : "Execution Error: No executable logic found and LLM fallback is disabled.",
+              }],
               isProblemPanelVisible: true
             });
             return;
@@ -1714,16 +1727,21 @@ const useAppStore = create<AppState>()(
         },
 
         triggerContract: async () => {
-          const { compiledLogicJs, data, requestJson, executionState, isTemplateStateful, isContractInitialized, llmExecutionMode, executeInSandbox, executionChain, selectedChainIndex, executionHistory } = get();
+          const { compiledLogicJs, compiledModelCto, modelCto, data, requestJson, executionState, isTemplateStateful, isContractInitialized, llmExecutionMode, executeInSandbox, executionChain, selectedChainIndex, executionHistory } = get();
 
           const forceLLM = llmExecutionMode === 'force';
-          const useTypeScript = !forceLLM && !!compiledLogicJs;
-          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs);
+          const staleCompiledLogic =
+            !!compiledLogicJs && isCompiledLogicStale(compiledModelCto, modelCto);
+          const useTypeScript = !forceLLM && !!compiledLogicJs && !staleCompiledLogic;
+          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !useTypeScript);
 
           if (!useTypeScript && !useLLM) {
-            if (compiledLogicJs) return;
             set({
-              compilationErrors: [{ message: "Execution Error: No executable logic found and LLM fallback is disabled." }],
+              compilationErrors: [{
+                message: staleCompiledLogic
+                  ? STALE_LOGIC_ERROR
+                  : "Execution Error: No executable logic found and LLM fallback is disabled.",
+              }],
               isProblemPanelVisible: true
             });
             return;

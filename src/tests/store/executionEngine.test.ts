@@ -35,6 +35,7 @@ describe('useAppStore - execution engine selection', () => {
       isContractInitialized: true,
       executingOperation: null,
       compiledLogicJs: 'return class {};',
+      compiledModelCto: useAppStore.getState().modelCto,
       llmExecutionMode: LLMMode.Disabled,
       lastExecutionEngine: null,
       executeInSandbox,
@@ -61,6 +62,36 @@ describe('useAppStore - execution engine selection', () => {
       'No executable logic found and LLM fallback is disabled',
     );
     expect(useAppStore.getState().isProblemPanelVisible).toBe(true);
+  });
+
+  it('rejects stale compiled logic before triggering when the LLM is disabled', async () => {
+    useAppStore.setState({
+      modelCto: 'model B',
+      compiledModelCto: 'model A',
+    });
+
+    await useAppStore.getState().triggerContract();
+
+    expect(executeInSandbox).not.toHaveBeenCalled();
+    expect(executeWithLLM).not.toHaveBeenCalled();
+    expect(useAppStore.getState().compilationErrors[0].message).toContain(
+      'Compiled logic is out of date with the current Concerto model',
+    );
+    expect(useAppStore.getState().isProblemPanelVisible).toBe(true);
+  });
+
+  it('uses the LLM fallback rather than stale compiled logic', async () => {
+    useAppStore.setState({
+      modelCto: 'model B',
+      compiledModelCto: 'model A',
+      llmExecutionMode: LLMMode.Fallback,
+    });
+
+    await useAppStore.getState().triggerContract();
+
+    expect(executeInSandbox).not.toHaveBeenCalled();
+    expect(executeWithLLM).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().lastExecutionEngine).toBe(ExecutionEngine.LLM);
   });
 
   it('falls back to the LLM when there is no compiled logic', async () => {

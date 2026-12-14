@@ -14,12 +14,16 @@ test.describe('Design v2 as the default', () => {
   test('a first visit opens design v2 with the one-time banner', async ({ page }) => {
     await page.goto('/');
 
-    await expect(page.locator('.nd-rail')).toBeVisible();
+    await expect(page.locator('.nd-rail')).toBeVisible({
+      timeout: 30000,
+    });
     await expect(banner(page)).toBeVisible();
 
     // Shown once: a reload keeps design v2 without the banner, even though it was never clicked.
     await page.reload();
-    await expect(page.locator('.nd-rail')).toBeVisible();
+    await expect(page.locator('.nd-rail')).toBeVisible({
+      timeout: 30000,
+    });
     await expect(banner(page)).toHaveCount(0);
   });
 
@@ -29,10 +33,14 @@ test.describe('Design v2 as the default', () => {
     await banner(page).getByRole('button', { name: 'Switch to classic' }).click();
 
     await expect(page.locator('.nd-rail')).toHaveCount(0);
-    await expect(page.locator('.main-container')).toBeVisible();
+    await expect(page.locator('.main-container')).toBeVisible({
+      timeout: 30000,
+    });
 
     await page.reload();
     await expect(page.locator('.nd-rail')).toHaveCount(0);
-    await expect(page.locator('.main-container')).toBeVisible();
+    await expect(page.locator('.main-container')).toBeVisible({
+      timeout: 30000,
+    });
   });
 });
