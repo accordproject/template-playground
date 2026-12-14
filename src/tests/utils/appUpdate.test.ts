@@ -43,38 +43,50 @@ describe('isChunkLoadError', () => {
 });
 
 describe('loadFailureKind', () => {
-  const chunkError = new TypeError('Failed to fetch dynamically imported module: /assets/html2pdf-7faffc88.js');
+  // Each test names its own file: the files that failed offline are remembered for the page's life.
+  const failed = (file: string) =>
+    new TypeError(`Failed to fetch dynamically imported module: https://playground.accordproject.org/assets/${file}`);
+  const goOffline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   afterEach(() => {
     vi.restoreAllMocks();
-    offerReloadAfterUpdate({ confirm: vi.fn() }); // uses up the offline note, so later dialogs start clean
   });
 
   it('says a deploy removed the file when the browser is online', () => {
-    expect(loadFailureKind(chunkError)).toBe('updated');
+    expect(loadFailureKind(failed('html2pdf-a1.js'))).toBe('updated');
   });
 
   it('says the browser is offline when it is, since the error reads the same', () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    expect(loadFailureKind(chunkError)).toBe('offline');
+    goOffline();
+    expect(loadFailureKind(failed('html2pdf-b2.js'))).toBe('offline');
   });
 
   it('leaves any other error to the caller', () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    goOffline();
     expect(loadFailureKind(new Error('bad data'))).toBeNull();
   });
 
-  it('once back online, explains the reload as the lost connection, not a deploy, once', () => {
-    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    expect(loadFailureKind(chunkError)).toBe('offline');
-    onLine.mockReturnValue(true);
+  it('once back online, puts a file that failed offline down to the lost connection, however often it is retried', () => {
+    const offline = goOffline();
+    expect(loadFailureKind(failed('html2pdf-c3.js'))).toBe('offline');
+    offline.mockReturnValue(true);
     // Chromium remembers the failed import, so trying again online fails the same way.
-    expect(loadFailureKind(chunkError)).toBe('updated');
+    expect(loadFailureKind(failed('html2pdf-c3.js'))).toBe('reconnected');
+    expect(loadFailureKind(failed('html2pdf-c3.js'))).toBe('reconnected');
+  });
 
-    const confirm = vi.fn();
-    offerReloadAfterUpdate({ confirm });
-    offerReloadAfterUpdate({ confirm });
-    expect(confirm).toHaveBeenNthCalledWith(1, expect.objectContaining({ title: APP_RECONNECTED.title, content: APP_RECONNECTED.content, okText: APP_UPDATED.reload }));
-    expect(confirm).toHaveBeenNthCalledWith(2, expect.objectContaining({ title: APP_UPDATED.title }));
+  it('still puts another file down to a deploy after the page was once offline', () => {
+    const offline = goOffline();
+    expect(loadFailureKind(failed('html2pdf-d4.js'))).toBe('offline');
+    offline.mockReturnValue(true);
+    // Later, a deploy removes a file that never failed offline.
+    expect(loadFailureKind(failed('jszip.min-d5.js'))).toBe('updated');
+  });
+
+  it("treats Safari's wording, which names no file, as a deploy once online", () => {
+    const offline = goOffline();
+    expect(loadFailureKind(new TypeError('Importing a module script failed.'))).toBe('offline');
+    offline.mockReturnValue(true);
+    expect(loadFailureKind(new TypeError('Importing a module script failed.'))).toBe('updated');
   });
 });
 
@@ -236,6 +248,14 @@ describe('offerReloadAfterUpdate', () => {
         cancelText: APP_UPDATED.later,
         onOk: reloadKeepingWork,
       })
+    );
+  });
+
+  it('explains the reload as the lost connection for a file that failed offline', () => {
+    const confirm = vi.fn();
+    offerReloadAfterUpdate({ confirm }, 'reconnected');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: APP_RECONNECTED.title, content: APP_RECONNECTED.content, okText: APP_UPDATED.reload, onOk: reloadKeepingWork })
     );
   });
 });

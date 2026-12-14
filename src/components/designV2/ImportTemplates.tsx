@@ -3,7 +3,7 @@ import { Button, Checkbox, Empty, Input, List, Modal, Select, Space, Spin, Tag, 
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { readTemplateArchive, type ImportedTemplate } from "../../utils/templateArchive";
-import { APP_OFFLINE, APP_UPDATED } from "../../utils/appUpdate";
+import { APP_OFFLINE, APP_RECONNECTED, APP_UPDATED } from "../../utils/appUpdate";
 import { useLoadFailure } from "../../utils/loadFailure";
 import {
   EMPTY_FILTER,
@@ -156,7 +156,8 @@ const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
         if (cancelled) return;
         // The list loads its parser on first use; after a deploy it can be gone.
         const kind = reportLoadFailure(error, { toast: false });
-        setLoadError(kind === "updated" ? APP_UPDATED.reason : kind === "offline" ? APP_OFFLINE.reason : errorText(error));
+        const reasons = { updated: APP_UPDATED.reason, offline: APP_OFFLINE.reason, reconnected: APP_RECONNECTED.reason };
+        setLoadError(kind ? reasons[kind] : errorText(error));
       });
     return () => {
       cancelled = true;

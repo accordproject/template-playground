@@ -21,7 +21,7 @@ export const useLoadFailure = () => {
   return useCallback(
     (error: unknown, { toast = true }: { toast?: boolean } = {}): LoadFailureKind | null => {
       const kind = loadFailureKind(error);
-      if (kind === "updated") offerReloadAfterUpdate(host ?? Modal);
+      if (kind === "updated" || kind === "reconnected") offerReloadAfterUpdate(host ?? Modal, kind);
       else if (kind === "offline" && toast) void message.error(APP_OFFLINE.toast);
       return kind;
     },

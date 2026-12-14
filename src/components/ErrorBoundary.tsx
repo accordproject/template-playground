@@ -1,7 +1,7 @@
 import { colors } from '../utils/theme';
 import { Component, ErrorInfo, ReactNode } from 'react';
 import useAppStore from '../store/store';
-import { APP_OFFLINE, APP_UPDATED, loadFailureKind, reloadKeepingWork } from '../utils/appUpdate';
+import { APP_OFFLINE, APP_RECONNECTED, APP_UPDATED, loadFailureKind, reloadKeepingWork } from '../utils/appUpdate';
 
 interface Props {
   children: ReactNode;
@@ -39,7 +39,7 @@ class ErrorBoundary extends Component<Props, State> {
       // down (see utils/appUpdate): say which, and reload without losing the work.
       const kind = loadFailureKind(this.state.error);
       const couldNotLoad = kind !== null;
-      const notice = kind === "offline" ? APP_OFFLINE : APP_UPDATED;
+      const notice = kind === "offline" ? APP_OFFLINE : kind === "reconnected" ? APP_RECONNECTED : APP_UPDATED;
 
       return (
         <div style={{

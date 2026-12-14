@@ -14,8 +14,9 @@ import useAppStore, { type ChainStep, type LogicExecutionResult } from "../store
  * is told apart with navigator.onLine: there is nothing new to load, and a
  * reload would only reach the browser's offline page. Chromium remembers the
  * failed import for the life of the page, though, so trying again once back
- * online fails the same way and needs the reload after all; the dialog then
- * says so rather than blaming a deploy.
+ * online fails the same way and needs the reload after all. That case is told
+ * apart by the file: the error names it, and the dialog then says the
+ * connection was lost rather than blaming a deploy.
  */
 
 /** How browsers word a dynamic import whose file could not be fetched. */
@@ -47,10 +48,22 @@ export const APP_RECONNECTED = {
   title: "You're back online",
   content:
     "Part of the playground could not load while you were offline, and it needs a reload to load now. Reload to carry on: your template, model, data and logic come with you.",
+  reason: "it could not load while you were offline. Reload to carry on.",
 } as const;
 
-/** Set when code failed to load offline; the next reload dialog explains that instead of a deploy. */
-let failedWhileOffline = false;
+/**
+ * The files that failed to load while offline, by the URL the error names.
+ * Only a later failure of one of these files is put down to the lost
+ * connection; any other file, such as one a deploy removed, is not.
+ */
+const failedOffline = new Set<string>();
+
+/** The file an import error names, if any (Safari's wording names none). */
+const failedFile = (error: unknown): string | null => {
+  const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  // A full URL, or a path such as Vite's "/assets/index-1a2b3c4d.css".
+  return /https?:\/\/[^\s)]+|\/[^\s)]+\.\w+/.exec(text)?.[0] ?? null;
+};
 
 /** Whether an error is a lazily imported module that could not be loaded. */
 export const isChunkLoadError = (error: unknown): boolean => {
@@ -59,19 +72,22 @@ export const isChunkLoadError = (error: unknown): boolean => {
   return CHUNK_LOAD_ERRORS.some((wording) => lower.includes(wording));
 };
 
-export type LoadFailureKind = "updated" | "offline";
+export type LoadFailureKind = "updated" | "offline" | "reconnected";
 
 /**
  * Why code could not load: "offline" when the browser has no connection,
- * "updated" when a deploy removed the file, or null for any other error.
+ * "reconnected" when it is back online but the file is one that failed
+ * offline, "updated" when a deploy removed the file, or null for any other
+ * error.
  */
 export const loadFailureKind = (error: unknown): LoadFailureKind | null => {
   if (!isChunkLoadError(error)) return null;
+  const file = failedFile(error);
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    failedWhileOffline = true;
+    if (file) failedOffline.add(file);
     return "offline";
   }
-  return "updated";
+  return file && failedOffline.has(file) ? "reconnected" : "updated";
 };
 
 /**
@@ -146,10 +162,9 @@ export const restoreRunKeptOverReload = (link: string): void => {
 /** The part of Modal.useModal's API (or the static Modal) the dialog needs. */
 export type ConfirmApi = { confirm: (config: ModalFuncProps) => unknown };
 
-/** Offers the reload in a dialog. */
-export const offerReloadAfterUpdate = (modal: ConfirmApi): void => {
-  const notice = failedWhileOffline ? APP_RECONNECTED : APP_UPDATED;
-  failedWhileOffline = false;
+/** Offers the reload in a dialog, explaining it as a deploy or, for "reconnected", the lost connection. */
+export const offerReloadAfterUpdate = (modal: ConfirmApi, kind: "updated" | "reconnected" = "updated"): void => {
+  const notice = kind === "reconnected" ? APP_RECONNECTED : APP_UPDATED;
   void modal.confirm({
     title: notice.title,
     content: notice.content,

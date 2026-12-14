@@ -4,7 +4,7 @@ import '@testing-library/jest-dom';
 import { Modal, message } from 'antd';
 import LoadFailureProvider from '../../components/LoadFailureProvider';
 import { useLoadFailure } from '../../utils/loadFailure';
-import { APP_OFFLINE, APP_UPDATED } from '../../utils/appUpdate';
+import { APP_OFFLINE, APP_RECONNECTED, APP_UPDATED } from '../../utils/appUpdate';
 
 /*
  * Design v2 reports code that could not load through one dialog host in its
@@ -58,6 +58,19 @@ describe('useLoadFailure', () => {
     render(<Layout onStep />);
     expect(report!(chunkError, { toast: false })).toBe('offline');
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('once back online, says a file that failed offline needs the reload because of the lost connection', async () => {
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const lost = new TypeError('Failed to fetch dynamically imported module: https://playground.accordproject.org/assets/jszip.min-c93549b4.js');
+    render(<Layout onStep />);
+    expect(report!(lost)).toBe('offline');
+    offline.mockReturnValue(true);
+
+    expect(report!(lost)).toBe('reconnected');
+    expect(await screen.findByText(APP_RECONNECTED.title)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: APP_UPDATED.reload })).toBeInTheDocument();
+    expect(screen.queryByText(APP_UPDATED.title)).not.toBeInTheDocument();
   });
 
   it('leaves any other error to the caller', () => {
