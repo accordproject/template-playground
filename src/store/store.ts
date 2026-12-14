@@ -21,6 +21,7 @@ import type {
 } from "../ai-assistant/llmProviders";
 import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
+import { findLogicClass } from "../utils/logicClass";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox } from "./rebuildSandbox";
 import tour from "../components/Tour";
@@ -1407,7 +1408,9 @@ const useAppStore = create<AppState>()(
                 }),
               });
             } else {
-              let code = result.code;
+              // Found first: stripping the export keywords loses which class is the default.
+              const logicClass = await findLogicClass(result.code);
+              let code = logicClass?.code ?? result.code;
 
               /*
                * Strip export keywords so we can evaluate natively via new Function().
@@ -1421,14 +1424,11 @@ const useAppStore = create<AppState>()(
 
               /*
                * Append a return statement so new Function() yields the class constructor.
-               * Guard: if no class extending TemplateLogic is found, the compiled code
+               * Guard: if findLogicClass found no class to run, the compiled code
                * is malformed — report a compilation error instead of silently producing
                * code that would cause `new undefined()` at runtime.
                */
-              const match = code.match(
-                /class\s+(\w+)\s+extends\s+TemplateLogic/,
-              );
-              if (!match) {
+              if (!logicClass) {
                 publish({
                   isCompiling: false,
                   isProblemPanelVisible: true,
@@ -1441,7 +1441,7 @@ const useAppStore = create<AppState>()(
                 });
                 return;
               }
-              code += `\nreturn ${match[1]};\n`;
+              code += `\nreturn ${logicClass.name};\n`;
 
               publish({
                 isCompiling: false,
