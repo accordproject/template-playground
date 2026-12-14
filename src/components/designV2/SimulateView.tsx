@@ -267,9 +267,9 @@ const SimulateView = () => {
           </Button>
         </div>
 
-        <div className="nd-sim-list" role="list" aria-label={SIMULATE.runsLabel}>
+        <div className="nd-sim-list">
           {history.length === 0 ? (
-            <div className="nd-sim-empty">
+            <div className="nd-sim-empty" role="status">
                 <span>
                     {isTemplateStateful
                         ? SIMULATE.noRuns
@@ -289,14 +289,17 @@ const SimulateView = () => {
                 )}
             </div>
           ) : (
-            history.map((run) => (
-              <RunRow
-                key={run.id}
-                run={run}
-                active={selected?.id === run.id}
-                onSelect={() => selectRun(run.id)}
-              />
-            ))
+            <div className="nd-sim-run-list" role="list" aria-label={SIMULATE.runsLabel}>
+              {history.map((run) => (
+                <div key={run.id} role="listitem">
+                  <RunRow
+                    run={run}
+                    active={selected?.id === run.id}
+                    onSelect={() => selectRun(run.id)}
+                  />
+                </div>
+              ))}
+            </div>
           )}
         </div>
 

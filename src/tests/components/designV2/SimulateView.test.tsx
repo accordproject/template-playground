@@ -274,6 +274,8 @@ describe('SimulateView', () => {
        useAppStore.setState({executionHistory: [], executionState: '', isTemplateStateful: true, isContractInitialized: false});
       render(<SimulateView />);
       expect(screen.getByText(SIMULATE.noRuns)).toBeInTheDocument();
+      expect(screen.queryByRole('list', { name: SIMULATE.runsLabel })).not.toBeInTheDocument();
+      expect(screen.getByText(SIMULATE.noRuns).closest('[role="status"]')).toBeInTheDocument();
       expect(screen.getByText(SIMULATE.stats(0, 0, 0))).toBeInTheDocument();
       expect(screen.getByRole('button', { name: SIMULATE.send })).toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: SIMULATE.init }));
@@ -285,6 +287,10 @@ describe('SimulateView', () => {
       expect(screen.getByText(SIMULATE.stats(3, 2, 1))).toBeInTheDocument();
       const rows = runRows();
       expect(rows).toHaveLength(3);
+      const list = screen.getByRole('list', { name: SIMULATE.runsLabel });
+      const items = within(list).getAllByRole('listitem');
+      expect(items).toHaveLength(3);
+      expect(items[0]).toContainElement(rows[0]);
       expect(rows[0]).toHaveTextContent(runSummary(initRun));
       expect(rows[0]).toHaveTextContent(SIMULATE.status.ok);
       expect(rows[2]).toHaveTextContent(runSummary(failedRun));
