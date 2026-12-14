@@ -4,59 +4,96 @@ import useAppStore from '../store/store';
 import { editorsContent } from '../types/components/AIAssistant.types';
 import { getLastActivity } from './activityTracker';
 
+type AutocompletionLanguage = 'concerto' | 'markdown' | 'json';
+
+interface ProviderEntry {
+  count: number;
+  provider: monaco.IDisposable;
+}
+
+const activeProviders = new WeakMap<object, Map<AutocompletionLanguage, ProviderEntry>>();
+
 let lastRequestTime = 0;
 let isProcessing = false;
 
 export const registerAutocompletion = (
-  language: 'concerto' | 'markdown' | 'json',
+  language: AutocompletionLanguage,
   monacoInstance: typeof monaco
-) => {
+): monaco.IDisposable | null => {
   try {
-    const provider = monacoInstance.languages.registerInlineCompletionsProvider(language, {
-      provideInlineCompletions: async (model, position, _context, token) => {
-        if (token.isCancellationRequested) {
-          return { items: [] };
-        }
+    let byLanguage = activeProviders.get(monacoInstance);
+    if (!byLanguage) {
+      byLanguage = new Map();
+      activeProviders.set(monacoInstance, byLanguage);
+    }
 
-        const { aiConfig } = useAppStore.getState();
-        const enableInlineSuggestions = aiConfig?.enableInlineSuggestions !== false;
-        if (!enableInlineSuggestions) {
-          return { items: [] };
-        }
+    let entry = byLanguage.get(language);
+    if (entry) {
+      entry.count += 1;
+    } else {
+      const provider = monacoInstance.languages.registerInlineCompletionsProvider(language, {
+        provideInlineCompletions: async (model, position, _context, token) => {
+          if (token.isCancellationRequested) {
+            return { items: [] };
+          }
 
-        const initialTime = Date.now();
+          const { aiConfig } = useAppStore.getState();
+          const enableInlineSuggestions = aiConfig?.enableInlineSuggestions !== false;
+          if (!enableInlineSuggestions) {
+            return { items: [] };
+          }
 
-        await new Promise(resolve => setTimeout(resolve, 1000));
+          const initialTime = Date.now();
 
-        const lastActivity = getLastActivity(language);
-        if (lastActivity > initialTime) {
-          return { items: [] };
-        }
+          await new Promise(resolve => setTimeout(resolve, 1000));
 
-        if (token.isCancellationRequested) {
-          return { items: [] };
-        }
+          const lastActivity = getLastActivity(language);
+          if (lastActivity > initialTime) {
+            return { items: [] };
+          }
 
-        const currentTime = Date.now();
-        if (isProcessing || (currentTime - lastRequestTime < 2000)) {
-          return { items: [] };
-        }
+          if (token.isCancellationRequested) {
+            return { items: [] };
+          }
 
-        isProcessing = true;
-        lastRequestTime = currentTime;
+          const currentTime = Date.now();
+          if (isProcessing || (currentTime - lastRequestTime < 2000)) {
+            return { items: [] };
+          }
 
-        try {
-          const result = await getInlineCompletions(model, position, language, monacoInstance);
-          return result;
-        } finally {
-          isProcessing = false;
+          isProcessing = true;
+          lastRequestTime = currentTime;
+
+          try {
+            const result = await getInlineCompletions(model, position, language, monacoInstance);
+            return result;
+          } finally {
+            isProcessing = false;
+          }
+        },
+        freeInlineCompletions: () => {
+          // No cleanup needed
+        },
+      });
+      entry = { count: 1, provider };
+      byLanguage.set(language, entry);
+    }
+
+    const trackedEntry = entry;
+    let disposed = false;
+    return {
+      dispose: () => {
+        if (disposed) return;
+        disposed = true;
+        const current = byLanguage?.get(language);
+        if (!current || current !== trackedEntry) return;
+        current.count -= 1;
+        if (current.count <= 0) {
+          byLanguage?.delete(language);
+          current.provider?.dispose?.();
         }
       },
-      freeInlineCompletions: () => {
-        // No cleanup needed
-      },
-    });
-    return provider;
+    };
   } catch (error) {
     console.error('Error registering completion provider:', error);
     return null;

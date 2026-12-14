@@ -1,9 +1,9 @@
-import { lazy, Suspense, useMemo, useCallback, useEffect, MutableRefObject } from "react";
+import { lazy, Suspense, useMemo, useCallback, useEffect, useRef, MutableRefObject } from "react";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
-import { useMonaco } from "@monaco-editor/react";
 import { useCodeSelection } from "../components/CodeSelectionMenu";
-import type { editor } from "monaco-editor";
+import type * as monacoNS from "monaco-editor";
+import type { editor, IDisposable } from "monaco-editor";
 import { registerAutocompletion } from "../ai-assistant/autocompletion";
 import { registerEditor, unregisterEditor } from "../utils/editorNavigation";
 import defineEditorThemes from "./editorThemes";
@@ -31,7 +31,7 @@ export default function MarkdownEditor({
     aiConfig: state.aiConfig,
     showLineNumbers: state.showLineNumbers,
   }));
-  const monaco = useMonaco();
+  const completionDisposableRef = useRef<IDisposable | null>(null);
 
   const themeName = useThemeName();
 
@@ -59,6 +59,12 @@ export default function MarkdownEditor({
     tabCompletion: "off",
   }), [aiConfig?.enableInlineSuggestions, showLineNumbers]);
 
+  const handleEditorWillMount = useCallback((monacoInstance: typeof monacoNS) => {
+    defineEditorThemes(monacoInstance);
+    completionDisposableRef.current?.dispose();
+    completionDisposableRef.current = registerAutocompletion('markdown', monacoInstance);
+  }, []);
+
   const handleEditorDidMount = (editorInstance: editor.IStandaloneCodeEditor) => {
     if (editorRef) {
       editorRef.current = editorInstance;
@@ -68,10 +74,6 @@ export default function MarkdownEditor({
       handleSelection(editorInstance);
     });
 
-    if (monaco) {
-      registerAutocompletion('markdown', monaco);
-    }
-
     if (onEditorReady) {
       onEditorReady(editorInstance);
     }
@@ -79,6 +81,8 @@ export default function MarkdownEditor({
 
   useEffect(() => {
     return () => {
+      completionDisposableRef.current?.dispose();
+      completionDisposableRef.current = null;
       unregisterEditor('template');
     };
   }, []);
@@ -114,7 +118,7 @@ export default function MarkdownEditor({
           language="markdown"
           height="100%"
           value={value}
-          beforeMount={defineEditorThemes}
+          beforeMount={handleEditorWillMount}
           onMount={handleEditorDidMount}
           onChange={handleChange}
           theme={themeName}

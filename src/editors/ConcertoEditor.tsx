@@ -1,5 +1,5 @@
 import { useMonaco } from "@monaco-editor/react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, MutableRefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, MutableRefObject } from "react";
 import * as monaco from "monaco-editor";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
@@ -109,10 +109,6 @@ const handleEditorWillMount = (monacoInstance: typeof monaco) => {
       ],
     },
   });
-
-  if (monacoInstance) {
-    registerAutocompletion('concerto', monacoInstance);
-  }
 };
 
 interface ConcertoEditorProps {
@@ -128,6 +124,7 @@ export default function ConcertoEditor({
 }: ConcertoEditorProps) {
   const { handleSelection, MenuComponent } = useCodeSelection("concerto");
   const monacoInstance = useMonaco();
+  const completionDisposableRef = useRef<monaco.IDisposable | null>(null);
   const { error, aiConfig, showLineNumbers, backgroundColor, textColor } = useAppStore((state) => ({
     error: state.error,
     aiConfig: state.aiConfig,
@@ -166,6 +163,12 @@ export default function ConcertoEditor({
     tabCompletion: "off",
   }), [aiConfig?.enableInlineSuggestions, showLineNumbers]);
 
+  const handleBeforeMount = useCallback((m: typeof monaco) => {
+    handleEditorWillMount(m);
+    completionDisposableRef.current?.dispose();
+    completionDisposableRef.current = registerAutocompletion('concerto', m);
+  }, []);
+
   const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor) => {
     if (editorRef) {
       editorRef.current = editor;
@@ -178,6 +181,8 @@ export default function ConcertoEditor({
 
   useEffect(() => {
     return () => {
+      completionDisposableRef.current?.dispose();
+      completionDisposableRef.current = null;
       unregisterEditor('concerto');
     };
   }, []);
@@ -240,7 +245,7 @@ export default function ConcertoEditor({
           language="concerto"
           height="100%"
           value={value}
-          beforeMount={handleEditorWillMount}
+          beforeMount={handleBeforeMount}
           onMount={handleEditorDidMount}
           onChange={handleChange}
           theme={themeName}

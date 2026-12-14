@@ -26,6 +26,8 @@ export default function JSONEditor({
 }) {
   const { handleSelection, MenuComponent } = useCodeSelection("json");
   const internalEditorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<typeof monaco | null>(null);
+  const completionDisposableRef = useRef<monaco.IDisposable | null>(null);
 
   const { aiConfig, showLineNumbers, backgroundColor, textColor } = useAppStore((state) => ({
     aiConfig: state.aiConfig,
@@ -63,14 +65,16 @@ export default function JSONEditor({
 
 
   /*
-   * Read-only panes (Simulate's response and state) get no inline
-   * completions: the provider is global and never disposed, so each remount
-   * would register another one.
+   * Read-only panes (Simulate's response and state) do not need inline
+   * completions. Editable panes register a ref-counted provider and dispose
+   * it on unmount.
    */
   const handleEditorWillMount = (monacoInstance: typeof monaco) => {
     defineEditorThemes(monacoInstance);
+    monacoRef.current = monacoInstance;
     if (monacoInstance && !readOnly) {
-      registerAutocompletion('json', monacoInstance);
+      completionDisposableRef.current?.dispose();
+      completionDisposableRef.current = registerAutocompletion('json', monacoInstance);
     }
   };
 
@@ -111,8 +115,13 @@ export default function JSONEditor({
   }, [value]);
 
   useEffect(() => {
+    if (!readOnly && monacoRef.current && !completionDisposableRef.current) {
+      completionDisposableRef.current = registerAutocompletion('json', monacoRef.current);
+    }
     return () => {
       if (!readOnly) {
+        completionDisposableRef.current?.dispose();
+        completionDisposableRef.current = null;
         unregisterEditor('json');
       }
     };
