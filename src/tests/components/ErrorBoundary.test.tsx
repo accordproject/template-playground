@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 import "@testing-library/jest-dom";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import useAppStore from "../../store/store";
-import { APP_UPDATED } from "../../utils/appUpdate";
+import { APP_OFFLINE, APP_UPDATED } from "../../utils/appUpdate";
 import { decompress } from "../../utils/compression/compression";
 
 // Component that throws an error for testing
@@ -173,6 +173,23 @@ describe("ErrorBoundary", () => {
       expect(screen.getByRole("heading", { name: APP_UPDATED.title })).toBeInTheDocument();
       expect(screen.getByText(APP_UPDATED.content)).toBeInTheDocument();
       expect(screen.queryByText("Something went wrong")).not.toBeInTheDocument();
+    });
+
+    it("says the browser is offline instead, when it is", () => {
+      const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      try {
+        render(
+          <ErrorBoundary>
+            <ThrowChunkLoadError />
+          </ErrorBoundary>
+        );
+        expect(screen.getByRole("heading", { name: APP_OFFLINE.title })).toBeInTheDocument();
+        expect(screen.getByText(APP_OFFLINE.content)).toBeInTheDocument();
+        expect(screen.queryByText(APP_UPDATED.title)).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: APP_UPDATED.reload })).toBeInTheDocument();
+      } finally {
+        onLine.mockRestore();
+      }
     });
 
     it("reloads into a share link of the work, so the reload keeps it", () => {

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { DirectoryHandle } from '../../../utils/saveToFolder';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { message } from 'antd';
+import { Modal, message } from 'antd';
 import { DeployView } from '../../../components/designV2/DeployView';
 import { DEPLOY, DEPLOY_CARDS, URLS } from '../../../components/designV2/constants';
 import useAppStore, { SourcesChangedError } from '../../../store/store';
@@ -26,6 +26,10 @@ vi.mock('html2pdf.js', () => ({ default: pdf.html2pdf }));
 const SLOW = { timeout: 15_000 };
 
 describe('DeployView', () => {
+  afterEach(() => {
+    // Rendered without the v2 layout, the reload dialog uses antd's static Modal, which outlives the render.
+    Modal.destroyAll();
+  });
   beforeEach(() => {
     useAppStore.setState({
       agreementHtml: '<p>Stale</p>',

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Button, Modal, Space, Spin, Typography, message } from "antd";
+import { Button, Space, Spin, Typography, message } from "antd";
 import DOMPurify from "dompurify";
 import useAppStore, { currentRenderRevision } from "../../store/store";
 import { downloadMarkdown } from "../../utils/download";
 import { saveAgreementPdf } from "../../utils/agreementPdf";
-import { isChunkLoadError, offerReloadAfterUpdate } from "../../utils/appUpdate";
+import { useLoadFailure } from "../../utils/loadFailure";
 import { PREVIEW } from "./constants";
 
 /**
@@ -28,8 +28,7 @@ const PreviewPane = () => {
   const error = useAppStore((s) => s.error);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingMarkdown, setIsSavingMarkdown] = useState(false);
-  // Hook form so the dialog picks up design v2's ConfigProvider theme.
-  const [modal, modalContext] = Modal.useModal();
+  const reportLoadFailure = useLoadFailure();
 
   /*
    * Stale when an error exists, or when the rendered revision lags current sources.
@@ -59,8 +58,7 @@ const PreviewPane = () => {
     } catch (err) {
       console.error("PDF generation failed:", err);
       // The PDF library loads on first use; after a deploy its file can be gone.
-      if (isChunkLoadError(err)) offerReloadAfterUpdate(modal);
-      else void message.error(PREVIEW.pdfFailed);
+      if (!reportLoadFailure(err)) void message.error(PREVIEW.pdfFailed);
     } finally {
       setIsSaving(false);
     }
@@ -68,7 +66,6 @@ const PreviewPane = () => {
 
   return (
     <section className="nd-editor-card nd-preview-card" aria-label={PREVIEW.ariaLabel}>
-      {modalContext}
       <div className="nd-editor-card-head">
         <span className="nd-preview-title">{PREVIEW.title}</span>
 

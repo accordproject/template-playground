@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import JSZip from 'jszip';
+import { Modal } from 'antd';
 import ImportTemplates from '../../../components/designV2/ImportTemplates';
 import useAppStore, { importedTemplateName } from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
@@ -45,6 +46,8 @@ describe('ImportTemplates', () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    // Dialogs shown outside the v2 layout use antd's static Modal, which outlives the render.
+    Modal.destroyAll();
   });
 
   it('loads an uploaded .cta and opens the next step', async () => {
@@ -135,6 +138,17 @@ describe('ImportTemplates', () => {
     expect(screen.getByRole('button', { name: APP_UPDATED.reload })).toBeInTheDocument();
     expect(screen.queryByText(/Failed to fetch dynamically imported module/)).not.toBeInTheDocument();
     expect(loadImportedTemplate).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('explains a library list that could not load after a deploy, and offers the reload', async () => {
+    // Stands in for the list's parser, which is imported on first use, being gone.
+    const chunkError = new TypeError('Failed to fetch dynamically imported module: https://playground.accordproject.org/assets/index-06230ecf.js');
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.reject(chunkError) })));
+    render(<ImportTemplates />);
+    fireEvent.click(screen.getByRole('button', { name: IMPORT.library.button }));
+    expect(await screen.findByText(IMPORT.library.loadFailed(APP_UPDATED.reason), undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText(APP_UPDATED.title, undefined, SLOW)).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch dynamically imported module/)).not.toBeInTheDocument();
   }, 30_000);
 
   it('lists only compatible templates, filters like the hosted library and imports the chosen one', async () => {

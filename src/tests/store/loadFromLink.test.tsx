@@ -61,6 +61,19 @@ describe("useAppStore loadFromLink", () => {
     expect(localStorage.getItem("ui-panels")).toContain('"isLogicPanelVisible":true');
   });
 
+  it("loads a link whose template, model or data is empty, since that is still someone's work", async () => {
+    vi.mocked(decompress).mockReturnValue({ templateMarkdown: "Kept text", modelCto: "", data: "" });
+    useAppStore.setState({ rebuild: vi.fn() });
+
+    expect(await useAppStore.getState().loadFromLink("some-compressed-data")).toBe(true);
+
+    const state = useAppStore.getState();
+    expect(state.error).toBeUndefined();
+    expect(state.templateMarkdown).toBe("Kept text");
+    expect(state.modelCto).toBe("");
+    expect(state.data).toBe("");
+  });
+
   it("should set an error when mandatory fields are missing", async () => {
     const mockData: Partial<DecompressedData> = {
       templateMarkdown: "Sample Template",
@@ -68,7 +81,7 @@ describe("useAppStore loadFromLink", () => {
 
     vi.mocked(decompress).mockReturnValue(mockData as DecompressedData);
 
-    await useAppStore.getState().loadFromLink("invalid-data");
+    expect(await useAppStore.getState().loadFromLink("invalid-data")).toBe(false);
 
     const state = useAppStore.getState();
     expect(state.isProblemPanelVisible).toBe(true);

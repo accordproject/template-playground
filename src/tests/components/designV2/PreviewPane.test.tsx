@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { message } from 'antd';
+import { Modal, message } from 'antd';
 import PreviewPane from '../../../components/designV2/PreviewPane';
 import { PREVIEW } from '../../../components/designV2/constants';
 import useAppStore from '../../../store/store';
@@ -24,6 +24,10 @@ const renderPane = () => render(<PreviewPane />);
 const pdfButton = () => screen.getByRole('button', { name: PREVIEW.pdf });
 
 describe('PreviewPane', () => {
+  afterEach(() => {
+    // Rendered without the v2 layout, the reload dialog uses antd's static Modal, which outlives the render.
+    Modal.destroyAll();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.setState({ agreementHtml: '', agreementRevision: 0, error: undefined });

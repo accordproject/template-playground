@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { APP_UPDATED, isChunkLoadError, offerReloadAfterUpdate, reloadKeepingWork } from '../../utils/appUpdate';
-import useAppStore from '../../store/store';
+import {
+  APP_RECONNECTED,
+  APP_UPDATED,
+  isChunkLoadError,
+  loadFailureKind,
+  offerReloadAfterUpdate,
+  reloadKeepingWork,
+  restoreRunKeptOverReload,
+} from '../../utils/appUpdate';
+import useAppStore, { type ChainStep, type LogicExecutionResult } from '../../store/store';
 import { decompress } from '../../utils/compression/compression';
 
 /*
@@ -34,6 +42,42 @@ describe('isChunkLoadError', () => {
   });
 });
 
+describe('loadFailureKind', () => {
+  const chunkError = new TypeError('Failed to fetch dynamically imported module: /assets/html2pdf-7faffc88.js');
+  afterEach(() => {
+    vi.restoreAllMocks();
+    offerReloadAfterUpdate({ confirm: vi.fn() }); // uses up the offline note, so later dialogs start clean
+  });
+
+  it('says a deploy removed the file when the browser is online', () => {
+    expect(loadFailureKind(chunkError)).toBe('updated');
+  });
+
+  it('says the browser is offline when it is, since the error reads the same', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(loadFailureKind(chunkError)).toBe('offline');
+  });
+
+  it('leaves any other error to the caller', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(loadFailureKind(new Error('bad data'))).toBeNull();
+  });
+
+  it('once back online, explains the reload as the lost connection, not a deploy, once', () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(loadFailureKind(chunkError)).toBe('offline');
+    onLine.mockReturnValue(true);
+    // Chromium remembers the failed import, so trying again online fails the same way.
+    expect(loadFailureKind(chunkError)).toBe('updated');
+
+    const confirm = vi.fn();
+    offerReloadAfterUpdate({ confirm });
+    offerReloadAfterUpdate({ confirm });
+    expect(confirm).toHaveBeenNthCalledWith(1, expect.objectContaining({ title: APP_RECONNECTED.title, content: APP_RECONNECTED.content, okText: APP_UPDATED.reload }));
+    expect(confirm).toHaveBeenNthCalledWith(2, expect.objectContaining({ title: APP_UPDATED.title }));
+  });
+});
+
 /** jsdom cannot navigate, so stand in for location while a test reloads. */
 const setLocation = (value: unknown) => Object.defineProperty(window, 'location', { configurable: true, writable: true, value });
 
@@ -58,8 +102,10 @@ describe('reloadKeepingWork', () => {
 
   afterEach(() => {
     useAppStore.setState({ generateShareableLink });
+    useAppStore.getState().resetExecution();
     replaceState.mockRestore();
     setLocation(originalLocation);
+    sessionStorage.clear();
   });
 
   const linkedWork = () => {
@@ -86,6 +132,80 @@ describe('reloadKeepingWork', () => {
     useAppStore.setState({ editorLogicTs: '  ' });
     reloadKeepingWork();
     expect(linkedWork()).not.toHaveProperty('logicTs');
+  });
+
+  describe('the Simulate run, which a share link does not carry', () => {
+    const step = (label: string, count: number): ChainStep => ({
+      label,
+      request: label === 'Init' ? null : { increment: 1 },
+      priorState: null,
+      result: null,
+      state: { count },
+      events: [],
+      edited: false,
+    });
+    const chain = [step('Init', 0), step('Trigger 1', 1), step('Trigger 2', 2)];
+    const history: LogicExecutionResult[] = [
+      {
+        id: 'run-1',
+        method: 'init',
+        request: {},
+        response: null,
+        stateBefore: null,
+        stateAfter: { count: 0 },
+        events: [],
+        error: null,
+        stage: 'run',
+        durationMs: 3,
+        executedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ];
+    const reloadedLink = () => String(replaceState.mock.calls[0][2]).split('#data=')[1];
+
+    beforeEach(() => {
+      useAppStore.getState().restoreExecutionChain(chain, 1);
+      useAppStore.setState({ requestJson: '{"increment": 5}', executionHistory: history });
+    });
+
+    /** What loading the link on start does to the run (see loadImportedTemplate). */
+    const loadTheLink = () => {
+      useAppStore.getState().resetExecution();
+      useAppStore.setState({ requestJson: '' });
+    };
+
+    it('comes back, with its runs and the request as typed, once the reload has loaded its link', () => {
+      reloadKeepingWork();
+      loadTheLink();
+      restoreRunKeptOverReload(reloadedLink());
+
+      const state = useAppStore.getState();
+      expect(state.requestJson).toBe('{"increment": 5}');
+      expect(state.executionChain).toEqual(chain);
+      expect(state.executionHistory).toEqual(history);
+      expect(state.selectedChainIndex).toBe(1);
+      expect(state.isContractInitialized).toBe(true);
+      expect(JSON.parse(state.executionState)).toEqual({ count: 1 });
+      // Persisted again, as a page refresh expects.
+      expect(JSON.parse(localStorage.getItem('contractRunnerChain') ?? '[]')).toEqual(chain);
+    });
+
+    it('is used once only', () => {
+      reloadKeepingWork();
+      const link = reloadedLink();
+      restoreRunKeptOverReload(link);
+      loadTheLink();
+      restoreRunKeptOverReload(link);
+      expect(useAppStore.getState().executionChain).toEqual([]);
+      expect(useAppStore.getState().requestJson).toBe('');
+    });
+
+    it('is not applied to a different link', () => {
+      reloadKeepingWork();
+      loadTheLink();
+      restoreRunKeptOverReload('some-other-shared-link');
+      expect(useAppStore.getState().executionChain).toEqual([]);
+      expect(useAppStore.getState().requestJson).toBe('');
+    });
   });
 
   it('still reloads when the link cannot be made', () => {

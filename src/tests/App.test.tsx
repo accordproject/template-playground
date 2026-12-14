@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
@@ -29,6 +29,9 @@ vi.mock('../store/store', () => ({
     })
   ),
 }));
+
+const restoreRunKeptOverReload = vi.hoisted(() => vi.fn());
+vi.mock('../utils/appUpdate', () => ({ restoreRunKeptOverReload }));
 
 vi.mock('../components/Tour', () => ({ default: { start: vi.fn().mockResolvedValue(undefined) } }));
 vi.mock('../components/Navbar', () => ({ default: () => <nav data-testid="legacy-navbar" /> }));
@@ -77,5 +80,30 @@ describe('App - Design v2 feature flag routing', () => {
     expect(await screen.findByTestId('learn-page')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('legacy-navbar')).toBeInTheDocument());
     expect(screen.queryByTestId('design-v2-shell')).not.toBeInTheDocument();
+  });
+});
+
+describe('App - opening a share link', () => {
+  beforeEach(() => {
+    localStorage.setItem('hasVisited', 'true');
+    restoreRunKeptOverReload.mockClear();
+  });
+  afterEach(() => {
+    window.location.hash = '';
+  });
+
+  it('puts back a Simulate run kept for that link once it has loaded', async () => {
+    window.location.hash = '#data=the-link';
+    state.loadFromLink.mockResolvedValueOnce(true);
+    renderAt('/');
+    await waitFor(() => expect(restoreRunKeptOverReload).toHaveBeenCalledWith('the-link'));
+  });
+
+  it('does not when the link was rejected', async () => {
+    window.location.hash = '#data=broken-link';
+    state.loadFromLink.mockResolvedValueOnce(false);
+    renderAt('/');
+    await waitFor(() => expect(state.loadFromLink).toHaveBeenCalledWith('broken-link'));
+    expect(restoreRunKeptOverReload).not.toHaveBeenCalled();
   });
 });
