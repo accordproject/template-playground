@@ -50,7 +50,18 @@ const useImportTemplate = () => {
       pending.resolve(false);
     }
   }, []);
-  useEffect(() => cancel, [cancel]);
+  useEffect(
+    () => () => {
+      generation.current += 1;
+      committedGeneration.current = null;
+      const pending = pendingConfirmation.current;
+      if (pending) {
+        pending.destroy();
+        pending.resolve(false);
+      }
+    },
+    []
+  );
 
   const confirmReplacement = useCallback(
     () =>

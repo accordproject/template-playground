@@ -257,4 +257,56 @@ describe('ImportTemplates', () => {
     expect(success).toHaveBeenCalledWith(IMPORT.imported('Imported Nda'));
     success.mockRestore();
   }, 30_000);
+
+  it('does not navigate after unmounting while a committed import is loading', async () => {
+    let finishLoad: (() => void) | undefined;
+    loadImportedTemplate.mockImplementationOnce((template: { name: string }) => {
+      nameIt(template);
+      return new Promise<void>((resolve) => {
+        finishLoad = resolve;
+      });
+    });
+
+    const bytes = await makeArchive();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith('template-library.json')
+            ? {
+                ok: true,
+                json: () => Promise.resolve({
+                  'nda@1.0.0': {
+                    name: 'nda',
+                    displayName: 'NDA',
+                    version: '1.0.0',
+                    description: 'Non-disclosure agreement',
+                    ciceroVersion: '^3.0.0',
+                    type: 0,
+                    tags: [],
+                  },
+                }),
+              }
+            : { ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer) }
+        )
+      )
+    );
+    const goNext = vi.spyOn(useDesignV2Store.getState(), 'goNext');
+    const { unmount } = render(<ImportTemplates />);
+    fireEvent.click(screen.getByRole('button', { name: IMPORT.library.button }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: IMPORT.library.pick('NDA', '1.0.0') }, SLOW)
+    );
+    await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    unmount();
+    finishLoad?.();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(goNext).not.toHaveBeenCalled();
+    expect(useDesignV2Store.getState().view).toBe(STEPS[0].id);
+    goNext.mockRestore();
+  }, 30_000);
 });
