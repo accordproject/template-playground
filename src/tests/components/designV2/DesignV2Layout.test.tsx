@@ -488,4 +488,66 @@ describe('DesignV2Layout — moving to Simulate', () => {
     fireEvent.click(screen.getByRole('button', { name: FOOTER.next }));
     expect(useDesignV2Store.getState().view).toBe(STEP_ID.modelData);
   });
+
+  it('compiles uncompiled logic when mounting directly on Simulate (e.g. returning from Classic)', async () => {
+    const setLogicTs = compileTo('ok');
+    useAppStore.setState({
+      setLogicTs,
+      editorLogicTs: latePayment.LOGIC,
+      logicTs: latePayment.LOGIC,
+      compiledLogicJs: null,
+    });
+    useDesignV2Store.setState({ view: STEP_ID.simulate });
+    renderLayout();
+    await waitFor(() => expect(setLogicTs).toHaveBeenCalledWith(latePayment.LOGIC));
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.simulate);
+    expect(useAppStore.getState().compiledLogicJs).toBe('js');
+  });
+
+  it('recompiles stale logic when mounting directly on Simulate', async () => {
+    const setLogicTs = compileTo('ok');
+    useAppStore.setState({
+      setLogicTs,
+      editorLogicTs: edited,
+      logicTs: latePayment.LOGIC,
+      compiledLogicJs: 'stale-js',
+    });
+    useDesignV2Store.setState({ view: STEP_ID.simulate });
+    renderLayout();
+    await waitFor(() => expect(setLogicTs).toHaveBeenCalledWith(edited));
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.simulate);
+    expect(useAppStore.getState().compiledLogicJs).toBe('js');
+  });
+
+  it('redirects to Logic with an error when mounting on Simulate and compilation fails', async () => {
+    const setLogicTs = compileTo('error');
+    const showError = vi.spyOn(message, 'error');
+    useAppStore.setState({ setLogicTs });
+    useDesignV2Store.setState({ view: STEP_ID.simulate });
+    renderLayout();
+    await waitFor(() => expect(useDesignV2Store.getState().view).toBe(STEP_ID.logic));
+    expect(showError).toHaveBeenCalledWith(FOOTER.logicBlocked);
+    showError.mockRestore();
+  });
+
+  it('does not redirect if the user leaves Simulate before mount-time compilation finishes', async () => {
+    const { done, finish } = deferredCompile();
+    const compile = compileTo('error');
+    const showError = vi.spyOn(message, 'error');
+    const setLogicTs = vi.fn(async (ts: string) => {
+      await done;
+      await compile(ts);
+    });
+    useAppStore.setState({ setLogicTs });
+    useDesignV2Store.setState({ view: STEP_ID.simulate });
+    renderLayout();
+    await waitFor(() => expect(setLogicTs).toHaveBeenCalledTimes(1));
+    act(() => useDesignV2Store.setState({ view: STEP_ID.text }));
+    finish();
+    await waitFor(() => expect(useAppStore.getState().compilationErrors).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+    expect(showError).not.toHaveBeenCalled();
+    showError.mockRestore();
+  });
 });

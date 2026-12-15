@@ -66,7 +66,7 @@ const RunRow = ({ run, active, onSelect }: RunRowProps) => (
 
 interface RunDetailProps {
   run: LogicExecutionResult;
-  busy: boolean;
+  rerunDisabled: boolean;
   isTemplateStateful: boolean;
   onRerun: () => void;
   onOpenLogic: () => void;
@@ -84,7 +84,7 @@ const JsonView = ({ id, value }: { id: string; value: string }) => (
 );
 
 /** Right-hand column: the run's request on top, then Response / State after / Events tabs. */
-const RunDetail = ({ run, busy, isTemplateStateful, onRerun, onOpenLogic }: RunDetailProps) => {
+const RunDetail = ({ run, rerunDisabled, isTemplateStateful, onRerun, onOpenLogic }: RunDetailProps) => {
   const [copied, setCopied] = useState(false);
   const copyRequest = async () => {
     try {
@@ -152,7 +152,7 @@ const RunDetail = ({ run, busy, isTemplateStateful, onRerun, onOpenLogic }: RunD
         <RunChip run={run} />
         <span className="nd-sim-detail-summary">{runSummary(run)}</span>
         <RunStatus run={run} />
-        <Button type="link" size="small" onClick={onRerun} disabled={busy}>
+        <Button type="link" size="small" onClick={onRerun} disabled={rerunDisabled}>
           {SIMULATE.rerun}
         </Button>
       </div>
@@ -186,6 +186,7 @@ const SimulateView = () => {
   const history = useAppStore((s) => s.executionHistory);
   const isTemplateStateful = useAppStore((s) => s.isTemplateStateful);
   const isContractInitialized = useAppStore((s) => s.isContractInitialized);
+  const isCompiling = useAppStore((s) => s.isCompiling);
   const isExecuting = useAppStore((s) => s.isExecuting);
   const requestJson = useAppStore((s) => s.requestJson);
   const setRequestJson = useAppStore((s) => s.setRequestJson);
@@ -201,6 +202,7 @@ const SimulateView = () => {
   const [blockedDismissed, setBlockedDismissed] = useState(false);
 
   const compiled = Boolean(compiledLogicJs);
+  const busy = isExecuting || isCompiling;
   const noLogic = usePendingLogic() === null;
   const stats = runStats(history);
   const selected = history.find((run) => run.id === selectedRunId) ?? history[history.length - 1] ?? null;
@@ -266,7 +268,7 @@ const SimulateView = () => {
           <Button
             size="small"
             onClick={() => { void restart(); }}
-            disabled={!compiled || isExecuting}
+            disabled={!compiled || busy}
             title={isTemplateStateful ? SIMULATE.restartHint : SIMULATE.restartHintStateless}
           >
             {SIMULATE.restart}
@@ -288,7 +290,7 @@ const SimulateView = () => {
                         ghost
                         size="small"
                         onClick={() => { void restart(); }}
-                        disabled={!compiled || isExecuting}
+                        disabled={!compiled || busy}
                     >
                         {SIMULATE.init}
                     </Button>
@@ -330,7 +332,7 @@ const SimulateView = () => {
               type="primary"
               onClick={() => { void send(); }}
               loading={isExecuting}
-              disabled={!compiled || !canSend || isExecuting}
+              disabled={!compiled || !canSend || busy}
               title={compiled && !canSend ? SIMULATE.sendHintNoInit : undefined}
             >
               {SIMULATE.send}
@@ -343,7 +345,7 @@ const SimulateView = () => {
         <RunDetail
           key={selected.id}
           run={selected}
-          busy={isExecuting}
+          rerunDisabled={busy || !compiled || (selected.method !== "init" && !canSend)}
           isTemplateStateful={isTemplateStateful}
           onRerun={() => { void rerun(selected); }}
           onOpenLogic={openLogic}
