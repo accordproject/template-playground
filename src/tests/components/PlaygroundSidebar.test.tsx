@@ -1,22 +1,35 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { message } from "antd";
 import PlaygroundSidebar from "../../components/PlaygroundSidebar";
-import { vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+    generateShareableLink: vi.fn(() => "https://example.com"),
+    shareState: {
+        agreementHtml: "<p>Rendered agreement</p>",
+        editorLogicTs: "// uncompiled edit",
+        error: undefined as string | undefined,
+    },
+}));
 
 // Mock the store
 vi.mock("../../store/store", () => ({
-    default: () => ({
-        isEditorsVisible: true,
-        isPreviewVisible: true,
-        isProblemPanelVisible: false,
-        isAIChatOpen: false,
-        setEditorsVisible: vi.fn(),
-        setPreviewVisible: vi.fn(),
-        setProblemPanelVisible: vi.fn(),
-        setAIChatOpen: vi.fn(),
-        setSettingsOpen: vi.fn(),
-        generateShareableLink: vi.fn(() => "https://example.com"),
-    }),
+    default: Object.assign(
+        () => ({
+            isEditorsVisible: true,
+            isPreviewVisible: true,
+            isProblemPanelVisible: false,
+            isAIChatOpen: false,
+            setEditorsVisible: vi.fn(),
+            setPreviewVisible: vi.fn(),
+            setProblemPanelVisible: vi.fn(),
+            setAIChatOpen: vi.fn(),
+            setSettingsOpen: vi.fn(),
+            generateShareableLink: mocks.generateShareableLink,
+        }),
+        { getState: () => mocks.shareState }
+    ),
 }));
 
 // Mock the Tour
@@ -65,5 +78,52 @@ describe("PlaygroundSidebar", () => {
     it("renders FullScreen modal component", () => {
         renderSidebar();
         expect(screen.getByTestId("fullscreen-modal")).toBeInTheDocument();
+    });
+});
+
+describe("PlaygroundSidebar share", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.generateShareableLink.mockReturnValue("https://example.com");
+        mocks.shareState.agreementHtml = "<p>Rendered agreement</p>";
+        mocks.shareState.editorLogicTs = "// uncompiled edit";
+        mocks.shareState.error = undefined;
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText },
+            configurable: true,
+        });
+        vi.spyOn(message, "success").mockReturnValue(undefined as never);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("shares pending logic edits and the current agreement", async () => {
+        renderSidebar();
+
+        fireEvent.click(screen.getByRole("button", { name: /Share/i }));
+
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://example.com"));
+        expect(mocks.generateShareableLink).toHaveBeenCalledWith({
+            agreementHtml: "<p>Rendered agreement</p>",
+            logicTs: "// uncompiled edit",
+        });
+    });
+
+    it("omits stale agreementHtml when the template has an error", async () => {
+        mocks.shareState.error = "Syntax error in template";
+        mocks.shareState.editorLogicTs = "   ";
+        renderSidebar();
+
+        fireEvent.click(screen.getByRole("button", { name: /Share/i }));
+
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://example.com"));
+        expect(mocks.generateShareableLink).toHaveBeenCalledWith({
+            agreementHtml: undefined,
+            logicTs: "",
+        });
     });
 });

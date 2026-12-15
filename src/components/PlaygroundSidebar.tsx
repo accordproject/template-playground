@@ -5,6 +5,7 @@ import { FiTerminal, FiShare2, FiSettings, FiCpu, FiPlayCircle } from "react-ico
 import { FaCirclePlay } from "react-icons/fa6";
 import { IoChatbubbleEllipsesOutline } from "react-icons/io5";
 import useAppStore from "../store/store";
+import { pendingLogic } from "../editors/logicSource";
 import { message, Tooltip } from "antd";
 import FullScreenModal from "./FullScreenModal";
 import SettingsModal from "./SettingsModal";
@@ -48,7 +49,11 @@ const PlaygroundSidebar = () => {
 
   const handleShare = async () => {
     try {
-      const link = generateShareableLink();
+      const { agreementHtml, editorLogicTs, error } = useAppStore.getState();
+      const link = generateShareableLink({
+        agreementHtml: error ? undefined : agreementHtml,
+        logicTs: pendingLogic(editorLogicTs) ?? "",
+      });
       await navigator.clipboard.writeText(link);
       void message.success('Link copied to clipboard!');
     } catch (err) {
