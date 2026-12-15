@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ConfigProvider, message } from "antd";
 import useDesignV2Store from "../../store/designV2Store";
 import useAppStore, { SHARED_TEMPLATE_NAME } from "../../store/store";
@@ -90,6 +90,33 @@ const DesignV2Layout = () => {
 
   /** Id of the latest move; a move to Simulate still compiling is void once a newer one starts. */
   const latestMove = useRef(0);
+
+  /**
+   * Returning from the classic playground remounts this layout on whichever
+   * step was open before. If that step is Simulate, run the same compile gate
+   * as navigate() so uncompiled or edited logic cannot deadlock Simulate or
+   * execute stale JS.
+   */
+  useEffect(() => {
+    if (useDesignV2Store.getState().view !== STEP_ID.simulate) return;
+    const move = latestMove.current;
+    let cancelled = false;
+    void (async () => {
+      const result = await ensureLogicCompiles();
+      const superseded =
+        cancelled ||
+        move !== latestMove.current ||
+        useDesignV2Store.getState().view !== STEP_ID.simulate;
+      if (superseded || result === "cancelled") return;
+      if (result === "failed") {
+        void message.error(FOOTER.logicBlocked);
+        setView(STEP_ID.logic);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [setView]);
 
   /**
    * Any move to another step — Next, Back or the stepper. Simulate opens
