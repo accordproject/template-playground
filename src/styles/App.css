@@ -30,3 +30,21 @@
     background-color: transparent;
   }
 }
+
+:root[data-theme="light"] .ant-collapse-header {
+  color: #121212 !important;
+}
+
+:root[data-theme="light"] .ant-collapse-content,
+:root[data-theme="light"] .ant-collapse-content-active {
+  background-color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .ant-collapse-header {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .ant-collapse-content,
+:root[data-theme="dark"] .ant-collapse-content-active {
+  background-color: #121212 !important;
+}
