@@ -16,6 +16,7 @@ import {
 import { FaDiscord } from 'react-icons/fa';
 import { message, Modal } from "antd";
 import useAppStore from "../store/store";
+import ThemeToggle from "./ThemeToggle";
 import { hasUnsavedTemplateChanges } from "../utils/templateChanges";
 import { shallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
@@ -425,6 +426,7 @@ function Navbar() {
       <div className={`flex ml-auto items-center h-16 ${
         screens.md ? "gap-5 mr-0" : "gap-2.5 mr-1.5"
       }`}>
+        <ThemeToggle />
         
         {!isLearnPage && (
           <div
