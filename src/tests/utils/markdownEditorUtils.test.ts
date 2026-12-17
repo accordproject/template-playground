@@ -85,6 +85,20 @@ describe("applyLinePrefixToggle", () => {
     ]);
   });
 
+  it("strips extra spaces after '1.' when toggling unordered list on numbered items", () => {
+    const { editor, executedEdits } = createMockEditor([
+      "1.  First item",
+      "2.  Second item",
+    ]);
+
+    applyLinePrefixToggle(editor, "-", ["1."]);
+
+    expect(executedEdits.map((e) => e.text)).toEqual([
+      "- First item",
+      "- Second item",
+    ]);
+  });
+
   it("preserves existing heading prefixes on mixed heading selections", () => {
     const { editor, executedEdits } = createMockEditor([
       "# Heading",

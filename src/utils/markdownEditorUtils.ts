@@ -145,10 +145,10 @@ export function applyLinePrefixToggle(
     } else {
       // Apply prefix, stripping any existing alternative prefix first
       const baseContent =
-        detected.matched !== undefined
-          ? detected.stripped
-          : isUnorderedListToggle
+        isUnorderedListToggle && /^\d+\.\s+/.test(content)
           ? content.replace(/^\d+\.\s+/, "")
+          : detected.matched !== undefined
+          ? detected.stripped
           : content;
       newText = `${leadingWhitespace}${prefix} ${baseContent}`;
     }
