@@ -168,6 +168,14 @@ export class GroqProvider extends LLMProvider {
   }
 }
 
+/**
+ * Safe default for Anthropic's required `max_tokens` field. 4096 is within
+ * the output limit of every Claude model; the former 100000 fallback exceeds
+ * the 64K output limit of models such as Claude Haiku 4.5 and Opus 4.5,
+ * causing the Messages API to reject the request.
+ */
+const DEFAULT_ANTHROPIC_MAX_TOKENS = 4096;
+
 export class AnthropicProvider extends LLMProvider {
   async streamChat(
     messages: Message[],
@@ -199,7 +207,7 @@ export class AnthropicProvider extends LLMProvider {
         model: this.config.model,
         system: systemInstruction,
         messages: formattedMessages,
-        max_tokens: this.config.maxTokens ?? 100000,
+        max_tokens: this.config.maxTokens || DEFAULT_ANTHROPIC_MAX_TOKENS,
       }
 
       const stream = client.messages.stream(params);
