@@ -440,5 +440,30 @@ describe('SimulateView', () => {
       render(<SimulateView />);
       expect(screen.queryByRole('button', { name: SIMULATE.reuseMenuLabel })).toBeNull();
     });
+
+    it('disables Send, Restart, and Re-run while logic is compiling', () => {
+      useDesignV2Store.setState({ selectedRunId: '#1' });
+      useAppStore.setState({ isCompiling: true });
+      render(<SimulateView />);
+      expect(screen.getByRole('button', { name: SIMULATE.send })).toBeDisabled();
+      expect(screen.getByRole('button', { name: SIMULATE.restart })).toBeDisabled();
+      expect(screen.getByRole('button', { name: SIMULATE.rerun })).toBeDisabled();
+    });
+
+    it('disables Re-run when logic is uncompiled or stateful contract is not initialized', () => {
+      useDesignV2Store.setState({ selectedRunId: '#1' });
+      useAppStore.setState({ compiledLogicJs: null });
+      const { rerender } = render(<SimulateView />);
+      expect(screen.getByRole('button', { name: SIMULATE.rerun })).toBeDisabled();
+
+      useAppStore.setState({ compiledLogicJs: 'compiled', isTemplateStateful: true, isContractInitialized: false });
+      rerender(<SimulateView />);
+      expect(screen.getByRole('button', { name: SIMULATE.rerun })).toBeDisabled();
+
+      // Init run can still be re-run to initialize the contract
+      useDesignV2Store.setState({ selectedRunId: 'init' });
+      rerender(<SimulateView />);
+      expect(screen.getByRole('button', { name: SIMULATE.rerun })).toBeEnabled();
+    });
   });
 });
