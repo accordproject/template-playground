@@ -46,4 +46,25 @@ describe('Design v2 Footer', () => {
     expect(screen.getByText('Invalid CTO model: Expected "-->", "@", "o"')).toBeInTheDocument();
     expect(screen.queryByText(FOOTER.noProblems)).not.toBeInTheDocument();
   });
+
+  it('keeps Back and Next together in one navigation group', () => {
+    const { container } = render(<Footer view={STEP_ID.modelData} onBack={noop} onNext={noop} />);
+    const nav = container.querySelector('.nd-footer-nav');
+    expect(nav).not.toBeNull();
+    const back = screen.getByRole('button', { name: FOOTER.back });
+    const next = screen.getByRole('button', { name: FOOTER.next });
+    expect(nav).toContainElement(back);
+    expect(nav).toContainElement(next);
+    expect(back.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the group on the first and last steps, with only the button that applies', () => {
+    const { container, rerender } = render(<Footer view={STEP_ID.template} onBack={noop} onNext={noop} />);
+    expect(container.querySelector('.nd-footer-nav')).toContainElement(screen.getByRole('button', { name: FOOTER.next }));
+    expect(screen.queryByRole('button', { name: FOOTER.back })).not.toBeInTheDocument();
+
+    rerender(<Footer view={STEP_ID.deploy} onBack={noop} onNext={noop} />);
+    expect(container.querySelector('.nd-footer-nav')).toContainElement(screen.getByRole('button', { name: FOOTER.back }));
+    expect(screen.queryByRole('button', { name: FOOTER.next })).not.toBeInTheDocument();
+  });
 });

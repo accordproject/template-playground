@@ -178,32 +178,55 @@ const RunDetail = ({ run, busy, onRerun, onOpenLogic }: RunDetailProps) => {
 const SimulateView = () => {
   const compiledLogicJs = useAppStore((s) => s.compiledLogicJs);
   const history = useAppStore((s) => s.executionHistory);
-  const executionState = useAppStore((s) => s.executionState);
+  const isTemplateStateful = useAppStore((s) => s.isTemplateStateful);
+  const isContractInitialized = useAppStore((s) => s.isContractInitialized);
   const isExecuting = useAppStore((s) => s.isExecuting);
   const requestJson = useAppStore((s) => s.requestJson);
   const setRequestJson = useAppStore((s) => s.setRequestJson);
   const initContract = useAppStore((s) => s.initContract);
+  const resetExecution = useAppStore((s) => s.resetExecution);
   const triggerContract = useAppStore((s) => s.triggerContract);
 
   const selectedRunId = useDesignV2Store((s) => s.selectedRunId);
   const selectRun = useDesignV2Store((s) => s.selectRun);
   const setView = useDesignV2Store((s) => s.setView);
 
+  const [modal, modalContext] = Modal.useModal();
   const [blockedDismissed, setBlockedDismissed] = useState(false);
 
   const compiled = Boolean(compiledLogicJs);
   const noLogic = usePendingLogic() === null;
   const stats = runStats(history);
   const selected = history.find((run) => run.id === selectedRunId) ?? history[history.length - 1] ?? null;
-  const initialised = Boolean(executionState);
+  const canSend = !isTemplateStateful || isContractInitialized;
   const triggerRuns = history.filter((run) => run.method === "trigger");
   const lastTrigger = triggerRuns[triggerRuns.length - 1];
 
   const openLogic = () => setView(STEP_ID.logic);
 
-  const restart = async () => {
-    await initContract();
-    selectRun(null);
+  const restart = () => {
+    const startNewContract = async () => {
+      if (isTemplateStateful) {
+        await initContract();
+      } else {
+        resetExecution();
+      }
+      selectRun(null);
+    };
+
+    if (!isContractInitialized && history.length === 0) {
+      void startNewContract();
+      return;
+    }
+
+    void modal.confirm({
+      title: SIMULATE.restartConfirm.title,
+      content: SIMULATE.restartConfirm.content,
+      okText: SIMULATE.restartConfirm.okText,
+      cancelText: SIMULATE.restartConfirm.cancelText,
+      okButtonProps: { danger: true },
+      onOk: startNewContract,
+    });
   };
 
   const send = async () => {
@@ -213,7 +236,7 @@ const SimulateView = () => {
 
   const rerun = async (run: LogicExecutionResult) => {
     if (run.method === "init") {
-      await restart();
+      restart();
       return;
     }
     setRequestJson(pretty(run.request));
@@ -228,6 +251,7 @@ const SimulateView = () => {
 
   return (
     <div className="nd-view nd-view-simulate">
+      {modalContext}
       <div className="nd-sim-runs">
         <div className="nd-sim-head">
           <h1>{SIMULATE.title}</h1>
@@ -237,35 +261,45 @@ const SimulateView = () => {
             size="small"
             onClick={() => { void restart(); }}
             disabled={!compiled || isExecuting}
-            title={SIMULATE.restartHint}
+            title={isTemplateStateful ? SIMULATE.restartHint : SIMULATE.restartHintStateless}
           >
             {SIMULATE.restart}
           </Button>
         </div>
 
-        <div className="nd-sim-list" role="list" aria-label={SIMULATE.runsLabel}>
+        <div className="nd-sim-list">
           {history.length === 0 ? (
-            <div className="nd-sim-empty">
-              <span>{SIMULATE.noRuns}</span>
-              <Button
-                type="primary"
-                ghost
-                size="small"
-                onClick={() => { void restart(); }}
-                disabled={!compiled || isExecuting}
-              >
-                {SIMULATE.init}
-              </Button>
+            <div className="nd-sim-empty" role="status">
+                <span>
+                    {isTemplateStateful
+                        ? SIMULATE.noRuns
+                        : SIMULATE.noRunsStateless}
+                </span>
+
+                {isTemplateStateful && (
+                    <Button
+                        type="primary"
+                        ghost
+                        size="small"
+                        onClick={() => { void restart(); }}
+                        disabled={!compiled || isExecuting}
+                    >
+                        {SIMULATE.init}
+                    </Button>
+                )}
             </div>
           ) : (
-            history.map((run) => (
-              <RunRow
-                key={run.id}
-                run={run}
-                active={selected?.id === run.id}
-                onSelect={() => selectRun(run.id)}
-              />
-            ))
+            <div className="nd-sim-run-list" role="list" aria-label={SIMULATE.runsLabel}>
+              {history.map((run) => (
+                <div key={run.id} role="listitem">
+                  <RunRow
+                    run={run}
+                    active={selected?.id === run.id}
+                    onSelect={() => selectRun(run.id)}
+                  />
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
@@ -290,8 +324,8 @@ const SimulateView = () => {
               type="primary"
               onClick={() => { void send(); }}
               loading={isExecuting}
-              disabled={!compiled || !initialised || isExecuting}
-              title={compiled && !initialised ? SIMULATE.sendHintNoInit : undefined}
+              disabled={!compiled || !canSend || isExecuting}
+              title={compiled && !canSend ? SIMULATE.sendHintNoInit : undefined}
             >
               {SIMULATE.send}
             </Button>

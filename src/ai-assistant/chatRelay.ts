@@ -5,6 +5,7 @@ import { getLLMProvider } from './llmProviders';
 import useAppStore from '../store/store';
 import { extractErrorMessage } from '../utils/helpers/errorUtils';
 import { loadAndDecryptApiKey } from '../utils/secureKeyStorage';
+import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
 
 export const loadConfigFromLocalStorage = async () => {
   const { setAIConfig, setKeyProtectionLevel } = useAppStore.getState();
@@ -13,6 +14,9 @@ export const loadConfigFromLocalStorage = async () => {
   const savedModel = localStorage.getItem('aiModel');
   const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
   const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
+  const savedEffort = localStorage.getItem('aiEffort');
+  const savedTemperature = localStorage.getItem('aiTemperature');
+  const savedThinking = localStorage.getItem('aiThinking');
 
   const savedIncludeTemplateMark = localStorage.getItem('aiIncludeTemplateMark') === 'true';
   const savedIncludeConcertoModel = localStorage.getItem('aiIncludeConcertoModel') === 'true';
@@ -54,6 +58,22 @@ export const loadConfigFromLocalStorage = async () => {
 
     if (savedMaxTokens) {
       config.maxTokens = parseInt(savedMaxTokens);
+    }
+
+    // Restore the execution tuning saved by Settings, including explicit
+    // false/zero values. Stale settings must not leak across provider changes.
+    const capabilities = getProviderCapabilities(savedProvider);
+    if (savedEffort && capabilities.effort?.some((level) => level === savedEffort)) {
+      config.effort = savedEffort;
+    }
+    if (capabilities.temperature && savedTemperature?.trim()) {
+      const temperature = Number(savedTemperature);
+      if (Number.isFinite(temperature)) {
+        config.temperature = Math.min(1, Math.max(0, temperature));
+      }
+    }
+    if (capabilities.thinking && (savedThinking === 'true' || savedThinking === 'false')) {
+      config.thinking = savedThinking === 'true';
     }
 
     setAIConfig(config);
@@ -121,6 +141,11 @@ export const sendMessage = async (
     chatAbortController,
     setChatAbortController
   } = useAppStore.getState();
+
+  // Automatic suggestions yield to chat, including chat started during their debounce.
+  if (promptPreset === 'inlineSuggestion' && chatState.isLoading) {
+    return;
+  }
 
   if (chatAbortController) {
     chatAbortController.abort();
