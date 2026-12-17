@@ -72,7 +72,7 @@ The `.twp` wrapper class (scoped Tailwind preflight) should be removed as compon
 See [RFC #1108](https://github.com/accordproject/template-playground/issues/1108). The playground does not host an AI assistant. It makes itself usable by the agent the user already has.
 
 - ❌ **Do NOT** open issues or PRs for the in-app AI chat, inline completion (`src/ai-assistant/autocompletion.ts`, `chatRelay.ts`) or the per-provider LLM clients (`llmProviders.ts`). They are being removed, and changes to them will be closed.
-- ❌ **Do NOT** add LLM provider SDKs, model IDs or UI that asks users to paste API keys.
+- ❌ **Do NOT** add provider-specific SDKs, hard-coded provider model IDs or API-key UI for an in-app assistant. The LLM Executor is the exception: it uses the `openai` SDK with one generic OpenAI-compatible endpoint, a configurable base URL and model, and an optional key held in memory only (never persisted). It stays off by default on the hosted site.
 - ✅ **DO** direct AI-related work to the items #1108 lists, each with a named owner. Coordinate with the owner before starting:
   - the agent context in exported template folders (`src/agent-context/`)
   - WebMCP in-page tools, behind feature detection (#1138)
