@@ -52,6 +52,8 @@ export abstract class LLMProvider {
 
 export class OpenAICompatibleProvider extends LLMProvider {
   protected apiEndpoint: string;
+  /** Chat Completions field used to cap the response length. */
+  protected tokenLimitField: 'max_tokens' | 'max_completion_tokens' = 'max_tokens';
 
   constructor(config: AIConfig, apiEndpoint: string) {
     super(config);
@@ -84,7 +86,7 @@ export class OpenAICompatibleProvider extends LLMProvider {
       };
       
       if (this.config.maxTokens) {
-        options.max_tokens = this.config.maxTokens;
+        options[this.tokenLimitField] = this.config.maxTokens;
       }
 
       const stream = await openai.chat.completions.create(options);
@@ -104,6 +106,10 @@ export class OpenAICompatibleProvider extends LLMProvider {
 }
 
 export class OpenAIProvider extends OpenAICompatibleProvider {
+  // OpenAI's newer models (o-series and GPT-5 family) reject `max_tokens` on
+  // Chat Completions and require `max_completion_tokens` instead.
+  protected override tokenLimitField = 'max_completion_tokens' as const;
+
   constructor(config: AIConfig) {
     super(config, 'https://api.openai.com/v1');
   }
