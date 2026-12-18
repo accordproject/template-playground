@@ -28,7 +28,7 @@ export async function validateBeforeRebuild(
   // any network call.
   try {
     const modelManager = new ModelManager();
-    loadBundledModels(modelManager);
+    loadBundledModels(modelManager, model);
     // Validate the model against the preloaded bundle. With offline:true and
     // validation enabled, an unbundled external import surfaces here as a
     // missing-namespace error instead of slipping through to the full rebuild.

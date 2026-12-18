@@ -10,7 +10,7 @@
  */
 import { AGENT_INSTRUCTIONS, EDITOR_EXTENSIONS } from "../agent-context";
 import type JSZipType from "jszip";
-import { BUNDLED_MODELS, loadBundledModels } from "./modelCache";
+import { BUNDLED_MODELS, bundledModelsFor, loadBundledModels } from "./modelCache";
 import { ciceroAccepts, ciceroVersion } from "./cicero";
 
 type CiceroTemplate = InstanceType<typeof import("@accordproject/cicero-core").Template>;
@@ -123,7 +123,7 @@ export const templateFromContent = async (
   const template = new Template(packageJson, null, {}, parseJson(content.requestJson), null, { offline: true }, null);
   const api = cicero(template);
   const modelManager = api.getModelManager();
-  loadBundledModels(modelManager);
+  loadBundledModels(modelManager, content.modelCto);
   modelManager.addCTOModel(content.modelCto, "model.cto", true);
   modelManager.validateModelFiles();
   api.setTemplate(content.templateMarkdown);
@@ -235,7 +235,7 @@ export const exportTemplateFiles = async (content: TemplateContent, name: string
 const loadModel = async (modelCto: string): Promise<ModelManagerInstance> => {
   const { ModelManager } = await import("@accordproject/concerto-core");
   const modelManager = new ModelManager({ offline: true });
-  loadBundledModels(modelManager);
+  loadBundledModels(modelManager, modelCto);
   modelManager.addCTOModel(modelCto, undefined, true);
   return modelManager;
 };
@@ -523,11 +523,20 @@ const findMainModel = (paths: string[]): string | undefined => {
  */
 const supplyBundledModels = async (zip: JSZipType, modelPaths: string[], read: (path: string) => Promise<string | undefined>) => {
   const declared = new Set<string>();
+  const sources: string[] = [];
   for (const path of modelPaths) {
-    const namespaces = await modelNamespaces((await read(path)) ?? "");
+    const source = (await read(path)) ?? "";
+    sources.push(source);
+    const namespaces = await modelNamespaces(source);
     if (namespaces) declared.add(namespaces.own);
   }
-  for (const bundled of BUNDLED_MODELS) {
+  const needed = new Map<string, (typeof BUNDLED_MODELS)[number]>();
+  for (const source of sources) {
+    for (const bundled of bundledModelsFor(source)) {
+      needed.set(bundled.namespace, bundled);
+    }
+  }
+  for (const bundled of needed.values()) {
     if (!declared.has(bundled.namespace)) zip.file(`model/${bundled.fileName}`, bundled.source);
   }
 };
