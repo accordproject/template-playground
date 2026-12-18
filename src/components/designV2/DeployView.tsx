@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Typography, message } from "antd";
+import { Button, Select, Typography, message } from "antd";
 import {
   CloudServerOutlined,
   CodeOutlined,
@@ -67,6 +67,7 @@ const copyWhenReady = async (text: Promise<string>) => {
 /** Step 7: Deploy — what to do with the agreement and the template, one card per option. */
 export const DeployView = () => {
   const [working, setWorking] = useState<string | null>(null);
+  const [selectedEditor, setSelectedEditor] = useState("vscode-web");
 
   const runAction = async (card: DeployCard): Promise<Outcome | void> => {
     const { renderAgreement, generateShareableLink, requestJson, templateMarkdown, modelCto, data, editorLogicTs, sampleName } =
@@ -219,19 +220,27 @@ export const DeployView = () => {
             {card.button}
           </Button>
         )}
-        {card.editorTargets?.map((target) => (
-          <Button
-            key={target.href}
-            block
-            style={{ marginTop: 8 }}
-            href={target.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${target.label} (opens in a new tab)`}
-          >
-            {target.label}
-          </Button>
-        ))}
+        {card.editorTargets && (
+          <div className="nd-editor-picker">
+            <Select
+              aria-label="Choose an editor"
+              value={selectedEditor}
+              onChange={setSelectedEditor}
+              options={card.editorTargets.map((target) => ({
+                value: target.value,
+                label: target.label,
+              }))}
+              style={{ width: "100%" }}
+            />
+            <p className="nd-editor-instructions" role="status">
+              {
+                card.editorTargets.find(
+                  (target) => target.value === selectedEditor,
+                )?.instructions
+              }
+            </p>
+          </div>
+)}
       </div>
     </article>
   );

@@ -509,8 +509,12 @@ export interface DeployCard {
   href?: string;
   /** Which in-app action the button runs when there is no `href`. */
   action?: "pdf" | "markdown" | "share" | "copy" | "archive" | "vscode";
-  /** Link-only buttons under the main one, one per editor target. */
-  editorTargets?: readonly { label: string; href: string }[];
+  /** Compact editor selector and instructions shown below it. */
+  editorTargets?: readonly {
+    value: string;
+    label: string;
+    instructions: string;
+  }[];
   /** Toast shown when the action succeeds. */
   done?: string;
 }
@@ -590,18 +594,32 @@ export const DEPLOY = {
           title: "Open in an editor",
           icon: "vscode",
           description:
-            "Save the template as a folder, then continue working with the editor or coding agent you prefer.",
+            "Save the template as a folder, then continue working in your preferred editor or coding agent.",
           details: [
-            "Save the folder, then choose one of the three editor options below",
-            "VS Code Web and desktop VS Code can open the saved folder",
-            "For Claude Code, install the CLI and run claude from the folder in a terminal",
+            "Includes template text, model, sample data and logic",
+            "Choose an editor for the next steps",
           ],
-          button: "1. Save as folder",
+          button: "Save as folder",
           action: "vscode",
           editorTargets: [
-            { label: "VS Code for the Web", href: URLS.vscodeDev },
-            { label: "Desktop VS Code", href: URLS.vscodeDownload },
-            { label: "Claude Code", href: URLS.claudeCodeDocs },
+            {
+              value: "vscode-web",
+              label: "VS Code for the Web",
+              instructions:
+                "After saving, open vscode.dev, choose File > Open Folder and select the saved template folder.",
+            },
+            {
+              value: "vscode-desktop",
+              label: "Desktop VS Code",
+              instructions:
+                "Open the saved template folder in VS Code using File > Open Folder, or open a terminal in it and run: code .",
+            },
+            {
+              value: "claude-code",
+              label: "Claude Code",
+              instructions:
+                "Open a terminal in the saved template folder and run: claude. You can also select the folder in Claude Desktop.",
+            },
           ],
         },
         {
