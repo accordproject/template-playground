@@ -25,15 +25,50 @@ export default function MarkdownEditor({
   editorRef?: MutableRefObject<editor.IStandaloneCodeEditor | null>;
 }) {
   const { handleSelection, MenuComponent } = useCodeSelection("markdown");
-  const { backgroundColor, textColor, aiConfig, showLineNumbers } = useAppStore((state) => ({
+  const { backgroundColor, textColor, aiConfig, showLineNumbers, error, templateErrorLocation } = useAppStore((state) => ({
     backgroundColor: state.backgroundColor,
     textColor: state.textColor,
     aiConfig: state.aiConfig,
     showLineNumbers: state.showLineNumbers,
+    error: state.error,
+    templateErrorLocation: state.templateErrorLocation,
   }));
   const monaco = useMonaco();
 
   const themeName = useThemeName();
+
+  const applyMarkers = useCallback(
+    (editorInstance?: editor.IStandaloneCodeEditor | null) => {
+      if (!monaco) return;
+      const targetEditor = editorInstance ?? editorRef?.current;
+      const editorModel = targetEditor?.getModel() ?? null;
+      if (!editorModel) return;
+
+      // Only an "Unknown variable" error has a position in this editor. Checking the
+      // message as well keeps a stale location from marking a different error.
+      const isUnknownVariable = !!error && /^Unknown variable/m.test(error);
+      if (isUnknownVariable && templateErrorLocation && templateErrorLocation.line > 0) {
+        monaco.editor.setModelMarkers(editorModel, "templateMarker", [
+          {
+            startLineNumber: templateErrorLocation.line,
+            startColumn: templateErrorLocation.column,
+            endLineNumber: templateErrorLocation.line,
+            endColumn: templateErrorLocation.endColumn,
+            message: error,
+            severity: monaco.MarkerSeverity.Error,
+          },
+        ]);
+      } else {
+        monaco.editor.setModelMarkers(editorModel, "templateMarker", []);
+      }
+    },
+    [monaco, editorRef, error, templateErrorLocation],
+  );
+
+  useEffect(() => {
+    applyMarkers();
+  }, [applyMarkers]);
+
 
   const editorOptions: editor.IStandaloneEditorConstructionOptions = useMemo(() => ({
     minimap: { enabled: false },
@@ -63,6 +98,7 @@ export default function MarkdownEditor({
     if (editorRef) {
       editorRef.current = editorInstance;
     }
+    applyMarkers(editorInstance);
     registerEditor('template', editorInstance);
     editorInstance.onDidChangeCursorSelection(() => {
       handleSelection(editorInstance);
