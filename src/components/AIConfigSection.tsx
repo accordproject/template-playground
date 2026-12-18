@@ -184,6 +184,9 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   }, [capabilities]);
 
   const handleSave = async () => {
+    if (isMaxTokensInvalid) {
+      return;
+    }
     setIsEncrypting(true);
 
     localStorage.setItem('aiProvider', provider);
@@ -195,8 +198,8 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       localStorage.removeItem('aiCustomEndpoint');
     }
 
-    if (maxTokens) {
-      localStorage.setItem('aiResMaxTokens', maxTokens);
+    if (parsedMaxTokens !== undefined) {
+      localStorage.setItem('aiResMaxTokens', String(parsedMaxTokens));
     } else {
       localStorage.removeItem('aiResMaxTokens');
     }
@@ -262,8 +265,8 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       config.customEndpoint = customEndpoint;
     }
 
-    if (maxTokens) {
-      config.maxTokens = parseInt(maxTokens);
+    if (parsedMaxTokens) {
+      config.maxTokens = parsedMaxTokens;
     }
 
     if (capabilities.effort && effort) {
@@ -330,11 +333,16 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       setAIConfig(null);
     }
   };
+  const parsedMaxTokens = maxTokens.trim() ? Number(maxTokens) : undefined;
+  const isMaxTokensInvalid =
+    parsedMaxTokens !== undefined &&
+    !(Number.isInteger(parsedMaxTokens) && parsedMaxTokens >= 1 && parsedMaxTokens <= 32000);
 
   const isSaveDisabled = isEncrypting || !provider || !model ||
     (availableModels.length > 0 && !availableModels.includes(model)) ||
     (provider !== 'ollama' && !apiKey) ||
-    (provider === 'openai-compatible' && !customEndpoint);
+    (provider === 'openai-compatible' && !customEndpoint) ||
+    isMaxTokensInvalid;
 
   const providerOptions = [
     { value: 'anthropic', label: 'Anthropic' },
@@ -387,6 +395,11 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
               min={1}
               max={32000}
             />
+            {isMaxTokensInvalid && (
+              <Text type="danger" style={{ display: 'block', marginTop: 4 }}>
+                Max Tokens must be an integer between 1 and 32,000.
+              </Text>
+            )}
           </Form.Item>
 
           {capabilities.effort && (
