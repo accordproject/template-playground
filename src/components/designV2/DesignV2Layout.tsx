@@ -144,7 +144,7 @@ const DesignV2Layout = () => {
       {/* Hidden iframe the store runs compiled logic in (initContract / triggerContract). */}
       <SandboxFrame />
       <Rail />
-      <div className="nd-main">
+      <main className="nd-main">
         <DesignV2Notice />
         <Header view={view} onNavigate={navigate} isSkipped={isSkipped} />
         <div className="nd-body">
@@ -153,7 +153,7 @@ const DesignV2Layout = () => {
           </div>
         </div>
         {showFooter && <Footer view={view} onBack={back} onNext={next} />}
-      </div>
+      </main>
     </div>
     </ConfigProvider>
   );
