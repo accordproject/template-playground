@@ -12,6 +12,7 @@ import SandboxFrame from "../SandboxFrame";
 import { ViewSwitch } from "./views";
 import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } from "./usePickTemplate";
 import { ensureLogicCompiles, usePendingLogic } from "./useCompileOnArrival";
+import { useDesignV2Shortcuts } from "./useDesignV2Shortcuts";
 import { FOOTER } from "./constants";
 import { FIRST_STEP, STEPS, STEP_ID, type DesignV2View } from "../../types/designV2.types";
 import "./DesignV2Layout.css";
@@ -47,6 +48,8 @@ import "./DesignV2Layout.css";
  * logic through the store's initContract / triggerContract (SimulateView.tsx).
  * A template without logic has nothing to simulate: Next and Back pass over
  * Simulate, and the stepper shows it greyed out.
+ * Alt+1–6, Alt+←/→ and Alt+P make the same moves from the keyboard
+ * (useDesignV2Shortcuts.ts).
  * Deploy is still a placeholder.
  * Rendered from App.tsx when the "Enable Design v2" (isDesignV2Enabled) feature flag is on.
  */
@@ -134,6 +137,7 @@ const DesignV2Layout = () => {
     const target = neighbour(-1);
     if (target !== undefined) navigate(target);
   };
+  useDesignV2Shortcuts({ view, navigate, back, next });
 
   const showChrome = view !== "welcome";
   const showFooter = showChrome && view !== FIRST_STEP;
