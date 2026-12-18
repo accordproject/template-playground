@@ -117,6 +117,15 @@ describe('ModelDataView', () => {
     expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.data.ok)).toBeInTheDocument();
   });
 
+  it('routes a malformed variable to the text pane, where it can be fixed', () => {
+    useAppStore.setState({
+      error: 'TemplateException: Malformed variable: {{notAField"}} File text/grammar.tem.md line 1 column 6',
+    });
+    render(<ModelDataView />);
+    expect(pane(MODEL_DATA.model.paneLabel).getByText(MODEL_DATA.model.ok)).toBeInTheDocument();
+    expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.data.ok)).toBeInTheDocument();
+  });
+
   it('routes a data error containing "Unknown property" to the data pane, not text', () => {
     useAppStore.setState({ error: 'Data error: the user has an Unknown property in their payload' });
     render(<ModelDataView />);
