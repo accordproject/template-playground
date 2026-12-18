@@ -54,10 +54,17 @@ test.describe("Design v2 editor targets", () => {
     // Verify the default VS Code Web instructions.
     await expect(card.getByRole("status")).toContainText("vscode.dev");
 
-    // Verify selecting Claude Code updates the instructions.
+    // Verify selecting Desktop VS Code updates the instructions.
     await selector.focus();
     await selector.press("Enter");
     await selector.press("ArrowDown");
+    await selector.press("Enter");
+
+    await expect(card.getByRole("status")).toContainText("code .");
+
+    // Verify selecting Claude Code updates the instructions.
+    await selector.focus();
+    await selector.press("Enter");
     await selector.press("ArrowDown");
     await selector.press("Enter");
 
