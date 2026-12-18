@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import '@testing-library/jest-dom';
 import { message } from 'antd';
 import { DeployView } from '../../../components/designV2/DeployView';
-import { DEPLOY, DEPLOY_CARDS, URLS } from '../../../components/designV2/constants';
+import { DEPLOY, DEPLOY_CARDS } from '../../../components/designV2/constants';
 import useAppStore, { SourcesChangedError } from '../../../store/store';
 import { decompress } from '../../../utils/compression/compression';
 import * as latePayment from '../../../samples/latePaymentPenalty';
@@ -290,7 +290,7 @@ describe('DeployView', () => {
     expect(writeText).not.toHaveBeenCalled();
   }, 30_000);
 
-  describe('Open in vscode.dev', () => {
+  describe('Open in an editor', () => {
     const files: string[] = [];
     const dir = (name: string): DirectoryHandle => ({
       name,
@@ -327,17 +327,19 @@ describe('DeployView', () => {
       Object.assign(window, { showDirectoryPicker: picker });
       const success = vi.spyOn(message, 'success');
       render(<DeployView />);
-      fireEvent.click(screen.getByRole('button', { name: '1. Save as folder' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       // Synchronously from the click, before the archive is built (user activation).
       expect(picker).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(success).toHaveBeenCalled(), SLOW);
-      // vscode.dev is the card's own link, not a pop-up after the save.
+      // Editor targets are links, not pop-ups after the save.
       expect(open).not.toHaveBeenCalled();
       success.mockRestore();
       expect(files).toEqual(expect.arrayContaining([
         'Documents/my-template/package.json',
         'Documents/my-template/text/grammar.tem.md',
         'Documents/my-template/model/model.cto',
+        'Documents/my-template/AGENTS.md',
+        'Documents/my-template/.vscode/extensions.json',
       ]));
     }, 30_000);
 
@@ -347,7 +349,7 @@ describe('DeployView', () => {
       const error = vi.spyOn(message, 'error');
       const success = vi.spyOn(message, 'success');
       render(<DeployView />);
-      const button = screen.getByRole('button', { name: '1. Save as folder' });
+      const button = screen.getByRole('button', { name: 'Save as folder' });
       fireEvent.click(button);
       await waitFor(() => expect(picker).toHaveBeenCalled(), SLOW);
       await waitFor(() => expect(button).not.toBeDisabled(), SLOW);
@@ -363,7 +365,7 @@ describe('DeployView', () => {
       URL.revokeObjectURL = vi.fn();
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
       render(<DeployView />);
-      fireEvent.click(screen.getByRole('button', { name: '1. Save as folder' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       expect(await screen.findByText(DEPLOY.noFolderSupport, undefined, SLOW)).toBeInTheDocument();
       expect(click).toHaveBeenCalled();
       click.mockRestore();
@@ -374,7 +376,7 @@ describe('DeployView', () => {
       Object.assign(window, { showDirectoryPicker: picker });
       const error = vi.spyOn(message, 'error');
       render(<DeployView />);
-      fireEvent.click(screen.getByRole('button', { name: '1. Save as folder' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       // The build is still pending: edit, then undo.
       useAppStore.setState({ editorLogicTs: latePayment.LOGIC + '\n// edited' });
       useAppStore.setState({ editorLogicTs: latePayment.LOGIC });
@@ -389,7 +391,7 @@ describe('DeployView', () => {
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
       const error = vi.spyOn(message, 'error');
       render(<DeployView />);
-      fireEvent.click(screen.getByRole('button', { name: '1. Save as folder' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       useAppStore.setState({ templateMarkdown: latePayment.TEMPLATE + '\nMore.' });
       await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/changed while it was being exported/)), SLOW);
       expect(click).not.toHaveBeenCalled();
@@ -403,19 +405,31 @@ describe('DeployView', () => {
       const error = vi.spyOn(message, 'error');
       useAppStore.setState({ data: '{"amount":' });
       render(<DeployView />);
-      fireEvent.click(screen.getByRole('button', { name: '1. Save as folder' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/data isn't valid JSON/)), SLOW);
       expect(picker).not.toHaveBeenCalled();
       expect(files).toEqual([]);
       error.mockRestore();
     }, 30_000);
 
-    it('also links straight to vscode.dev', () => {
-      render(<DeployView />);
-      const link = within(screen.getByRole('article', { name: 'Open in vscode.dev' })).getByRole('link', { name: /^2\. Open vscode\.dev/ });
-      expect(link).toHaveAttribute('href', URLS.vscodeDev);
-      expect(link).toHaveAttribute('target', '_blank');
-    });
+     it('provides a compact editor selector with actionable instructions', () => {
+  render(<DeployView />);
+  const card = within(
+    screen.getByRole('article', { name: 'Open in an editor' }),
+  );
+
+  expect(
+    card.getByRole('button', { name: 'Save as folder' }),
+  ).toBeInTheDocument();
+
+  expect(
+    card.getByRole('combobox', { name: 'Choose an editor' }),
+  ).toBeInTheDocument();
+
+  expect(card.queryByRole('link')).not.toBeInTheDocument();
+  expect(card.getByRole('status')).toHaveTextContent('vscode.dev');
+  expect(card.getAllByRole('button')).toHaveLength(1);
+});
   });
 
   describe('Download template archive', () => {

@@ -639,6 +639,19 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
 .nd-deploy-details li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--nd-accent); margin-top: 6px; }
 .nd-deploy-action { margin-top: auto; padding-top: 6px; }
 
+.nd-editor-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.nd-editor-instructions {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--nd-text-3);
+}
 /* Preview (PreviewPane.tsx): the rendered agreement as a page, in the editors' place */
 .nd-preview-title { color: var(--nd-ink); }
 .nd-preview-body { overflow-y: auto; padding: 24px; background: var(--nd-line-soft); }
