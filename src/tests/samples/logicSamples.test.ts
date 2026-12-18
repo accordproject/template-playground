@@ -3,6 +3,8 @@ import useAppStore from '../../store/store';
 import { SAMPLES } from '../../samples';
 import * as counterLogic from '../../samples/counterLogic';
 import { describeLogicModel, scaffoldFromModel } from '../../editors/logicSource';
+import { TemplateArchiveProcessor } from '@accordproject/template-engine';
+import { templateFromContent } from '../../utils/templateArchive';
 
 type LogicInstance = {
   init?: (data: unknown) => Promise<{ state?: unknown } | undefined>;
@@ -47,6 +49,30 @@ describe('samples with logic', () => {
       const request = clone(sample.REQUEST ?? {});
       const response = await logic.trigger(data, request, initResponse?.state);
       expect(response.result?.$class).toBeTruthy();
+    }, 60000);
+  }
+});
+
+describe('samples with logic in the template engine', () => {
+  /*
+   * A sample is a starting point for a template that is exported and run
+   * elsewhere, so it must also pass the engine's own checks: its State,
+   * Request and Response types must extend the runtime types, and what
+   * init() and trigger() return must match the model.
+   */
+  for (const sample of SAMPLES.filter((s) => s.LOGIC)) {
+    it(`${sample.NAME} runs init and trigger in the engine`, async () => {
+      const template = await templateFromContent({
+        templateMarkdown: sample.TEMPLATE,
+        modelCto: sample.MODEL,
+        logicTs: sample.LOGIC!,
+      });
+      const engine = new TemplateArchiveProcessor(template);
+      const data = clone(sample.DATA);
+      // Logic without an init() is stateless; the engine release in use needs #215 to init it.
+      const initResponse = /\binit\s*\(/.test(sample.LOGIC!) ? await engine.init(data) : undefined;
+      const response = await engine.trigger(data, clone(sample.REQUEST ?? {}), initResponse?.state);
+      expect((response.result as { $class?: string } | undefined)?.$class).toBeTruthy();
     }, 60000);
   }
 });
