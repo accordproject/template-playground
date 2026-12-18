@@ -20,6 +20,7 @@ describe("useAppStore - executionHistory", () => {
       isProblemPanelVisible: false,
       isTemplateStateful: true,
       isContractInitialized: false,
+      error: undefined,
     });
   });
 
@@ -158,6 +159,59 @@ describe("useAppStore - executionHistory", () => {
   it("triggerContract does not record anything when the contract is not initialised", async () => {
     await useAppStore.getState().triggerContract();
     expect(useAppStore.getState().executionHistory).toEqual([]);
+  });
+
+  // The model and data are validated whenever they change; a failure is left in `error` (see setData / rebuild)
+  it.each([
+    ["data", "Invalid JSON data: Expected double-quoted property name in JSON at position 20"],
+    ["model", "Invalid CTO model: Expected \"}\" but found end of input"],
+  ])("initContract with a %s error keeps the last run and does not call the logic", async (_kind, error) => {
+    const executeInSandbox = vi.fn().mockResolvedValueOnce({ state: { count: 0 }, events: [] });
+    useAppStore.setState({ executeInSandbox });
+    await useAppStore.getState().initContract();
+    const before = useAppStore.getState();
+
+    useAppStore.setState({ error });
+    await useAppStore.getState().initContract();
+
+    const state = useAppStore.getState();
+    expect(executeInSandbox).toHaveBeenCalledTimes(1);
+    expect(state.executionHistory).toEqual(before.executionHistory);
+    expect(state.executionChain).toEqual(before.executionChain);
+    expect(state.isContractInitialized).toBe(true);
+    expect(state.compilationErrors).toEqual([]);
+  });
+
+  it.each([
+    ["data", "Invalid JSON data: Expected double-quoted property name in JSON at position 20"],
+    ["model", "Invalid CTO model: Expected \"}\" but found end of input"],
+  ])("triggerContract with a %s error records nothing and does not call the logic", async (_kind, error) => {
+    const executeInSandbox = vi.fn().mockResolvedValueOnce({ state: { count: 0 }, events: [] });
+    useAppStore.setState({ executeInSandbox });
+    await useAppStore.getState().initContract();
+
+    useAppStore.setState({ error });
+    await useAppStore.getState().triggerContract();
+
+    const state = useAppStore.getState();
+    expect(executeInSandbox).toHaveBeenCalledTimes(1);
+    expect(state.executionHistory.map((r) => r.id)).toEqual(["init"]);
+    expect(state.compilationErrors).toEqual([]);
+  });
+
+  it("triggerContract still runs when only the text has an error", async () => {
+    const executeInSandbox = vi
+      .fn()
+      .mockResolvedValueOnce({ state: { count: 0 }, events: [] })
+      .mockResolvedValueOnce({ result: {}, state: { count: 2 }, events: [] });
+    useAppStore.setState({ executeInSandbox });
+    await useAppStore.getState().initContract();
+
+    useAppStore.setState({ error: "Unexpected token in text/grammar.tem.md at line 3" });
+    await useAppStore.getState().triggerContract();
+
+    expect(executeInSandbox).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().executionHistory.map((r) => r.id)).toEqual(["init", "#1"]);
   });
 
   it("clearExecutionHistory empties the list", () => {

@@ -460,6 +460,9 @@ export const SIMULATE = {
   reuseMenuLabel: "Reuse an earlier message",
   send: "▶ Send",
   sendHintNoInit: "Start the contract before sending a message",
+  /** Shown while the store has a model or data error: init() and trigger() can't run until it's fixed. */
+  blockedByData: "The model or data has errors, so the contract can't run.",
+  openData: "open the Data step ↗",
   request: "Message",
   requestActions: "copy",
   copied: "copied",
