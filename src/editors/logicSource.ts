@@ -91,22 +91,38 @@ interface ConcertoDeclaration {
   getOwnProperties(): ConcertoProperty[];
   getIdentifierFieldName(): string | null;
   getDecorator(name: string): unknown;
+  getSuperType?(): string | null;
   isTransaction(): boolean;
   isAsset(): boolean;
   isEvent(): boolean;
   isConcept(): boolean;
+  isAbstract?(): boolean; // not present on MapDeclaration
 }
 
 /*
  * Imports are not resolved, so anything that walks up to a supertype from
  * another namespace (`extends Request`, `extends State`, …) throws. Those
- * declarations fall back to the fields they declare themselves.
+ * declarations fall back to collecting own properties up the local chain.
  */
-const propertiesOf = (d: ConcertoDeclaration): ConcertoProperty[] => {
+const propertiesOf = (
+  d: ConcertoDeclaration,
+  all: ConcertoDeclaration[],
+  visited = new Set<string>()
+): ConcertoProperty[] => {
   try {
     return d.getProperties();
   } catch {
-    return d.getOwnProperties();
+    const fqn = d.getFullyQualifiedName();
+    if (visited.has(fqn)) return [];
+    visited.add(fqn);
+    let parentFqn: string | null = null;
+    try {
+      parentFqn = d.getSuperType?.() ?? null;
+    } catch {
+      // The direct parent is the imported one.
+    }
+    const parent = all.find((p) => p.getFullyQualifiedName() === parentFqn);
+    return [...d.getOwnProperties(), ...(parent ? propertiesOf(parent, all, visited) : [])];
   }
 };
 
@@ -118,11 +134,11 @@ const identifierOf = (d: ConcertoDeclaration): string | undefined => {
   }
 };
 
-const toType = (d: ConcertoDeclaration): LogicType => ({
+const toType = (d: ConcertoDeclaration, all: ConcertoDeclaration[]): LogicType => ({
   name: d.getName(),
   fqn: d.getFullyQualifiedName(),
   identifier: identifierOf(d),
-  fields: propertiesOf(d)
+  fields: propertiesOf(d, all)
     .filter((p) => !p.getName().startsWith("$"))
     .map((p) => ({ name: p.getName(), type: p.getType(), isArray: p.isArray(), isOptional: p.isOptional() })),
 });
@@ -142,7 +158,10 @@ export const describeLogicModel = (modelCto: string): LogicModel | null => {
       getNamespace(): string;
       getAllDeclarations(): ConcertoDeclaration[];
     };
-    const declarations = modelFile.getAllDeclarations();
+    // Skip abstract base declarations — only concrete types can be instantiated at runtime.
+    // Keep allDeclarations so toType can walk local abstract ancestors when imports are unresolved.
+    const allDeclarations = modelFile.getAllDeclarations();
+    const declarations = allDeclarations.filter((d) => !d.isAbstract?.());
     const transactions = declarations.filter((d) => d.isTransaction());
     const assets = declarations.filter((d) => d.isAsset());
     const concepts = declarations.filter((d) => d.isConcept() && !d.isTransaction() && !d.isAsset() && !d.isEvent());
@@ -156,10 +175,10 @@ export const describeLogicModel = (modelCto: string): LogicModel | null => {
 
     return {
       namespace: modelFile.getNamespace(),
-      template: template && toType(template),
-      request: request && toType(request),
-      response: response && toType(response),
-      state: state && toType(state),
+      template: template && toType(template, allDeclarations),
+      request: request && toType(request, allDeclarations),
+      response: response && toType(response, allDeclarations),
+      state: state && toType(state, allDeclarations),
     };
   } catch {
     return null;
