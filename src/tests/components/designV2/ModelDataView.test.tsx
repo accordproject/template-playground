@@ -4,7 +4,7 @@ import { act } from 'react-dom/test-utils';
 import { message } from 'antd';
 import '@testing-library/jest-dom';
 import { ModelDataView } from '../../../components/designV2/ModelDataView';
-import { HELP_RAIL, MODEL_DATA, START, START_SAMPLES, sampleNameFor } from '../../../components/designV2/constants';
+import { FILE_RESET, HELP_RAIL, MODEL_DATA, START, START_SAMPLES, sampleNameFor } from '../../../components/designV2/constants';
 import useAppStore from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
 import { SAMPLES } from '../../../samples';
@@ -150,12 +150,12 @@ describe('ModelDataView', () => {
 
   it('"reset" restores the loaded sample\'s data and is disabled while nothing changed', () => {
     const { unmount } = render(<ModelDataView />);
-    expect(pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: MODEL_DATA.reset })).toBeDisabled();
+    expect(pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: FILE_RESET.label })).toBeDisabled();
     unmount();
 
     useAppStore.setState({ editorAgreementData: '{ "capPercentage": 40 }' });
     render(<ModelDataView />);
-    const reset = pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: MODEL_DATA.reset });
+    const reset = pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: FILE_RESET.label });
     expect(reset).toBeEnabled();
     fireEvent.click(reset);
     expect(useAppStore.getState().editorAgreementData).toBe(sampleData);
@@ -167,7 +167,7 @@ describe('ModelDataView', () => {
     // The import is named like a bundled sample; reset must still use the imported data.
     useAppStore.setState({ sampleName: latePayment.NAME, importedData: imported, editorAgreementData: '{ "capPercentage": 99 }' });
     const { unmount } = render(<ModelDataView />);
-    const reset = pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: MODEL_DATA.reset });
+    const reset = pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: FILE_RESET.label });
     expect(reset).toBeEnabled();
     fireEvent.click(reset);
     expect(useAppStore.getState().editorAgreementData).toBe(imported);
@@ -176,7 +176,7 @@ describe('ModelDataView', () => {
     unmount();
 
     render(<ModelDataView />);
-    expect(pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: MODEL_DATA.reset })).toBeDisabled();
+    expect(pane(MODEL_DATA.data.paneLabel).getByRole('button', { name: FILE_RESET.label })).toBeDisabled();
   });
 
   it('"format" on the model re-prints the Concerto file through the store', () => {
