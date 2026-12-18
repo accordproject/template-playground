@@ -139,6 +139,42 @@ describe("useAppStore - executionHistory", () => {
     expect(state.isProblemPanelVisible).toBe(true);
   });
 
+    it.each(["[]", '"hello"', "123", "null", "true"])(
+    "triggerContract rejects non-object JSON requests: %s",
+    async (requestJson) => {
+      const executeInSandbox = vi
+        .fn()
+        .mockResolvedValueOnce({ state: { count: 0 }, events: [] });
+
+      useAppStore.setState({ executeInSandbox });
+
+      const store = useAppStore.getState();
+      await store.initContract();
+
+      // Init executes once. The invalid request must not execute.
+      useAppStore.setState({ requestJson });
+      await store.triggerContract();
+
+      const state = useAppStore.getState();
+
+      expect(executeInSandbox).toHaveBeenCalledTimes(1);
+      expect(state.executionHistory).toHaveLength(2);
+      expect(state.executionHistory[1]).toMatchObject({
+        id: "#1",
+        method: "trigger",
+        stage: "parse",
+        request: {},
+        response: null,
+        stateBefore: { count: 0 },
+        stateAfter: { count: 0 },
+      });
+      expect(state.executionHistory[1].error).toContain(
+        "Request must be a JSON object.",
+      );
+      expect(state.isProblemPanelVisible).toBe(true);
+    },
+  );
+
   it("triggerContract numbers runs after failed ones too", async () => {
     const executeInSandbox = vi
       .fn()
