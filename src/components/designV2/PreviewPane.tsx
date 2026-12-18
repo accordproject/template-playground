@@ -4,6 +4,7 @@ import DOMPurify from "dompurify";
 import useAppStore, { currentRenderRevision } from "../../store/store";
 import { downloadMarkdown } from "../../utils/download";
 import { saveAgreementPdf } from "../../utils/agreementPdf";
+import { useLoadFailure } from "../../utils/loadFailure";
 import { PREVIEW } from "./constants";
 
 /**
@@ -27,6 +28,7 @@ const PreviewPane = () => {
   const error = useAppStore((s) => s.error);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingMarkdown, setIsSavingMarkdown] = useState(false);
+  const reportLoadFailure = useLoadFailure();
 
   /*
    * Stale when an error exists, or when the rendered revision lags current sources.
@@ -55,7 +57,8 @@ const PreviewPane = () => {
       await saveAgreementPdf(await useAppStore.getState().renderAgreement(), PREVIEW.pdfFile);
     } catch (err) {
       console.error("PDF generation failed:", err);
-      void message.error(PREVIEW.pdfFailed);
+      // The PDF library loads on first use; after a deploy its file can be gone.
+      if (!reportLoadFailure(err)) void message.error(PREVIEW.pdfFailed);
     } finally {
       setIsSaving(false);
     }

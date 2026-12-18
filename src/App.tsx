@@ -10,6 +10,7 @@ import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
 import "./styles/App.css";
 import { colors } from './utils/theme';
+import { restoreRunKeptOverReload } from "./utils/appUpdate";
 
 const LearnNow = lazy(() => import("./pages/LearnNow"));
 const MainContainer = lazy(() => import("./pages/MainContainer"));
@@ -43,7 +44,8 @@ const App = () => {
           compressedData = searchParams.get("data");
         }
         if (compressedData) {
-          await loadFromLink(compressedData);
+          // After "Reload and keep my work", also puts back the Simulate run.
+          if (await loadFromLink(compressedData)) restoreRunKeptOverReload(compressedData);
           if (window.location.pathname !== "/") {
             navigate("/", { replace: true });
           }

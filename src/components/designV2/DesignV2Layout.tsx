@@ -9,6 +9,7 @@ import Header from "./Header";
 import Footer from "./Footer";
 import DesignV2Notice from "./DesignV2Notice";
 import SandboxFrame from "../SandboxFrame";
+import LoadFailureProvider from "../LoadFailureProvider";
 import { ViewSwitch } from "./views";
 import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } from "./usePickTemplate";
 import { ensureLogicCompiles, usePendingLogic } from "./useCompileOnArrival";
@@ -140,6 +141,7 @@ const DesignV2Layout = () => {
 
   return (
     <ConfigProvider theme={designV2Theme(isDark)}>
+    <LoadFailureProvider>
     <div className="nd-root">
       {/* Hidden iframe the store runs compiled logic in (initContract / triggerContract). */}
       <SandboxFrame />
@@ -155,6 +157,7 @@ const DesignV2Layout = () => {
         {showFooter && <Footer view={view} onBack={back} onNext={next} />}
       </div>
     </div>
+    </LoadFailureProvider>
     </ConfigProvider>
   );
 };
