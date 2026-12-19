@@ -42,6 +42,7 @@
       };
 
       window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
         const msg = event.data;
         if (!isValidExecutionMessage(msg)) return;
 

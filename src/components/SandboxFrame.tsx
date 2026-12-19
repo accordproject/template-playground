@@ -32,10 +32,11 @@ export default function SandboxFrame() {
       /*
        * Sandboxed iframes (sandbox="allow-scripts" without allow-same-origin)
        * are assigned an opaque origin by the browser, which serializes to the
-       * literal string "null". This is intentional and is NOT a bug — it is
-       * the standard way browsers represent opaque origins in postMessage events.
+       * literal string "null". Checking event.source ensures the message came
+       * from this iframe and not another null-origin document.
        */
       if (event.origin !== "null") return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
 
       const msg = event.data;
       if (!msg || typeof msg !== "object" || !msg.type) return;
