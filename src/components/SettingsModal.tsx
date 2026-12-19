@@ -43,14 +43,14 @@ const SettingsModal: React.FC = () => {
       children: (
         <Space direction="vertical" size={16} style={{ width: '100%', paddingTop: 4, paddingBottom: 4 }}>
           {/* Dark Mode Toggle */}
-          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-            <Col flex="auto">
+          <Row justify="space-between" align="middle" wrap={false} gutter={16} style={{ width: '100%' }}>
+            <Col flex="1" style={{ minWidth: 0 }}>
               <Text strong style={{ display: 'block' }}>Dark Mode</Text>
               <Text type="secondary" style={{ fontSize: 13 }}>
                 Toggle between light and dark theme
               </Text>
             </Col>
-            <Col>
+            <Col flex="none">
               <Switch
                 data-testid="dark-mode-toggle"
                 checked={isDarkMode}
@@ -65,14 +65,14 @@ const SettingsModal: React.FC = () => {
           <Divider style={{ margin: 0 }} />
 
           {/* Line Numbers Toggle */}
-          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-            <Col flex="auto">
+          <Row justify="space-between" align="middle" wrap={false} gutter={16} style={{ width: '100%' }}>
+            <Col flex="1" style={{ minWidth: 0 }}>
               <Text strong style={{ display: 'block' }}>Show Line Numbers</Text>
               <Text type="secondary" style={{ fontSize: 13 }}>
                 Display line numbers in code editors
               </Text>
             </Col>
-            <Col>
+            <Col flex="none">
               <Switch
                 checked={showLineNumbers}
                 onChange={setShowLineNumbers}
@@ -84,14 +84,14 @@ const SettingsModal: React.FC = () => {
           <Divider style={{ margin: 0 }} />
 
           {/* Opt-out of the default (design v2) layout */}
-          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-            <Col flex="auto">
+          <Row justify="space-between" align="middle" wrap={false} gutter={16} style={{ width: '100%' }}>
+            <Col flex="1" style={{ minWidth: 0 }}>
               <Text strong style={{ display: 'block' }}>Use classic playground</Text>
               <Text type="secondary" style={{ fontSize: 13 }}>
                 Switch back to the previous single-screen layout. Turn this off to use the new step-by-step design.
               </Text>
             </Col>
-            <Col>
+            <Col flex="none">
               <Switch
                 data-testid="classic-playground-toggle"
                 checked={!isDesignV2Enabled}

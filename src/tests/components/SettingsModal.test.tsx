@@ -87,6 +87,14 @@ describe('SettingsModal', () => {
     expect(screen.getByRole('switch', { name: 'Use classic playground' })).toBeChecked();
   });
 
+  it('keeps the classic playground toggle on the same row as its text', () => {
+    render(<SettingsModal />);
+
+    const toggle = screen.getByTestId('classic-playground-toggle');
+    const row = toggle.closest('.ant-row');
+    expect(row).toHaveClass('ant-row-no-wrap');
+  });
+
   it('turning the classic opt-out off switches to design v2', () => {
     render(<SettingsModal />);
 
