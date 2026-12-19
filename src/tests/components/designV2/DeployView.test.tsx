@@ -341,6 +341,22 @@ describe('DeployView', () => {
       ]));
     }, 30_000);
 
+    it('writes no request.json for a template without logic, even when the store holds the Counter default', async () => {
+      const picker = vi.fn().mockResolvedValue(dir('Documents'));
+      Object.assign(window, { showDirectoryPicker: picker });
+      const success = vi.spyOn(message, 'success');
+      useAppStore.setState({
+        logicTs: '',
+        editorLogicTs: '',
+        requestJson: '{"$class":"org.acme.counter@1.0.0.CounterRequest","increment":1}',
+      });
+      render(<DeployView />);
+      fireEvent.click(screen.getByRole('button', { name: '1. Save as folder' }));
+      await waitFor(() => expect(success).toHaveBeenCalled(), SLOW);
+      expect(files.some((file) => file.endsWith('/request.json'))).toBe(false);
+      success.mockRestore();
+    }, 30_000);
+
     it('does nothing when the folder picker is closed', async () => {
       const picker = vi.fn().mockRejectedValue(new DOMException('closed', 'AbortError'));
       Object.assign(window, { showDirectoryPicker: picker });
@@ -494,6 +510,16 @@ describe('DeployView', () => {
       useAppStore.setState({ logicTs: '', editorLogicTs: '' });
       const { zip } = await download();
       expect(zip.file('logic/logic.ts')).toBeNull();
+    }, 30_000);
+
+    it('leaves request.json out of a template without logic, even when the store holds the Counter default', async () => {
+      useAppStore.setState({
+        logicTs: '',
+        editorLogicTs: '',
+        requestJson: '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}',
+      });
+      const { zip } = await download();
+      expect(zip.file('request.json')).toBeNull();
     }, 30_000);
   });
 });
