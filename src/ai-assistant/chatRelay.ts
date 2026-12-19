@@ -147,13 +147,19 @@ export const sendMessage = async (
     return;
   }
 
-  if (chatAbortController) {
-    chatAbortController.abort();
-    setChatAbortController(null);
-  }
-
+  // Non-chat requests other than inlineSuggestion (e.g. Explain) use their own
+  // controller so they cannot abort an active chat stream or leave chat stuck
+  // loading. inlineSuggestion still shares chatAbortController so explicit chat
+  // supersedes it.
+  const managesSharedController = addToChat || promptPreset === 'inlineSuggestion';
   const newAbortController = new AbortController();
-  setChatAbortController(newAbortController);
+  if (managesSharedController) {
+    if (chatAbortController) {
+      chatAbortController.abort();
+      setChatAbortController(null);
+    }
+    setChatAbortController(newAbortController);
+  }
   const signal = newAbortController.signal;
 
   if (!aiConfig) {
@@ -298,7 +304,9 @@ export const sendMessage = async (
               if (addToChat) {
                 updateChatState({ isLoading: false });
               }
-              setChatAbortController(null);
+              if (managesSharedController) {
+                setChatAbortController(null);
+              }
             }
           }
         ),
