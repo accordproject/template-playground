@@ -34,12 +34,15 @@ describe("SandboxFrame", () => {
   });
 
   it("should handle sandbox-ready message from iframe", () => {
-    render(<SandboxFrame />);
+    const { container } = render(<SandboxFrame />);
+    const iframe = container.querySelector("iframe");
+    if (!iframe) throw new Error("iframe missing");
 
-    // Simulate the sandbox-ready message from a null-origin iframe
+    // Simulate the sandbox-ready message from this null-origin iframe
     const readyEvent = new MessageEvent("message", {
       data: { type: SANDBOX_READY },
       origin: "null",
+      source: iframe.contentWindow,
     });
     window.dispatchEvent(readyEvent);
 
@@ -47,23 +50,64 @@ describe("SandboxFrame", () => {
   });
 
   it("should ignore messages from non-null origins", () => {
-    render(<SandboxFrame />);
+    const { container } = render(<SandboxFrame />);
+    const iframe = container.querySelector("iframe");
+    if (!iframe) throw new Error("iframe missing");
 
     const maliciousEvent = new MessageEvent("message", {
       data: { type: SANDBOX_READY },
       origin: "https://malicious.com",
+      source: iframe.contentWindow,
     });
     window.dispatchEvent(maliciousEvent);
 
     expect(useAppStore.getState().isSandboxReady).toBe(false);
   });
 
-  it("should ignore messages with unrecognized types", () => {
+  it("should ignore null-origin sandbox-ready messages from other sources", () => {
     render(<SandboxFrame />);
+
+    const spoofedEvent = new MessageEvent("message", {
+      data: { type: SANDBOX_READY },
+      origin: "null",
+      source: null,
+    });
+    window.dispatchEvent(spoofedEvent);
+
+    expect(useAppStore.getState().isSandboxReady).toBe(false);
+  });
+
+  it("should ignore null-origin execution-result messages from other sources", () => {
+    render(<SandboxFrame />);
+
+    const mockResolver = vi.fn();
+    sandboxResolvers.set(42, mockResolver);
+
+    const spoofedResult = new MessageEvent("message", {
+      data: {
+        type: EXECUTION_RESULT,
+        executionId: 42,
+        success: true,
+        result: { count: 999 },
+      },
+      origin: "null",
+      source: null,
+    });
+    window.dispatchEvent(spoofedResult);
+
+    expect(mockResolver).not.toHaveBeenCalled();
+    expect(sandboxResolvers.has(42)).toBe(true);
+  });
+
+  it("should ignore messages with unrecognized types", () => {
+    const { container } = render(<SandboxFrame />);
+    const iframe = container.querySelector("iframe");
+    if (!iframe) throw new Error("iframe missing");
 
     const unknownEvent = new MessageEvent("message", {
       data: { type: "unknown-type" },
       origin: "null",
+      source: iframe.contentWindow,
     });
     window.dispatchEvent(unknownEvent);
 
@@ -71,7 +115,9 @@ describe("SandboxFrame", () => {
   });
 
   it("should route execution-result messages to resolvers", () => {
-    render(<SandboxFrame />);
+    const { container } = render(<SandboxFrame />);
+    const iframe = container.querySelector("iframe");
+    if (!iframe) throw new Error("iframe missing");
 
     // Set up a mock resolver in the module-scoped map
     const mockResolver = vi.fn();
@@ -85,6 +131,7 @@ describe("SandboxFrame", () => {
         result: { count: 5 },
       },
       origin: "null",
+      source: iframe.contentWindow,
     });
     window.dispatchEvent(resultEvent);
 
