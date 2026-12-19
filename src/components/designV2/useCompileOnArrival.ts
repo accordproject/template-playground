@@ -4,8 +4,8 @@ import { pendingLogic } from "../../editors/logicSource";
 
 /*
  * There is no compile button. The logic is compiled at two moments:
- *   - when the Logic step opens (useCompileOnArrival), so a template that
- *     ships logic shows both chips ticked and the bar full right away;
+ *   - while on the Logic step (useCompileOnArrival), once source exists: on
+ *     arrival or when boilerplate is started, so both chips tick right away;
  *   - before Simulate opens (ensureLogicCompiles), from Next, Back or the stepper,
  *     so a compile error keeps the user on Logic with the error in view.
  * Both skip an empty editor (see pendingLogic).
@@ -32,7 +32,7 @@ const isStale = (pending: string, s: LogicState) =>
   s.modelCto !== s.compiledModelCto ||
   (!s.compiledLogicJs && s.compilationErrors.length === 0);
 
-/** Compiles the logic once when the step opens, if it is written and stale. */
+/** Compiles the logic once there is some: on opening the step or when boilerplate is started, if stale. */
 export const useCompileOnArrival = () => {
   const pending = usePendingLogic();
   const logicTs = useAppStore((s) => s.logicTs);
@@ -44,12 +44,10 @@ export const useCompileOnArrival = () => {
   const setLogicTs = useAppStore((s) => s.setLogicTs);
   const attempted = useRef(false);
   useEffect(() => {
-    if (attempted.current) return;
-    // A compile still running (started before leaving and coming back) may be
-    // for sources edited since: wait for it, then check staleness.
-    if (isCompiling) return;
-    attempted.current = true;
+    if (attempted.current || isCompiling) return;
+    // An empty editor waits for boilerplate instead of consuming the one attempt.
     if (pending === null) return;
+    attempted.current = true;
     if (isStale(pending, { logicTs, modelCto, compiledModelCto, compiledLogicJs, compilationErrors })) void setLogicTs(pending);
   }, [pending, logicTs, modelCto, compiledModelCto, compiledLogicJs, compilationErrors, isCompiling, setLogicTs]);
 };
