@@ -1,10 +1,16 @@
 name: Build and Publish
 
+# A maintainer publishes a GitHub release to deploy it. Run it by hand to deploy
+# again, for example a release's tag, to roll back.
 on:
-  push:
-    branches: 
-      - main
-      
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 permissions:
   id-token: write   # This is required for requesting the JWT
   contents: read    # This is required for actions/checkout
@@ -16,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    # Pre-releases are for testing, not for the live site.
+    if: ${{ !github.event.release.prerelease }}
 
     strategy:
       matrix:
@@ -32,15 +40,12 @@ jobs:
           cache: 'npm'
 
       - name: NPM Install
-        if: github.ref == 'refs/heads/main'
         run: npm ci
 
       - name: NPM Build
         run: SERVER_ROOT=https://playground.accordproject.org NODE_OPTIONS=--max_old_space_size=8192 npm run build
-        if: github.ref == 'refs/heads/main'
 
       - name: Set S3 
-        if: github.ref == 'refs/heads/main'
         run: |
             echo "AWS_S3_BUCKET=${{secrets.AWS_S3_BUCKET}}" >> $GITHUB_ENV
 
@@ -51,7 +56,6 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Pre-compress assets
-        if: github.ref == 'refs/heads/main'
         run: |
           # The bundle visualiser report is a build artefact, not part of the site.
           rm -f dist/stats.html
