@@ -16,7 +16,7 @@ test.use({
 });
 
 test.describe("Design v2 editor targets", () => {
-  test("Deploy card provides a compact editor selector with actionable instructions", async ({
+  test("Deploy card updates guidance for each editor target", async ({
     page,
   }) => {
     await page.goto("/");
@@ -50,9 +50,14 @@ test.describe("Design v2 editor targets", () => {
     });
 
     await expect(selector).toBeVisible();
+    await expect(card).toContainText(
+      "Save as folder works in Chrome or Edge; Firefox and Safari download a .cta.",
+    );
 
     // Verify the default VS Code Web instructions.
-    await expect(card.getByRole("status")).toContainText("vscode.dev");
+    await expect(card.getByRole("status")).toContainText(
+      "In vscode.dev, choose File > Open Folder.",
+    );
 
     // Verify selecting Desktop VS Code updates the instructions.
     await selector.focus();
@@ -60,7 +65,16 @@ test.describe("Design v2 editor targets", () => {
     await selector.press("ArrowDown");
     await selector.press("Enter");
 
-    await expect(card.getByRole("status")).toContainText("code .");
+    await expect(card.getByRole("status")).toContainText(
+      "Open the saved folder in VS Code (File > Open Folder).",
+    );
+    const macOSGuidance = card.locator(".nd-editor-macos-guidance");
+    await expect(macOSGuidance).toContainText("macOS: code command may need setup");
+    await macOSGuidance.locator("summary").click();
+    await expect(macOSGuidance).toContainText(
+      "Shell Command: Install 'code' command in PATH",
+    );
+    await expect(macOSGuidance).toContainText("File > Open Folder");
 
     // Verify selecting Claude Code updates the instructions.
     await selector.focus();
@@ -68,9 +82,11 @@ test.describe("Design v2 editor targets", () => {
     await selector.press("ArrowDown");
     await selector.press("Enter");
 
-    await expect(card.getByRole("status")).toContainText("claude");
+    await expect(card.getByRole("status")).toContainText(
+      "In a terminal in the saved folder, run `claude`.",
+    );
 
-    // The editor card should no longer contain generic external links.
+    // Choosing an editor updates guidance instead of navigating away.
     await expect(card.getByRole("link")).toHaveCount(0);
   });
 });

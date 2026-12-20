@@ -21,9 +21,6 @@ export const URLS = {
   /** Docs site tutorial for developing templates in VS Code; the hero's note links to it. */
   vscodeTutorial: "https://docs.accordproject.org/docs/tutorial-vscode/",
   apapDeploy: "https://docs.accordproject.org/docs/ref-apap/#deploy-a-template",
-  vscodeDev: "https://vscode.dev/",
-  vscodeDownload: "https://code.visualstudio.com/download",
-  claudeCodeDocs: "https://code.claude.com/docs/en/quickstart",
   apapMcp: "https://docs.accordproject.org/docs/ref-apap/#mcp-support-experimental",
   templateLibrary: "https://templates.accordproject.org/",
   /** Where the "new design" banner sends people to report problems: the design v2 bug bash. */
@@ -521,6 +518,8 @@ export interface DeployCard {
     value: string;
     label: string;
     instructions: string;
+    fallbackInstructions?: string;
+    macOSInstructions?: string;
   }[];
   /** Toast shown when the action succeeds. */
   done?: string;
@@ -601,31 +600,33 @@ export const DEPLOY = {
           title: "Open in an editor",
           icon: "vscode",
           description:
-            "Save the template as a folder, then continue working in your preferred editor or coding agent.",
-          details: [
-            "Includes template text, model, sample data and logic",
-            "Choose an editor for the next steps",
-          ],
+            "Save as folder works in Chrome or Edge; Firefox and Safari download a .cta.",
+          details: [],
           button: "Save as folder",
           action: "vscode",
           editorTargets: [
             {
               value: "vscode-web",
               label: "VS Code for the Web",
-              instructions:
-                "After saving, open vscode.dev, choose File > Open Folder and select the saved template folder.",
+              instructions: "In vscode.dev, choose File > Open Folder.",
+              fallbackInstructions:
+                "Firefox and Safari cannot open local folders in VS Code Web. Extract the .cta and use desktop VS Code or Claude Code.",
             },
             {
               value: "vscode-desktop",
               label: "Desktop VS Code",
-              instructions:
-                "Open the saved template folder in VS Code using File > Open Folder, or open a terminal in it and run: code .",
+              instructions: "Open the saved folder in VS Code (File > Open Folder).",
+              fallbackInstructions:
+                "Extract the downloaded .cta, then open its folder in VS Code.",
+              macOSInstructions:
+                "The code command may not be available by default. In the Command Palette, run Shell Command: Install 'code' command in PATH; otherwise choose File > Open Folder.",
             },
             {
               value: "claude-code",
               label: "Claude Code",
-              instructions:
-                "Open a terminal in the saved template folder and run: claude. You can also select the folder in Claude Desktop.",
+              instructions: "In a terminal in the saved folder, run `claude`.",
+              fallbackInstructions:
+                "Extract the .cta, then run `claude` in its folder.",
             },
           ],
         },
@@ -659,11 +660,13 @@ export const DEPLOY = {
     },
   ] satisfies readonly DeployGroup[],
   failed: (title: string) => `${title} failed`,
-   /** Toasts for the editor card. */
+  commandCopied: (editor: string) => `${editor} command copied`,
+  commandCopyFailed: "Couldn't copy — the clipboard is not available here",
+  /** Toast shown after saving a folder. */
   folderSaved: (folder: string) =>
     `Saved the template to “${folder}”. Choose an editor below to continue.`,
   noFolderSupport:
-    "This browser can’t save folders, so the template was downloaded as a .cta archive. Unzip it, then open the folder in VS Code Web or desktop VS Code, or open a terminal in it and run claude after installing Claude Code.",
+    "This browser can’t save folders, so the template was downloaded as a .cta archive. Extract it, then use desktop VS Code or Claude Code.",
   renderError: "The agreement doesn’t render with the current text, model and data — fix the error and try again.",
 } as const;
 

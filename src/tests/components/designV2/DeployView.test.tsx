@@ -3,7 +3,7 @@ import type { DirectoryHandle } from '../../../utils/saveToFolder';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { message } from 'antd';
-import { DeployView } from '../../../components/designV2/DeployView';
+import { buildSavedFolderCommands, DeployView } from '../../../components/designV2/DeployView';
 import { DEPLOY, DEPLOY_CARDS } from '../../../components/designV2/constants';
 import useAppStore, { SourcesChangedError } from '../../../store/store';
 import { decompress } from '../../../utils/compression/compression';
@@ -41,7 +41,8 @@ describe('DeployView', () => {
     for (const card of DEPLOY_CARDS) {
       expect(screen.getByRole('heading', { name: card.title })).toBeInTheDocument();
       expect(screen.getByText(card.description)).toBeInTheDocument();
-      expect(card.details.length, card.title).toBeGreaterThanOrEqual(2);
+      if (card.title === 'Open in an editor') expect(card.details).toHaveLength(0);
+      else expect(card.details.length, card.title).toBeGreaterThanOrEqual(2);
     }
     for (const group of DEPLOY.groups) {
       expect(screen.getByRole('region', { name: group.title })).toBeInTheDocument();
@@ -292,20 +293,26 @@ describe('DeployView', () => {
 
   describe('Open in an editor', () => {
     const files: string[] = [];
-    const dir = (name: string): DirectoryHandle => ({
-      name,
+    const occupiedFolders = new Set<string>();
+    const dir = (path: string): DirectoryHandle => ({
+      name: path.split('/').pop() ?? path,
       getDirectoryHandle: (child: string, options?: { create?: boolean }) =>
-        options?.create ? Promise.resolve(dir(`${name}/${child}`)) : Promise.reject(new DOMException('missing', 'NotFoundError')),
+        options?.create
+          ? Promise.resolve(dir(`${path}/${child}`))
+          : path === 'Documents' && occupiedFolders.has(child)
+            ? Promise.resolve(dir(`${path}/${child}`))
+            : Promise.reject(new DOMException('missing', 'NotFoundError')),
       getFileHandle: (file: string) =>
         Promise.resolve({
           createWritable: () =>
-            Promise.resolve({ write: () => Promise.resolve(files.push(`${name}/${file}`)).then(() => undefined), close: () => Promise.resolve() }),
+            Promise.resolve({ write: () => Promise.resolve(files.push(`${path}/${file}`)).then(() => undefined), close: () => Promise.resolve() }),
         }),
     });
     const open = vi.fn();
 
     beforeEach(() => {
       files.length = 0;
+      occupiedFolders.clear();
       open.mockReset();
       vi.stubGlobal('open', open);
       // A real template: Cicero loads it to export it.
@@ -322,6 +329,20 @@ describe('DeployView', () => {
       delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
     });
 
+    it('quotes saved folder names for Windows PowerShell and Bash/Zsh', () => {
+      const folderName = "my folder \"double\" 'single' $HOME \\path " + "`tick`";
+      expect(buildSavedFolderCommands(folderName)).toEqual({
+        powershell: {
+          vscode: "code 'my folder \"double\" ''single'' $HOME \\path `tick`'",
+          claude: "cd -LiteralPath 'my folder \"double\" ''single'' $HOME \\path `tick`'; if ($?) { claude }",
+        },
+        bashZsh: {
+          vscode: "code 'my folder \"double\" '\\''single'\\'' $HOME \\path `tick`'",
+          claude: "cd 'my folder \"double\" '\\''single'\\'' $HOME \\path `tick`' && claude",
+        },
+      });
+    });
+
     it('opens the folder picker inside the click, then saves the template there', async () => {
       const picker = vi.fn().mockResolvedValue(dir('Documents'));
       Object.assign(window, { showDirectoryPicker: picker });
@@ -331,7 +352,7 @@ describe('DeployView', () => {
       // Synchronously from the click, before the archive is built (user activation).
       expect(picker).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(success).toHaveBeenCalled(), SLOW);
-      // Editor targets are links, not pop-ups after the save.
+      // Saving leaves the editor guidance in the card instead of opening another page.
       expect(open).not.toHaveBeenCalled();
       success.mockRestore();
       expect(files).toEqual(expect.arrayContaining([
@@ -365,6 +386,12 @@ describe('DeployView', () => {
       URL.revokeObjectURL = vi.fn();
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
       render(<DeployView />);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Firefox and Safari cannot open local folders in VS Code Web',
+      );
+      expect(screen.getByRole('status')).toHaveTextContent('Extract the .cta');
+      expect(screen.getByText(/Save as folder works in Chrome or Edge/)).toBeInTheDocument();
+      expect(screen.getByText(/Firefox and Safari download a \.cta/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       expect(await screen.findByText(DEPLOY.noFolderSupport, undefined, SLOW)).toBeInTheDocument();
       expect(click).toHaveBeenCalled();
@@ -412,24 +439,97 @@ describe('DeployView', () => {
       error.mockRestore();
     }, 30_000);
 
-     it('provides a compact editor selector with actionable instructions', () => {
-  render(<DeployView />);
-  const card = within(
-    screen.getByRole('article', { name: 'Open in an editor' }),
-  );
+    it('updates selector guidance and copies commands using the actual saved folder name', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      occupiedFolders.add('my-template');
+      Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
+      const success = vi.spyOn(message, 'success');
 
-  expect(
-    card.getByRole('button', { name: 'Save as folder' }),
-  ).toBeInTheDocument();
+      render(<DeployView />);
+      const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
+      const selector = card.getByRole('combobox', { name: 'Choose an editor' });
+      const editors = ['VS Code for the Web', 'Desktop VS Code', 'Claude Code'];
+      let selectedEditorIndex = 0;
+      const chooseEditor = (label: string) => {
+        const nextIndex = editors.indexOf(label);
+        fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+        for (let index = 0; index < (nextIndex - selectedEditorIndex + editors.length) % editors.length; index += 1) {
+          fireEvent.keyDown(selector, { key: 'ArrowDown', keyCode: 40 });
+        }
+        fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+        selectedEditorIndex = nextIndex;
+      };
 
-  expect(
-    card.getByRole('combobox', { name: 'Choose an editor' }),
-  ).toBeInTheDocument();
+      expect(card.getByRole('status')).toHaveTextContent(
+        'In vscode.dev, choose File > Open Folder.',
+      );
+      chooseEditor('Desktop VS Code');
+      expect(card.getByRole('status')).toHaveTextContent('Open the saved folder in VS Code');
+      expect(card.getByRole('status')).toHaveTextContent('File > Open Folder');
+      const macOSSummary = card.getByText('macOS: code command may need setup');
+      expect(macOSSummary).toBeInTheDocument();
+      fireEvent.click(macOSSummary);
+      expect(card.getByText(/In the Command Palette/)).toHaveTextContent(
+        "Shell Command: Install 'code' command in PATH",
+      );
+      expect(card.getByText(/In the Command Palette/)).toHaveTextContent('File > Open Folder');
+      chooseEditor('Claude Code');
+      expect(card.getByRole('status')).toHaveTextContent('In a terminal in the saved folder, run `claude`');
+      expect(card.queryByText('macOS: `code` may not be available by default')).not.toBeInTheDocument();
+      chooseEditor('VS Code for the Web');
+      expect(card.getByRole('status')).toHaveTextContent(
+        'In vscode.dev, choose File > Open Folder.',
+      );
 
-  expect(card.queryByRole('link')).not.toBeInTheDocument();
-  expect(card.getByRole('status')).toHaveTextContent('vscode.dev');
-  expect(card.getAllByRole('button')).toHaveLength(1);
-});
+      fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
+      const commands = await card.findByRole('group', { name: 'Saved folder commands' });
+      expect(commands).toHaveTextContent('Saved folder: my-template-2 in Documents');
+      expect(commands).toHaveTextContent(
+        'Open a terminal in Documents before running either command.',
+      );
+      const powershell = within(commands).getByRole('group', { name: 'Windows PowerShell commands' });
+      const bashZsh = within(commands).getByRole('group', { name: 'Bash/Zsh commands' });
+      const [powershellVscodeCommand, powershellClaudeCommand] = powershell.querySelectorAll('code');
+      const [bashZshVscodeCommand, bashZshClaudeCommand] = bashZsh.querySelectorAll('code');
+      expect(powershellVscodeCommand.textContent).toBe("code 'my-template-2'");
+      expect(powershellClaudeCommand.textContent).toBe(
+        "cd -LiteralPath 'my-template-2'; if ($?) { claude }",
+      );
+      expect(bashZshVscodeCommand.textContent).toBe("code 'my-template-2'");
+      expect(bashZshClaudeCommand.textContent).toBe("cd 'my-template-2' && claude");
+
+      chooseEditor('Desktop VS Code');
+      fireEvent.click(card.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellVscodeCommand.textContent));
+      expect(success).toHaveBeenCalledWith('VS Code (Windows PowerShell) command copied');
+      fireEvent.click(card.getByRole('button', { name: 'Copy VS Code command (Bash/Zsh)' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshVscodeCommand.textContent));
+      expect(success).toHaveBeenCalledWith('VS Code (Bash/Zsh) command copied');
+
+      chooseEditor('Claude Code');
+      expect(card.getByRole('status')).toHaveTextContent('run `claude`');
+      fireEvent.click(card.getByRole('button', { name: 'Copy Claude Code command (Windows PowerShell)' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellClaudeCommand.textContent));
+      expect(success).toHaveBeenCalledWith('Claude Code (Windows PowerShell) command copied');
+      fireEvent.click(card.getByRole('button', { name: 'Copy Claude Code command (Bash/Zsh)' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshClaudeCommand.textContent));
+      expect(success).toHaveBeenCalledWith('Claude Code (Bash/Zsh) command copied');
+      success.mockRestore();
+    }, 30_000);
+
+    it('reports clipboard failures when copying a saved command', async () => {
+      Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+      Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
+      const error = vi.spyOn(message, 'error');
+      render(<DeployView />);
+      const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
+      fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
+      await card.findByRole('group', { name: 'Saved folder commands' });
+      fireEvent.click(card.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
+      await waitFor(() => expect(error).toHaveBeenCalledWith(DEPLOY.commandCopyFailed));
+      error.mockRestore();
+    }, 30_000);
   });
 
   describe('Download template archive', () => {

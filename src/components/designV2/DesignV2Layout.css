@@ -627,6 +627,7 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
   background: var(--nd-card); border: 1px solid var(--nd-line); border-top: 3px solid var(--nd-accent); border-radius: 12px;
   box-shadow: 0 1px 2px rgba(15, 32, 39, 0.04);
 }
+.nd-deploy-card-editor { gap: 6px; padding: 14px 16px 8px; }
 .nd-deploy-card-head { display: flex; align-items: center; gap: 12px; }
 .nd-deploy-icon {
   flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
@@ -638,12 +639,13 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
 .nd-deploy-details li { display: flex; gap: 9px; font-size: 12.5px; line-height: 1.45; color: var(--nd-text-3); }
 .nd-deploy-details li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--nd-accent); margin-top: 6px; }
 .nd-deploy-action { margin-top: auto; padding-top: 6px; }
+.nd-deploy-card-editor .nd-deploy-action { padding-top: 2px; }
 
 .nd-editor-picker {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-top: 2px;
+  gap: 4px;
+  margin-top: 0;
 }
 
 .nd-editor-instructions {
@@ -652,6 +654,13 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
   line-height: 1.5;
   color: var(--nd-text-3);
 }
+.nd-editor-macos-guidance { font-size: 11.5px; line-height: 1.35; color: var(--nd-text-3); }
+.nd-editor-macos-guidance summary { cursor: pointer; }
+.nd-editor-macos-guidance p { margin: 4px 0 0; }
+.nd-saved-folder { display: flex; flex-direction: column; gap: 5px; }
+.nd-saved-folder-name { margin: 0; font-size: 12px; color: var(--nd-text-2); overflow-wrap: anywhere; }
+.nd-saved-command { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nd-saved-command code { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
 /* Preview (PreviewPane.tsx): the rendered agreement as a page, in the editors' place */
 .nd-preview-title { color: var(--nd-ink); }
 .nd-preview-body { overflow-y: auto; padding: 24px; background: var(--nd-line-soft); }
