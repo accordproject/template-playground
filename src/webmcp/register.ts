@@ -1,16 +1,16 @@
 import { useEffect } from "react";
-import { getModelContext, type ModelContext } from "./modelContext";
+import { getToolRegistrar, type RegisterTool } from "./modelContext";
 import { playgroundTools } from "./tools";
 
 /**
- * Registers the playground's tools on `modelContext` until `signal` aborts.
+ * Registers the playground's tools with `register` until `signal` aborts.
  * A tool the browser refuses (for example a name another script on the page
  * already registered) is skipped; the others still register.
  */
-export function registerPlaygroundTools(modelContext: ModelContext, signal: AbortSignal): Promise<void> {
+export function registerPlaygroundTools(register: RegisterTool, signal: AbortSignal): Promise<void> {
   return Promise.all(
     playgroundTools.map((tool) =>
-      modelContext.registerTool(tool, { signal }).catch((error: unknown) => {
+      register(tool, signal).catch((error: unknown) => {
         if (signal.aborted) return;
         console.warn(`[WebMCP] could not register ${tool.name}:`, error);
       }),
@@ -25,10 +25,10 @@ export function registerPlaygroundTools(modelContext: ModelContext, signal: Abor
  */
 export function useWebMcpTools(): void {
   useEffect(() => {
-    const modelContext = getModelContext();
-    if (!modelContext) return;
+    const register = getToolRegistrar();
+    if (!register) return;
     const controller = new AbortController();
-    void registerPlaygroundTools(modelContext, controller.signal);
+    void registerPlaygroundTools(register, controller.signal);
     return () => controller.abort();
   }, []);
 }
