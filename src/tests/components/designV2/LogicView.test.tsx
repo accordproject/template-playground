@@ -230,6 +230,46 @@ describe('LogicView', () => {
       render(<LogicView />);
       expect(setLogicTs).not.toHaveBeenCalled();
     });
+
+    it('clears stale logic state and compilation errors when arriving with an empty editor', () => {
+      useAppStore.setState({
+        editorLogicTs: '',
+        logicTs: latePayment.LOGIC,
+        compiledLogicJs: 'js',
+        compiledModelCto: latePayment.MODEL,
+        compilationErrors: [{ message: "Cannot find name 'foo'." }],
+      });
+      render(<LogicView />);
+      expect(setLogicTs).not.toHaveBeenCalled();
+      const state = useAppStore.getState();
+      expect(state.logicTs).toBe('');
+      expect(state.compiledLogicJs).toBeNull();
+      expect(state.compiledModelCto).toBeNull();
+      expect(state.compilationErrors).toEqual([]);
+    });
+
+    it('clears stale logic state and compilation errors when logic.ts is emptied on the step', () => {
+      useAppStore.setState({
+        compiledLogicJs: null,
+        compilationErrors: [{ message: "Cannot find name 'foo'." }],
+      });
+      render(
+        <>
+          <LogicView />
+          <Footer view={STEP_ID.logic} onBack={vi.fn()} onNext={vi.fn()} />
+        </>
+      );
+      expect(screen.getByText("Cannot find name 'foo'.")).toBeInTheDocument();
+
+      act(() => useAppStore.setState({ editorLogicTs: '' }));
+      expect(setLogicTs).not.toHaveBeenCalled();
+      const state = useAppStore.getState();
+      expect(state.logicTs).toBe('');
+      expect(state.compiledLogicJs).toBeNull();
+      expect(state.compiledModelCto).toBeNull();
+      expect(state.compilationErrors).toEqual([]);
+      expect(screen.getByText(FOOTER.noProblems)).toBeInTheDocument();
+    });
   });
 });
 
