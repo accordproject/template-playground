@@ -282,7 +282,9 @@ const findUndecoratedTemplate = (modelManager: ModelManagerInstance, kind?: Temp
 /**
  * Cicero finds the template model by its `@template` decorator
  * (Template.getTemplateModel). Older library models mark it only by
- * extending Contract or Clause, so add the decorator to that declaration.
+ * extending Contract or Clause, so add the decorator at the source location
+ * of the selected declaration in Concerto's parsed JSON AST. Declaration
+ * selection and positioning never depend on matching the model source text.
  * Returns the model unchanged when it already has one, or when no candidate
  * is found; throws when the choice is ambiguous.
  */

@@ -214,6 +214,34 @@ describe("template archive", () => {
     expect(await ensureTemplateDecorator(expected)).toBe(expected);
   }, TIMEOUT);
 
+  it.each(["contract", "clause"] as const)("uses the parsed %s declaration when comments and strings contain decoys", async (kind) => {
+    const base = kind === "contract" ? "Contract" : "Clause";
+    const model = `namespace org.example.ast@1.0.0
+import org.accordproject.contract@0.2.0.${base}
+
+/* asset ActualTemplate extends ${base} {} */
+abstract asset BaseTemplate extends ${base} {}
+
+@description("asset ActualTemplate extends ${base} {}")
+asset ActualTemplate
+  extends BaseTemplate {
+  o String name
+}`;
+    const result = await ensureTemplateDecorator(model, kind);
+    expect(result).toBe(model.replace('@description(', '@template\n@description('));
+    const modelManager = new ModelManager({ offline: true, skipLocationNodes: false });
+    loadBundledModels(modelManager);
+    modelManager.addCTOModel(result, undefined, true);
+    const declaration = modelManager.getType("org.example.ast@1.0.0.ActualTemplate");
+    // Assert the parsed JSON AST, not a textual match that a comment could satisfy.
+    expect(declaration.ast.decorators).toEqual([
+      expect.objectContaining({ name: "template" }),
+      expect.objectContaining({ name: "description" }),
+    ]);
+    expect(modelManager.getType("org.example.ast@1.0.0.BaseTemplate").getDecorator("template")).toBeNull();
+    expect(await ensureTemplateDecorator(result, kind)).toBe(result);
+  }, TIMEOUT);
+
   it("leaves already-decorated, abstract-only and non-template models unchanged", async () => {
     const marked = libraryModel.replace("asset HelloWorldContract", "@template\nasset HelloWorldContract");
     expect(await ensureTemplateDecorator(marked)).toBe(marked);
