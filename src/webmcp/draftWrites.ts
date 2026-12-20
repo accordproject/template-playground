@@ -5,7 +5,10 @@ import useAppStore, {
   renderCiceroMark,
 } from "../store/store";
 import { RebuildSupersededError } from "../store/rebuildSandbox";
-import { commitDraft, recordAgentChange } from "./agentChange";
+import { pendingLogic } from "../editors/logicSource";
+import { ensureLogicCompiles } from "../components/designV2/useCompileOnArrival";
+import { commitDraft, recordAgentChange, useAgentChangeStore } from "./agentChange";
+import { compileErrors, type LogicDiagnostic } from "./logicErrors";
 
 /**
  * Checking and applying a draft change from the user's agent (RFC #1108,
@@ -15,11 +18,14 @@ import { commitDraft, recordAgentChange } from "./agentChange";
  * draft and render the result in the rendering sandbox, away from the
  * user's own renders (`isolated`, see RebuildOptions). Check stops there.
  * Apply commits every field in one store update, and only if the draft
- * renders and the user did not change it meanwhile, so the user never sees
- * a half-applied change and an agent never overwrites their typing.
+ * renders and is still the one the agent read (`revision`, from
+ * playground_get_draft), so the user never sees a half-applied change and an
+ * agent never overwrites an edit it has not seen.
  *
  * Every failure is an ordinary result in apap's error envelope, not a
- * thrown exception, so the agent can read the code and fix its change.
+ * thrown exception, so the agent can read the code and fix its change. The
+ * one exception is a cancelled call, which rejects with the signal's reason
+ * and changes nothing.
  */
 
 /** The draft fields an agent can write, named as in playground_get_draft. */
@@ -36,17 +42,17 @@ export const DRAFT_FIELDS: readonly DraftField[] = ["text", "model", "data"];
 export const MAX_FIELD_LENGTH = 512 * 1024;
 
 export type DraftErrorCode =
-  /** The input is not a non-empty `{ text?, model?, data? }` of strings within the size cap. */
+  /** The input is not `{ text?, model?, data?, revision? }` with at least one field, of strings within the size cap. */
   | "INVALID_INPUT"
-  /** TemplateMark that does not parse, or does not match the model. */
+  /** TemplateMark that does not parse or does not match the model, or a formula that does not compile. */
   | "TEXT_INVALID"
-  /** A Concerto model that does not parse or validate. */
+  /** A Concerto model that does not parse or validate, or has no @template concept. */
   | "MODEL_INVALID"
   /** Data that is not JSON, or not a valid instance of the @template concept. */
   | "DATA_INVALID"
-  /** Any other render failure: a formula that throws, or the sandbox failing. */
+  /** Any other render failure: a formula that throws when it runs, or the sandbox failing. */
   | "RENDER_FAILED"
-  /** The user edited the draft while the change was being checked, or has unsaved typing in a field it writes. */
+  /** The draft is not the revision the agent read, or the user changed it while the change was checked. */
   | "DRAFT_CHANGED";
 
 export interface DraftError {
@@ -64,6 +70,14 @@ export interface DraftCheckResult {
 export interface DraftApplyResult extends DraftCheckResult {
   /** Whether the user can undo the change from the playground. False when nothing changed. */
   undoable: boolean;
+  /** The draft's revision after the change, for the next apply. */
+  revision: number;
+  /**
+   * Present when the change touched the model and the draft has logic: the
+   * logic is compiled again against the new model, and these are its errors
+   * (empty when it compiles), so Simulate never runs logic built for the old one.
+   */
+  logicErrors?: LogicDiagnostic[];
 }
 
 const draftError = (
@@ -72,12 +86,26 @@ const draftError = (
   details?: Record<string, unknown>,
 ): DraftError => ({ isError: true, error: { code, message, ...(details ? { details } : {}) } });
 
-/** Reads `{ text?, model?, data? }`, refusing anything else. */
-export function parseDraftEdit(input: unknown): DraftEdit | DraftError {
+const draftChanged = (details?: Record<string, unknown>) =>
+  draftError(
+    "DRAFT_CHANGED",
+    "The draft is not the one you read: the user changed it. Nothing was applied; call playground_get_draft again and redo the change on top of their edit.",
+    details,
+  );
+
+interface ParsedEdit {
+  edit: DraftEdit;
+  /** The revision the agent read, when it passed one. */
+  revision?: number;
+}
+
+/** Reads `{ text?, model?, data?, revision? }`, refusing anything else. */
+export function parseDraftEdit(input: unknown, { requireRevision = false } = {}): ParsedEdit | DraftError {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return draftError("INVALID_INPUT", "Pass an object with any of text, model and data.");
   }
-  const unknownKeys = Object.keys(input).filter((key) => !DRAFT_FIELDS.includes(key as DraftField));
+  const record = input as Record<string, unknown>;
+  const unknownKeys = Object.keys(record).filter((key) => key !== "revision" && !DRAFT_FIELDS.includes(key as DraftField));
   if (unknownKeys.length > 0) {
     return draftError(
       "INVALID_INPUT",
@@ -85,9 +113,17 @@ export function parseDraftEdit(input: unknown): DraftEdit | DraftError {
       { fields: unknownKeys },
     );
   }
+  const { revision } = record;
+  if (revision === undefined ? requireRevision : !Number.isSafeInteger(revision) || (revision as number) < 0) {
+    return draftError(
+      "INVALID_INPUT",
+      "Pass revision: the revision playground_get_draft returned, so a change is never applied over an edit you have not seen.",
+      { field: "revision" },
+    );
+  }
   const edit: DraftEdit = {};
   for (const field of DRAFT_FIELDS) {
-    const value = (input as Record<string, unknown>)[field];
+    const value = record[field];
     if (value === undefined) continue;
     if (typeof value !== "string") {
       return draftError(
@@ -107,7 +143,7 @@ export function parseDraftEdit(input: unknown): DraftEdit | DraftError {
   if (Object.keys(edit).length === 0) {
     return draftError("INVALID_INPUT", "Pass at least one of text, model and data.");
   }
-  return edit;
+  return { edit, ...(revision === undefined ? {} : { revision: revision as number }) };
 }
 
 /** The committed draft, which the preview renders. */
@@ -126,30 +162,80 @@ function fieldsWithPendingEdits(): DraftField[] {
   return pending;
 }
 
-/**
- * Which field a render error belongs to. The patterns follow the messages
- * validateBeforeRebuild, Concerto and the template engine produce, and the
- * Data step's errorPane; anything unrecognised is a render failure, not
- * blamed on a field.
- */
-export function classifyRenderError(message: string): DraftErrorCode {
-  if (/Invalid CTO model|@template decorator|^c:/im.test(message)) return "MODEL_INVALID";
-  if (/grammar\.tem\.md/i.test(message)) return "TEXT_INVALID";
-  if (/Invalid JSON data|Model violation|instance|\$class|required field/i.test(message)) return "DATA_INVALID";
-  return "RENDER_FAILED";
+export interface RenderErrorClass {
+  code: DraftErrorCode;
+  /** The field at fault, when it is known. */
+  panel?: DraftField;
 }
 
 /**
- * How many times a check is retried when a render of the user's replaced
+ * Which field a render error belongs to, from the kind of error rather than
+ * its wording: the validators' prefixes, and the class name Concerto and the
+ * template engine give each failure, which the sandbox keeps at the start of
+ * the message ("ValidationException: ..."). Only the start is matched: a
+ * formula's error carries its stack and the data, which can contain
+ * anything. Anything unrecognised is a render failure, not blamed on a field.
+ */
+const RENDER_ERROR_KINDS: Array<[RegExp, RenderErrorClass]> = [
+  [/^Error: Invalid CTO model\b/, { code: "MODEL_INVALID", panel: "model" }],
+  [/^Error: Failed to find a concept with the @template decorator/, { code: "MODEL_INVALID", panel: "model" }],
+  [/^(IllegalModelException|ParseException)\b/, { code: "MODEL_INVALID", panel: "model" }],
+  [/^Error: Invalid JSON data\b/, { code: "DATA_INVALID", panel: "data" }],
+  // Data that does not match the model: wrong type, extra or missing field, bad DateTime, unknown $class.
+  [/^(ValidationException|TypeNotFoundException)\b/, { code: "DATA_INVALID", panel: "data" }],
+  // TemplateMark the engine refuses, and formulas that do not type-check.
+  [/^(TemplateException|TemplateCompilationError)\b/, { code: "TEXT_INVALID", panel: "text" }],
+  [/^Error: Optional properties used without guards\b/, { code: "TEXT_INVALID", panel: "text" }],
+  // A formula that compiled but threw when it ran.
+  [/^Error: Caught error\b/, { code: "RENDER_FAILED", panel: "text" }],
+];
+
+/** The leading text of an error as the validators throw it or the sandbox posts it (see serializeRebuildError). */
+function errorHead(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (Array.isArray(error)) return error.length > 0 ? errorHead(error[0]) : "";
+  if (error instanceof Error) return String(error);
+  if (error && typeof error === "object") {
+    const { message, renderedMessage } = error as { message?: unknown; renderedMessage?: unknown };
+    if (typeof message === "string") return message;
+    if (typeof renderedMessage === "string") return renderedMessage;
+  }
+  return String(error);
+}
+
+export function classifyRenderError(error: unknown): RenderErrorClass {
+  const head = errorHead(error).trimStart();
+  return RENDER_ERROR_KINDS.find(([pattern]) => pattern.test(head))?.[1] ?? { code: "RENDER_FAILED" };
+}
+
+/**
+ * The 1-based position in the field at fault, when the message gives one
+ * ("line 2 column 31"). The engine's "line -1 column -1" and a formula's
+ * position in generated code ("line 801, col 10") are left out.
+ */
+export function errorPosition(message: string): { line: number; column: number } | undefined {
+  const match = /\bline (\d+),? column (\d+)/i.exec(message);
+  if (!match) return undefined;
+  const [line, column] = [Number(match[1]), Number(match[2])];
+  return line > 0 && column > 0 ? { line, column } : undefined;
+}
+
+/**
+ * How many times a render is retried when a render of the user's replaced
  * its worker. Each retry waits for the user's renders to finish first, so
- * one retry is nearly always enough.
+ * one retry is nearly always enough; running out means the user is typing.
  */
 const SUPERSEDED_RETRIES = 3;
 
 type Rendered = { ok: true; markdown: string; html: string } | { ok: false; error: DraftError };
 
-async function renderDraft(sources: Record<DraftField, string>, withHtml: boolean): Promise<Rendered> {
+async function renderDraft(
+  sources: Record<DraftField, string>,
+  withHtml: boolean,
+  signal?: AbortSignal,
+): Promise<Rendered> {
   for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted();
     try {
       const ciceroMark = await renderCiceroMark(sources.text, sources.model, sources.data, { isolated: true });
       const markdownTransform = import("@accordproject/markdown-transform");
@@ -159,11 +245,15 @@ async function renderDraft(sources: Record<DraftField, string>, withHtml: boolea
       ]);
       return { ok: true, markdown, html };
     } catch (error: unknown) {
-      if (error instanceof RebuildSupersededError && attempt < SUPERSEDED_RETRIES) continue;
+      if (error instanceof RebuildSupersededError) {
+        if (attempt < SUPERSEDED_RETRIES) continue;
+        // The user's own renders kept taking the worker: they are editing.
+        return { ok: false, error: draftChanged() };
+      }
       const message = formatError(error);
-      const code = classifyRenderError(message);
-      const panel = { TEXT_INVALID: "text", MODEL_INVALID: "model", DATA_INVALID: "data" }[code as string];
-      return { ok: false, error: draftError(code, message, panel ? { panel } : undefined) };
+      const { code, panel } = classifyRenderError(error);
+      const details = { ...(panel ? { panel } : {}), ...errorPosition(message) };
+      return { ok: false, error: draftError(code, message, Object.keys(details).length > 0 ? details : undefined) };
     }
   }
 }
@@ -171,14 +261,23 @@ async function renderDraft(sources: Record<DraftField, string>, withHtml: boolea
 const changedFields = (edit: DraftEdit, base: Record<DraftField, string>): DraftField[] =>
   DRAFT_FIELDS.filter((field) => edit[field] !== undefined && edit[field] !== base[field]);
 
-/** Renders the committed draft with `input` laid over it. Never touches the store. */
-export async function checkDraft(input: unknown): Promise<DraftCheckResult | DraftError> {
-  const edit = parseDraftEdit(input);
-  if ("isError" in edit) return edit;
+/**
+ * Renders the committed draft with `input` laid over it. Never touches the
+ * store. With a revision, fails with DRAFT_CHANGED if the draft is not that
+ * revision; without one, it checks against the draft as it is.
+ */
+export async function checkDraft(input: unknown, signal?: AbortSignal): Promise<DraftCheckResult | DraftError> {
+  const parsed = parseDraftEdit(input);
+  if ("isError" in parsed) return parsed;
+  const revision = currentRenderRevision();
+  if (parsed.revision !== undefined && parsed.revision !== revision) return draftChanged({ revision });
   const base = committedDraft();
-  const rendered = await renderDraft({ ...base, ...edit }, false);
+  const rendered = await renderDraft({ ...base, ...parsed.edit }, false, signal);
+  signal?.throwIfAborted();
   if (!rendered.ok) return rendered.error;
-  return { markdown: rendered.markdown, changed: changedFields(edit, base) };
+  // The draft it was laid over is gone, so the result says nothing about the draft now.
+  if (currentRenderRevision() !== revision) return draftChanged({ revision: currentRenderRevision() });
+  return { markdown: rendered.markdown, changed: changedFields(parsed.edit, base) };
 }
 
 /** Applies run one at a time, so two of them never interleave their checks and commits. */
@@ -186,18 +285,23 @@ let applyQueue: Promise<unknown> = Promise.resolve();
 
 /**
  * Checks `input` like checkDraft, then commits it to the store in one
- * update, unless the user changed the draft meanwhile. Applies run one at a
- * time.
+ * update, unless the draft is not the revision the agent read, the user
+ * changed it meanwhile, or `signal` aborted. Applies run one at a time.
  */
-export function applyDraft(input: unknown): Promise<DraftApplyResult | DraftError> {
-  const run = applyQueue.then(() => applyNow(input));
+export function applyDraft(input: unknown, signal?: AbortSignal): Promise<DraftApplyResult | DraftError> {
+  const run = applyQueue.then(() => applyNow(input, signal));
   applyQueue = run.catch(() => undefined);
   return run;
 }
 
-async function applyNow(input: unknown): Promise<DraftApplyResult | DraftError> {
-  const edit = parseDraftEdit(input);
-  if ("isError" in edit) return edit;
+async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftApplyResult | DraftError> {
+  signal?.throwIfAborted();
+  const parsed = parseDraftEdit(input, { requireRevision: true });
+  if ("isError" in parsed) return parsed;
+  const { edit } = parsed;
+
+  const revision = currentRenderRevision();
+  if (parsed.revision !== revision) return draftChanged({ revision });
 
   const typing = fieldsWithPendingEdits().filter((field) => edit[field] !== undefined);
   if (typing.length > 0) {
@@ -208,10 +312,11 @@ async function applyNow(input: unknown): Promise<DraftApplyResult | DraftError> 
     );
   }
 
-  const revision = currentRenderRevision();
   const base = committedDraft();
   const changed = changedFields(edit, base);
-  const rendered = await renderDraft({ ...base, ...edit }, true);
+  const rendered = await renderDraft({ ...base, ...edit }, true, signal);
+  // A call cancelled while it rendered (or the tools withdrawn, see register.ts) commits nothing.
+  signal?.throwIfAborted();
   if (!rendered.ok) return rendered.error;
 
   /*
@@ -219,27 +324,38 @@ async function applyNow(input: unknown): Promise<DraftApplyResult | DraftError> 
    * one that is undone, so this also catches an edit and Undo made while
    * the draft rendered.
    */
-  if (currentRenderRevision() !== revision) {
-    return draftError(
-      "DRAFT_CHANGED",
-      "The user changed the draft while it was being checked. Nothing was applied; read the draft again and redo the change on top of it.",
-    );
-  }
+  if (currentRenderRevision() !== revision) return draftChanged({ revision: currentRenderRevision() });
   if (changed.length === 0) {
-    return { markdown: rendered.markdown, changed, undoable: false };
+    return { markdown: rendered.markdown, changed, undoable: false, revision };
   }
 
-  const previous: DraftEdit = {};
-  for (const field of changed) previous[field] = base[field];
+  /*
+   * While nothing else has touched the draft since the agent's previous
+   * change, this one joins it: Undo then puts back the draft as it was
+   * before either, not just before the latest.
+   */
+  const earlier = useAgentChangeStore.getState().change;
+  const joined = earlier && earlier.revision === revision ? earlier.previous : {};
+  const previous: DraftEdit = { ...joined };
+  for (const field of changed) if (!(field in previous)) previous[field] = base[field];
+
   commitDraft(edit);
+  const committedRevision = currentRenderRevision();
   // The preview shows the render just checked, at once; the rebuild below
   // supersedes any render of the old sources that is still in flight.
-  useAppStore.setState({
-    agreementHtml: rendered.html,
-    agreementRevision: currentRenderRevision(),
-    error: undefined,
+  useAppStore.setState({ agreementHtml: rendered.html, agreementRevision: committedRevision, error: undefined });
+  recordAgentChange({
+    previous,
+    fields: DRAFT_FIELDS.filter((field) => field in previous),
+    revision: committedRevision,
   });
-  recordAgentChange({ previous, fields: changed, revision: currentRenderRevision() });
   void useAppStore.getState().rebuild();
-  return { markdown: rendered.markdown, changed, undoable: true };
+
+  const result: DraftApplyResult = { markdown: rendered.markdown, changed, undoable: true, revision: committedRevision };
+  if (changed.includes("model") && pendingLogic(useAppStore.getState().editorLogicTs) !== null) {
+    // The logic is type-checked against the model; without this, Simulate would keep running logic built for the old one.
+    await ensureLogicCompiles();
+    result.logicErrors = compileErrors(useAppStore.getState().compilationErrors);
+  }
+  return result;
 }

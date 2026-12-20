@@ -23,15 +23,19 @@ vi.mock("../../store/rebuildSandbox", async (importActual) => {
     }),
   };
 });
+const compile = vi.hoisted(() => ({ ensureLogicCompiles: vi.fn() }));
+vi.mock("../../components/designV2/useCompileOnArrival", () => compile);
 vi.mock("@accordproject/markdown-transform", () => ({
   transform: vi.fn((json: { text: string }, _from: string, targets: string[]) =>
     Promise.resolve(`${targets[targets.length - 1]}:${json.text}`),
   ),
 }));
 
-import useAppStore from "../../store/store";
+import useAppStore, { currentRenderRevision } from "../../store/store";
 import { RebuildSupersededError } from "../../store/rebuildSandbox";
-import { playgroundTools } from "../../webmcp/tools";
+import { playgroundTools, readDraft } from "../../webmcp/tools";
+import { registerPlaygroundTools } from "../../webmcp/register";
+import type { WebMcpTool } from "../../webmcp/modelContext";
 import { MAX_FIELD_LENGTH } from "../../webmcp/draftWrites";
 import { undoAgentChange, useAgentChangeStore } from "../../webmcp/agentChange";
 
@@ -39,10 +43,16 @@ const MODEL = "namespace hello@1.0.0\n@template concept Hello { o String name }"
 const DATA = '{"$class":"hello@1.0.0.Hello","name":"Ada"}';
 const TEXT = "Hello {{name}}.";
 
-const run = (name: string, input: Record<string, unknown>) => {
+/**
+ * Calls a tool. apply_draft gets the current revision, as an agent that has
+ * just read the draft would pass, unless the input says otherwise.
+ */
+const run = (name: string, input: Record<string, unknown>, signal = new AbortController().signal) => {
   const tool = playgroundTools.find((t) => t.name === name);
   if (!tool) throw new Error(`no tool ${name}`);
-  return tool.execute(input, { signal: new AbortController().signal }) as Promise<Record<string, unknown>>;
+  const withRevision =
+    name === "playground_apply_draft" && !("revision" in input) ? { ...input, revision: currentRenderRevision() } : input;
+  return tool.execute(withRevision, { signal }) as Promise<Record<string, unknown>>;
 };
 
 /** A render the test settles by hand, to change the draft while it is in flight. */
@@ -71,6 +81,7 @@ beforeEach(() => {
   sandbox.queue = [];
   sandbox.calls = [];
   rebuild.mockClear();
+  compile.ensureLogicCompiles.mockReset().mockResolvedValue("ok");
   useAgentChangeStore.setState({ change: null });
   useAppStore.setState({
     templateMarkdown: TEXT,
@@ -79,6 +90,9 @@ beforeEach(() => {
     editorModelCto: MODEL,
     data: DATA,
     editorAgreementData: DATA,
+    logicTs: "",
+    editorLogicTs: "",
+    compilationErrors: [],
     agreementHtml: "html:old",
     error: undefined,
     rebuild,
@@ -111,7 +125,7 @@ describe("playground_check_draft", () => {
   });
 
   it("blames the text for a TemplateMark error from the engine", async () => {
-    sandbox.queue.push(() => Promise.reject("Error: text/grammar.tem.md line 1: unknown variable 'nmae'"));
+    sandbox.queue.push(() => Promise.reject("TemplateException: Unknown property: nmae File text/grammar.tem.md line -1 column -1"));
     const result = await run("playground_check_draft", { text: "Hello {{nmae}}." });
     expect(result).toMatchObject({ isError: true, error: { code: "TEXT_INVALID", details: { panel: "text" } } });
   });
@@ -123,6 +137,45 @@ describe("playground_check_draft", () => {
       isError: true,
       error: { code: "RENDER_FAILED", message: "Error: The rendering sandbox is not available" },
     });
+  });
+
+  it("reports a formula that throws as RENDER_FAILED in the text, even when the error carries the data", async () => {
+    sandbox.queue.push(() =>
+      Promise.reject('Error: Caught error {"message":"boom","data":{"$class":"hello@1.0.0.Hello","name":"Ada"}}'),
+    );
+    const result = await run("playground_check_draft", { text: "Hi {{% throw new Error('boom') %}}." });
+    expect(result).toMatchObject({ isError: true, error: { code: "RENDER_FAILED", details: { panel: "text" } } });
+  });
+
+  it("gives the line and column of a model syntax error", async () => {
+    const result = await run("playground_check_draft", { model: "namespace t@1.0.0\n@template concept T { o String" });
+    expect(result).toMatchObject({
+      isError: true,
+      error: { code: "MODEL_INVALID", details: { panel: "model", line: 2, column: expect.any(Number) as number } },
+    });
+  });
+
+  it("reports DRAFT_CHANGED, not a render failure, when the user's renders keep pushing it off the worker", async () => {
+    for (let i = 0; i < 4; i++) sandbox.queue.push(() => Promise.reject(new RebuildSupersededError()));
+    const result = await run("playground_check_draft", { text: "Hi." });
+    expect(result).toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+  });
+
+  it("refuses with DRAFT_CHANGED when given a revision the draft has moved past", async () => {
+    const revision = readDraft().revision;
+    useAppStore.setState({ data: DATA.replace("Ada", "Grace") });
+    const result = await run("playground_check_draft", { text: "Hi.", revision });
+    expect(result).toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+    expect(sandbox.calls).toEqual([]);
+  });
+
+  it("refuses with DRAFT_CHANGED when the user edits while it renders", async () => {
+    const render = deferredRender();
+    const pending = run("playground_check_draft", { text: "Hi." });
+    await render.started;
+    useAppStore.setState({ data: DATA.replace("Ada", "Grace") });
+    render.release();
+    await expect(pending).resolves.toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
   });
 
   it("tries again when a render of the user's pushes it off the worker", async () => {
@@ -137,6 +190,7 @@ describe("playground_check_draft", () => {
     ["a field it cannot write", { logic: "class X {}" }],
     ["a field that is not a string", { data: { name: "Ada" } }],
     ["a field over the size cap", { text: "x".repeat(MAX_FIELD_LENGTH + 1) }],
+    ["a revision that is not a whole number", { text: "Hi.", revision: "3" }],
   ])("refuses %s as INVALID_INPUT", async (_case, input) => {
     const result = await run("playground_check_draft", input);
     expect(result).toMatchObject({ isError: true, error: { code: "INVALID_INPUT" } });
@@ -158,7 +212,12 @@ describe("playground_apply_draft", () => {
     const result = await run("playground_apply_draft", { text, model, data });
     unsubscribe();
 
-    expect(result).toEqual({ markdown: `markdown:${text}`, changed: ["text", "model", "data"], undoable: true });
+    expect(result).toEqual({
+      markdown: `markdown:${text}`,
+      changed: ["text", "model", "data"],
+      undoable: true,
+      revision: currentRenderRevision(),
+    });
     expect(updates).toEqual([["templateMarkdown", "modelCto", "data"]]);
     const s = useAppStore.getState();
     expect([s.editorValue, s.editorModelCto, s.editorAgreementData]).toEqual([text, model, data]);
@@ -171,6 +230,80 @@ describe("playground_apply_draft", () => {
     expect(result).toMatchObject({ isError: true, error: { code: "DATA_INVALID" } });
     expect(committed()).toEqual({ text: TEXT, model: MODEL, data: DATA });
     expect(useAgentChangeStore.getState().change).toBeNull();
+  });
+
+  it("refuses an apply without the revision the agent read", async () => {
+    const result = await run("playground_apply_draft", { text: "Agent's text.", revision: undefined });
+    expect(result).toMatchObject({ isError: true, error: { code: "INVALID_INPUT", details: { field: "revision" } } });
+    expect(committed().text).toBe(TEXT);
+  });
+
+  it("refuses with DRAFT_CHANGED, without rendering, when the user edited after the agent read the draft", async () => {
+    // The editors commit on every keystroke, so there is no unsaved typing to catch: only the revision tells.
+    const { revision } = readDraft();
+    useAppStore.setState({ templateMarkdown: "The user's text.", editorValue: "The user's text." });
+    const result = await run("playground_apply_draft", { data: DATA.replace("Ada", "Grace"), revision });
+    expect(result).toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+    expect(sandbox.calls).toEqual([]);
+    expect(committed()).toEqual({ text: "The user's text.", model: MODEL, data: DATA });
+  });
+
+  it("rejects, and changes nothing, when the call is cancelled while it renders", async () => {
+    const render = deferredRender();
+    const controller = new AbortController();
+    const pending = run("playground_apply_draft", { text: "Agent's text." }, controller.signal);
+    await render.started;
+    controller.abort();
+    render.release();
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(committed().text).toBe(TEXT);
+    expect(useAgentChangeStore.getState().change).toBeNull();
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the tools are withdrawn mid-apply (the user switched to classic)", async () => {
+    const registered = new Map<string, WebMcpTool>();
+    const registration = new AbortController();
+    await registerPlaygroundTools((tool) => {
+      registered.set(tool.name, tool);
+      return Promise.resolve();
+    }, registration.signal);
+
+    const render = deferredRender();
+    const pending = registered
+      .get("playground_apply_draft")!
+      .execute({ text: "Agent's text.", revision: currentRenderRevision() }, { signal: new AbortController().signal });
+    await render.started;
+    registration.abort();
+    render.release();
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(committed().text).toBe(TEXT);
+  });
+
+  it("compiles the logic again when it changes the model of a template with logic", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    compile.ensureLogicCompiles.mockImplementation(() => {
+      useAppStore.setState({
+        compilationErrors: [
+          { message: "Property 'name' does not exist on type 'Hello'.", line: 4, column: 20 },
+          { message: "Execution Error: an older run" },
+        ],
+      });
+      return Promise.resolve("failed");
+    });
+    const result = await run("playground_apply_draft", { model: MODEL.replace("String name", "String fullName"), data: DATA.replace('"name"', '"fullName"') });
+    expect(compile.ensureLogicCompiles).toHaveBeenCalledTimes(1);
+    expect(result.logicErrors).toEqual([{ message: "Property 'name' does not exist on type 'Hello'.", line: 4, column: 20 }]);
+  });
+
+  it("does not compile the logic for a change that leaves the model alone, or a template without logic", async () => {
+    await run("playground_apply_draft", { model: MODEL.replace("String name", "String fullName"), data: DATA.replace('"name"', '"fullName"') });
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    const result = await run("playground_apply_draft", { text: "Hi {{fullName}}." });
+    expect(compile.ensureLogicCompiles).not.toHaveBeenCalled();
+    expect(result).not.toHaveProperty("logicErrors");
   });
 
   it("refuses with DRAFT_CHANGED when the user edits while it renders", async () => {
@@ -207,7 +340,7 @@ describe("playground_apply_draft", () => {
     expect(sandbox.calls).toEqual([]);
   });
 
-  it("runs one apply at a time, each on top of the one before", async () => {
+  it("runs one apply at a time, and refuses a second made on the draft the first replaced", async () => {
     const first = deferredRender();
     const a = run("playground_apply_draft", { text: "First." });
     const b = run("playground_apply_draft", { data: DATA.replace("Ada", "Grace") });
@@ -217,13 +350,20 @@ describe("playground_apply_draft", () => {
     first.release();
 
     await expect(a).resolves.toMatchObject({ changed: ["text"] });
-    await expect(b).resolves.toMatchObject({ changed: ["data"] });
+    await expect(b).resolves.toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+    expect(committed()).toEqual({ text: "First.", model: MODEL, data: DATA });
+  });
+
+  it("takes the revision the previous apply returned, so an agent can chain changes", async () => {
+    const first = await run("playground_apply_draft", { text: "First." });
+    const second = await run("playground_apply_draft", { data: DATA.replace("Ada", "Grace"), revision: first.revision });
+    expect(second).toMatchObject({ changed: ["data"] });
     expect(committed()).toEqual({ text: "First.", model: MODEL, data: DATA.replace("Ada", "Grace") });
   });
 
   it("does nothing, and offers no Undo, when the change is already there", async () => {
     const result = await run("playground_apply_draft", { text: TEXT });
-    expect(result).toEqual({ markdown: `markdown:${TEXT}`, changed: [], undoable: false });
+    expect(result).toEqual({ markdown: `markdown:${TEXT}`, changed: [], undoable: false, revision: currentRenderRevision() });
     expect(useAgentChangeStore.getState().change).toBeNull();
     expect(rebuild).not.toHaveBeenCalled();
   });
@@ -238,6 +378,26 @@ describe("undoing an applied change", () => {
     expect(committed()).toEqual({ text: TEXT, model: MODEL, data: DATA });
     expect(useAppStore.getState().editorValue).toBe(TEXT);
     expect(useAgentChangeStore.getState().change).toBeNull();
+  });
+
+  it("undoes every change the agent made since the user last touched the draft", async () => {
+    await run("playground_apply_draft", { text: "Agent's text." });
+    await run("playground_apply_draft", { data: DATA.replace("Ada", "Grace") });
+    await run("playground_apply_draft", { text: "Agent's second text." });
+    expect(useAgentChangeStore.getState().change?.fields).toEqual(["text", "data"]);
+
+    expect(undoAgentChange()).toBe(true);
+    expect(committed()).toEqual({ text: TEXT, model: MODEL, data: DATA });
+  });
+
+  it("starts a new change, and keeps the user's edit, after the user edits between two applies", async () => {
+    await run("playground_apply_draft", { text: "Agent's text." });
+    useAppStore.setState({ data: DATA.replace("Ada", "Grace"), editorAgreementData: DATA.replace("Ada", "Grace") });
+    await run("playground_apply_draft", { text: "Agent's second text." });
+    expect(useAgentChangeStore.getState().change).toMatchObject({ fields: ["text"], previous: { text: "Agent's text." } });
+
+    expect(undoAgentChange()).toBe(true);
+    expect(committed()).toEqual({ text: "Agent's text.", model: MODEL, data: DATA.replace("Ada", "Grace") });
   });
 
   it("is withdrawn once the user edits, so it never discards their edit", async () => {

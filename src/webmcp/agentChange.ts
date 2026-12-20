@@ -2,8 +2,10 @@ import { create } from "zustand";
 import useAppStore, { currentRenderRevision } from "../store/store";
 
 /**
- * The latest change the user's agent applied with playground_apply_draft,
- * kept so the user can undo it from the notice it shows.
+ * The changes the user's agent applied with playground_apply_draft since
+ * the user last touched the draft, kept as one change so the user can undo
+ * them all from the notice it shows (draftWrites.ts joins each apply to the
+ * one before while the draft is as the agent left it).
  *
  * Undo is offered only while the draft is exactly as the agent left it.
  * Once the user (or anything else) changes the text, model or data, the
@@ -49,7 +51,7 @@ export function commitDraft(edit: Partial<Record<Field, string>>): void {
 }
 
 /**
- * Puts back what the agent's latest change replaced and re-renders. Returns
+ * Puts back what the agent's changes replaced and re-renders. Returns
  * false, changing nothing, when there is no change to undo or the draft has
  * moved on since.
  */

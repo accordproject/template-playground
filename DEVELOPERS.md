@@ -139,7 +139,8 @@ With Design V2 on, the playground exposes the open draft to the user's own brows
 
 - **Who can use them**: only browsers that expose WebMCP. Today that means Chrome with `chrome://flags/#enable-webmcp-testing` turned on, or a site enrolled in the WebMCP origin trial. The live playground sends no origin-trial token, so visitors without the flag see no tools and no change; whether to request a token is a maintainer decision.
 - **Which API**: `src/webmcp/modelContext.ts` is the only file that touches the browser API. It registers on `window.toolManager` (the spec since webmachinelearning/webmcp#416, with the metadata under `naturalLanguageProperties`) when the browser has it, and otherwise on `document.modelContext`, which is what Chrome 159 ships.
-- **Untrusted content**: a shared link can put any text into the draft, so `playground_get_draft` carries `untrustedContentHint` and its description tells the agent to treat the fields as data.
+- **Untrusted content**: a shared link can put any text into the draft, so `playground_get_draft`, `playground_check_draft` and `playground_apply_draft` carry `untrustedContentHint` and their descriptions tell the agent to treat the fields as data.
+- **Writes**: `playground_apply_draft` takes the `revision` that `playground_get_draft` returned and refuses with `DRAFT_CHANGED` if the user has edited the draft since, so an agent never overwrites an edit it has not seen. A call that is cancelled, or still in flight when the user switches to classic, commits nothing. Each applied change shows `AgentChangeNotice`, whose Undo reverts every change the agent made since the user last touched the draft. Render errors are classified by the kind of exception (`classifyRenderError` in `src/webmcp/draftWrites.ts`), not by their wording.
 
 ## Shareable Links
 

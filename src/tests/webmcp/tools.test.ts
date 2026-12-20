@@ -44,7 +44,7 @@ describe("playground WebMCP tools", () => {
   it("marks every tool read-only except apply_draft, which is consequential", () => {
     for (const t of playgroundTools) {
       if (t.name === "playground_apply_draft") {
-        expect(t.annotations).toEqual({ consequentialHint: true });
+        expect(t.annotations).toEqual({ consequentialHint: true, untrustedContentHint: true });
       } else {
         expect(t.annotations?.readOnlyHint).toBe(true);
       }
@@ -54,8 +54,12 @@ describe("playground WebMCP tools", () => {
   it("declares an output schema whose required fields every result has", async () => {
     for (const t of playgroundTools) {
       const result = (await run(t.name)) as Record<string, unknown>;
-      expect(t.outputSchema.type).toBe("object");
-      for (const key of (t.outputSchema.required as string[] | undefined) ?? []) expect(result).toHaveProperty(key);
+      // check and apply answer either a result or an error envelope; the call here, with no input, is an error.
+      const branches = (t.outputSchema.oneOf as Record<string, unknown>[] | undefined) ?? [t.outputSchema];
+      const matches = branches.filter((branch) =>
+        ((branch.required as string[] | undefined) ?? []).every((key) => key in result),
+      );
+      expect(matches.length).toBeGreaterThan(0);
     }
   });
 
@@ -81,6 +85,7 @@ describe("playground WebMCP tools", () => {
         renderError: null,
         logicErrors: [],
         runError: null,
+        revision: currentRenderRevision(),
       });
     });
 
