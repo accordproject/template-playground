@@ -89,6 +89,31 @@ interface PendingRebuild {
   resolve: (ciceroMark: unknown) => void;
   reject: (reason: unknown) => void;
   ceiling: ReturnType<typeof setTimeout>;
+  /** An isolated render never settles with another render's outcome (see rebuildInSandbox). */
+  isolated: boolean;
+}
+
+/**
+ * Rejects an isolated render that a newer render pushed off its worker. The
+ * render's own result is gone, and adopting the newer one would hand back
+ * another draft's agreement, so the caller has to ask again.
+ */
+export class RebuildSupersededError extends Error {
+  constructor() {
+    super("Another render replaced the rendering worker before this one finished");
+    this.name = "RebuildSupersededError";
+  }
+}
+
+export interface RebuildOptions {
+  /**
+   * Renders sources that are not the user's own, such as a draft an agent
+   * is checking. The render waits instead of replacing a worker that the
+   * user's renders still use, so it never hands them its result. If a later
+   * render replaces its worker, it rejects with RebuildSupersededError
+   * instead of taking on that render's outcome.
+   */
+  isolated?: boolean;
 }
 
 interface ReadyWaiter {
@@ -118,6 +143,8 @@ let nextRequestId = 0;
 let nextPingId = 0;
 const pending = new Map<number, PendingRebuild>();
 const readyWaiters: ReadyWaiter[] = [];
+/** Isolated renders waiting for the renders in progress to finish (see waitUntilIdle). */
+let idleWaiters: Array<() => void> = [];
 
 /** Registers the mounted sandbox iframe. Until it signals ready, requests wait. */
 export function attachRebuildSandbox(iframe: HTMLIFrameElement): void {
@@ -213,6 +240,7 @@ export function handleRebuildSandboxMessage(message: unknown): void {
         // Code has run in this worker: replace it now, so a clean one is
         // already starting up by the time the next render arrives.
         if (workerTainted) replaceWorker();
+        notifyIdle();
       }
       break;
     }
@@ -248,20 +276,34 @@ export function handleRebuildSandboxMessage(message: unknown): void {
  * as a stuck worker or a missing sandbox. If a newer render has to replace
  * the worker while this one is still running, this one settles with the
  * newer render's outcome instead: its own result is stale by then and may
- * no longer be trustworthy.
+ * no longer be trustworthy. An isolated render (see RebuildOptions) rejects
+ * with RebuildSupersededError instead.
  */
 export async function rebuildInSandbox(
   template: string,
   model: string,
   data: string,
+  options: RebuildOptions = {},
 ): Promise<unknown> {
+  const isolated = options.isolated === true;
   await waitForRebuildSandbox();
+
+  const runsCode = templateMayRunCode(template);
+  /*
+   * Replacing the worker hands the renders still on it this render's
+   * outcome. An isolated render's outcome belongs to other sources, so it
+   * waits until the worker is free instead. Renders that arrive meanwhile
+   * may take the worker first; the check runs again after each wait.
+   */
+  while (isolated && pending.size > 0 && (runsCode || workerTainted)) {
+    await waitUntilIdle();
+  }
+
   const target = frame?.contentWindow;
   if (!target) {
     throw new Error("The rendering sandbox is not available");
   }
 
-  const runsCode = templateMayRunCode(template);
   nextRequestId += 1;
   const requestId = nextRequestId;
 
@@ -271,6 +313,7 @@ export async function rebuildInSandbox(
       resolve,
       reject,
       ceiling: setTimeout(() => onCeiling(requestId), REBUILD_REQUEST_CEILING_MS),
+      isolated,
     };
   });
   if (!entry) throw new Error("unreachable: Promise executors run synchronously");
@@ -330,6 +373,7 @@ export function resetRebuildSandboxForTests(): void {
   outstandingPingSince = null;
   nextRequestId = 0;
   nextPingId = 0;
+  notifyIdle();
 }
 
 /**
@@ -355,11 +399,26 @@ function replaceWorker(
   for (const entry of waiting) {
     clearTimeout(entry.ceiling);
     if (outcome && "supersededBy" in outcome) {
-      entry.resolve(outcome.supersededBy);
+      if (entry.isolated) entry.reject(new RebuildSupersededError());
+      else entry.resolve(outcome.supersededBy);
     } else {
       entry.reject(outcome?.reason ?? new Error("The rendering sandbox was restarted"));
     }
   }
+  if (waiting.length > 0) notifyIdle();
+}
+
+/** Resolves once no render is in progress. */
+function waitUntilIdle(): Promise<void> {
+  if (pending.size === 0) return Promise.resolve();
+  return new Promise((resolve) => idleWaiters.push(resolve));
+}
+
+/** Wakes the isolated renders waiting in waitUntilIdle; each checks the worker again. */
+function notifyIdle(): void {
+  const waiters = idleWaiters;
+  idleWaiters = [];
+  for (const wake of waiters) wake();
 }
 
 function onCeiling(requestId: number): void {
@@ -455,6 +514,7 @@ function rejectAllPending(reason: Error): void {
     entry.reject(reason);
   }
   stopHeartbeat();
+  notifyIdle();
 }
 
 function rejectReadyWaiters(reason: Error): void {

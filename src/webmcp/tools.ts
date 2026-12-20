@@ -3,6 +3,7 @@ import useDesignV2Store from "../store/designV2Store";
 import { STEP_KEY } from "../types/designV2.types";
 import { AGENT_INSTRUCTIONS } from "../agent-context";
 import type { WebMcpTool } from "./modelContext";
+import { applyDraft, checkDraft, MAX_FIELD_LENGTH } from "./draftWrites";
 
 /**
  * In-page WebMCP tools for the Design V2 playground (RFC #1108, option D).
@@ -13,11 +14,27 @@ import type { WebMcpTool } from "./modelContext";
  * records by ID, when an agent has both connected. snake_case because several
  * agent APIs only accept [a-zA-Z0-9_-] in tool names.
  *
- * This first slice is read-only. Writes (check/apply) and scratch logic runs
- * follow in their own changes.
+ * get_draft and get_guide read; check_draft renders a proposed change
+ * without applying it, and apply_draft commits it only if it renders (see
+ * draftWrites.ts). Scratch logic runs follow in their own change.
  */
 
 const NO_INPUT = { type: "object", properties: {}, additionalProperties: false } as const;
+
+/** Input of check_draft and apply_draft: any of the three source fields, as text. */
+const DRAFT_EDIT_INPUT = {
+  type: "object",
+  properties: {
+    text: { type: "string", maxLength: MAX_FIELD_LENGTH, description: "The whole TemplateMark text (text/grammar.tem.md)." },
+    model: { type: "string", maxLength: MAX_FIELD_LENGTH, description: "The whole Concerto model (model/*.cto)." },
+    data: { type: "string", maxLength: MAX_FIELD_LENGTH, description: "The whole data, as JSON text (sample.json)." },
+  },
+  additionalProperties: false,
+  minProperties: 1,
+} as const;
+
+const ERROR_NOTE =
+  'A failure returns { isError: true, error: { code, message, details } }, with code one of INVALID_INPUT, TEXT_INVALID, MODEL_INVALID, DATA_INVALID, RENDER_FAILED or DRAFT_CHANGED, and details.panel naming the field at fault when it is known.';
 
 /** Draft fields, each named after the file it becomes when the template is saved as a folder. */
 const DRAFT_FIELDS = {
@@ -176,5 +193,25 @@ export const playgroundTools: WebMcpTool[] = [
     outputSchema: GUIDE_OUTPUT,
     annotations: { readOnlyHint: true },
     execute: () => Promise.resolve({ guide: AGENT_INSTRUCTIONS, draftFields: DRAFT_FIELDS }),
+  },
+  {
+    name: "playground_check_draft",
+    title: "Check a change to the template draft",
+    description:
+      "Renders the template with any of text, model and data replaced by the values given, without changing the playground, and returns the agreement as Markdown. Pass whole fields, not patches; fields left out keep their current value. Use it while working through a change that touches several fields, then apply the finished change with playground_apply_draft. " +
+      ERROR_NOTE,
+    inputSchema: DRAFT_EDIT_INPUT,
+    annotations: { readOnlyHint: true },
+    execute: (input) => checkDraft(input),
+  },
+  {
+    name: "playground_apply_draft",
+    title: "Apply a change to the template draft",
+    description:
+      "Replaces any of text, model and data in the playground in one step, but only if the result renders; otherwise nothing changes. Returns the agreement as Markdown and the fields that changed. The user sees a notice and can undo the change. Fails with DRAFT_CHANGED if the user edits the template while the change is checked: read the draft again and redo the change on top of their edit. " +
+      ERROR_NOTE,
+    inputSchema: DRAFT_EDIT_INPUT,
+    annotations: { consequentialHint: true },
+    execute: (input) => applyDraft(input),
   },
 ];

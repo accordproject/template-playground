@@ -41,8 +41,14 @@ describe("playground WebMCP tools", () => {
     for (const name of names) expect(name).toMatch(/^playground_[a-z_]+$/);
   });
 
-  it("marks every tool in this slice read-only", () => {
-    for (const t of playgroundTools) expect(t.annotations?.readOnlyHint).toBe(true);
+  it("marks every tool read-only except apply_draft, which is consequential", () => {
+    for (const t of playgroundTools) {
+      if (t.name === "playground_apply_draft") {
+        expect(t.annotations).toEqual({ consequentialHint: true });
+      } else {
+        expect(t.annotations?.readOnlyHint).toBe(true);
+      }
+    }
   });
 
   it("declares an output schema whose required fields every result has", async () => {

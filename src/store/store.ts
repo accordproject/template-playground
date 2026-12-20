@@ -22,7 +22,7 @@ import type {
 import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
-import { rebuildInSandbox } from "./rebuildSandbox";
+import { rebuildInSandbox, type RebuildOptions } from "./rebuildSandbox";
 import tour from "../components/Tour";
 import {
   readDesignV2Preference,
@@ -464,6 +464,28 @@ async function rebuild(
   dataString: string,
   format: AgreementFormat = "html",
 ): Promise<string> {
+  // markdown-transform is several MB, so it is loaded on first use rather than
+  // imported statically; that lets the UI render before it arrives. The
+  // download starts here so it overlaps with rendering in the sandbox.
+  const markdownTransform = import("@accordproject/markdown-transform");
+  const ciceroMarkJson = await renderCiceroMark(template, model, dataString);
+  return convertCiceroMark(ciceroMarkJson, format, markdownTransform);
+}
+
+/**
+ * Validates the sources and renders them to CiceroMark JSON, without
+ * touching the store. `rebuild` converts the result for the preview; the
+ * WebMCP draft tools call this directly with `isolated` to render a draft
+ * that is not the user's (see RebuildOptions), then convert it to each
+ * format they need. Throws what the validators or the sandbox throw; pass
+ * it to formatError for a message.
+ */
+export async function renderCiceroMark(
+  template: string,
+  model: string,
+  dataString: string,
+  options: RebuildOptions = {},
+): Promise<unknown> {
   /*
    * Validate inputs before expensive operations
    * This fails fast on invalid JSON or CTO syntax without running network calls
@@ -476,12 +498,7 @@ async function rebuild(
    * iframe hosting a worker, see `RebuildSandboxFrame.tsx`) rather than in
    * the page. Only the resulting CiceroMark JSON comes back.
    */
-  // markdown-transform is several MB, so it is loaded on first use rather than
-  // imported statically; that lets the UI render before it arrives. The
-  // download starts here so it overlaps with rendering in the sandbox.
-  const markdownTransform = import("@accordproject/markdown-transform");
-  const ciceroMarkJson = await rebuildInSandbox(template, model, dataString);
-  return convertCiceroMark(ciceroMarkJson, format, markdownTransform);
+  return rebuildInSandbox(template, model, dataString, options);
 }
 
 /**
@@ -1921,7 +1938,7 @@ function logicDefinesInit(source: string): boolean {
   return /(^|[\s;}])init\s*\(/.test(source);
 }
 
-function formatError(error: unknown): string {
+export function formatError(error: unknown): string {
   console.error(error);
   switch (true) {
     case typeof error === "string":
