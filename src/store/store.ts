@@ -23,6 +23,7 @@ import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox } from "./rebuildSandbox";
+import { invalidDataMessage, parseExecutionInputs } from "../utils/executionInputs";
 import tour from "../components/Tour";
 import {
   readDesignV2Preference,
@@ -1640,6 +1641,20 @@ const useAppStore = create<AppState>()(
           }
 
           /*
+           * Data that isn't valid JSON stops init before anything is reset, so
+           * the last run and its history stay as they were.
+           */
+          const inputs = parseExecutionInputs({ data });
+          if (inputs.failed) {
+            set({
+              compilationErrors: [{ message: `Execution Error: ${invalidDataMessage(inputs.failed.error)}` }],
+              isProblemPanelVisible: true
+            });
+            return;
+          }
+          const parsedData = inputs.values.data!;
+
+          /*
            * Init starts a fresh run of the contract, so anything left over from
            * the last one goes first — otherwise the Response tab keeps showing
            * a trigger result that this init did not produce. This also clears
@@ -1649,10 +1664,8 @@ const useAppStore = create<AppState>()(
           set({ executingOperation: 'init' });
 
           const startedAt = Date.now();
-          let parsedData: object = {};
 
           try {
-            parsedData = JSON.parse(data) as object;
             const output = useTypeScript
               ? (await get().executeInSandbox(compiledLogicJs!, 'init', [parsedData])) as { state?: unknown; events?: unknown[] }
               : (await get().executeWithLLM('init', { data: parsedData })) as { state?: unknown; events?: unknown[] };
@@ -1780,30 +1793,40 @@ const useAppStore = create<AppState>()(
             }
           }
 
+          /*
+           * Data that isn't valid JSON is a problem with the template, not with
+           * this message or the logic: report it and record no run. The state
+           * and the message are checked below and recorded as "not sent".
+           */
+          const currentExecutionState = get().executionState;
+          const inputs = parseExecutionInputs({
+            data,
+            state: currentExecutionState || "{}",
+            request: requestJson,
+          });
+          if (inputs.failed?.input === "data") {
+            set({
+              compilationErrors: [{ message: `Execution Error: ${invalidDataMessage(inputs.failed.error)}` }],
+              isProblemPanelVisible: true
+            });
+            return;
+          }
+
           set({ executingOperation: 'trigger' });
 
           const startedAt = Date.now();
           const triggerCount = executionHistory.filter((r) => r.method === "trigger").length;
           const historyId = `#${triggerCount + 1}`;
-          let parsedRequest: object = {};
-          let parsedState: object | null = null;
+          const parsedData = inputs.values.data!;
+          const parsedRequest: object = inputs.values.request ?? {};
+          const parsedState: object | null = inputs.values.state ?? null;
           let stage: LogicExecutionResult["stage"] = "run";
-          const currentExecutionState = get().executionState;
 
           try {
-            const parsedData = JSON.parse(data) as object;
-            try {
-              parsedState = currentExecutionState ? (JSON.parse(currentExecutionState) as object) : {};
-            } catch (parseErr) {
-              stage = "parse";
-              throw parseErr;
-            }
-            try {
-              parsedRequest = JSON.parse(requestJson) as object;
-            } catch (parseErr) {
+            if (inputs.failed) {
               // Nothing reaches the logic: report it as a request problem, not a trigger() failure
               stage = "parse";
-              throw parseErr;
+              throw inputs.failed.error;
             }
 
             const output = useTypeScript

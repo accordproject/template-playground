@@ -56,6 +56,7 @@ describe('SimulateView', () => {
 
       isExecuting: false,
       requestJson: JSON.stringify(latePayment.REQUEST, null, 2),
+      data: JSON.stringify(latePayment.DATA),
       initContract,
       triggerContract,
       setLogicTs,
@@ -410,6 +411,38 @@ describe('SimulateView', () => {
       fireEvent.click(screen.getByRole('button', { name: SIMULATE.send }));
       expect(triggerContract).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(useDesignV2Store.getState().selectedRunId).toBeNull());
+    });
+
+    describe('with template data that is not valid JSON', () => {
+      beforeEach(() => {
+        useAppStore.setState({ data: '{"owner": "Alice",}' });
+      });
+
+      it('disables Send and restart, and says why', () => {
+        render(<SimulateView />);
+        expect(screen.getByRole('button', { name: SIMULATE.send })).toBeDisabled();
+        expect(screen.getByRole('button', { name: SIMULATE.restart })).toBeDisabled();
+        expect(screen.getByRole('note')).toHaveTextContent(SIMULATE.invalidData);
+      });
+
+      it('disables starting the contract when there are no runs yet', () => {
+        useAppStore.setState({ executionHistory: [], isContractInitialized: false });
+        render(<SimulateView />);
+        expect(screen.getByRole('button', { name: SIMULATE.init })).toBeDisabled();
+      });
+
+      it('links to the Data step', () => {
+        render(<SimulateView />);
+        fireEvent.click(screen.getByRole('button', { name: SIMULATE.openData }));
+        expect(useDesignV2Store.getState().view).toBe(STEP_ID.modelData);
+      });
+    });
+
+    it('does not block anything when the data is valid, whatever the last render error', () => {
+      useAppStore.setState({ error: 'TemplateException: Unknown property: nope' });
+      render(<SimulateView />);
+      expect(screen.getByRole('button', { name: SIMULATE.send })).toBeEnabled();
+      expect(screen.queryByRole('note')).toBeNull();
     });
 
     it('Send is disabled until the contract is initialised', () => {

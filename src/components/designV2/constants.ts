@@ -460,6 +460,9 @@ export const SIMULATE = {
   reuseMenuLabel: "Reuse an earlier message",
   send: "▶ Send",
   sendHintNoInit: "Start the contract before sending a message",
+  /** Shown while the template data isn't valid JSON: init() and trigger() can't run until it's fixed. */
+  invalidData: "The template data isn't valid JSON, so the contract can't run.",
+  openData: "open the Data step ↗",
   request: "Message",
   requestActions: "copy",
   copied: "copied",
