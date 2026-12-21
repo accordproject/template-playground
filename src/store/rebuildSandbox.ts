@@ -39,10 +39,13 @@ import {
   REBUILD_SANDBOX_READY,
   REBUILD_WORKER_ERROR,
   REBUILD_WORKER_READY,
+  isRebuildErrorStage,
+  type RebuildErrorStage,
   type RebuildPingMessage,
   type RebuildRequestMessage,
   type RebuildRestartMessage,
   type RebuildSandboxMessage,
+  type SerializedRebuildError,
 } from "../constants/rebuildSandbox";
 
 /**
@@ -102,6 +105,22 @@ export class RebuildSupersededError extends Error {
   constructor() {
     super("Another render replaced the rendering worker before this one finished");
     this.name = "RebuildSupersededError";
+  }
+}
+
+/**
+ * How an isolated render fails (see RebuildOptions): the error as the
+ * sandbox reduced it, which formatError reads, and the step that failed,
+ * when the worker knows it. A render of the user's own rejects with the
+ * reduced error itself, as before.
+ */
+export class RebuildRenderError extends Error {
+  constructor(
+    readonly serialized: SerializedRebuildError,
+    readonly stage: RebuildErrorStage | undefined,
+  ) {
+    super("Rendering failed");
+    this.name = "RebuildRenderError";
   }
 }
 
@@ -233,7 +252,9 @@ export function handleRebuildSandboxMessage(message: unknown): void {
          * `formatError()` understands, so it is passed through untouched
          * rather than wrapped in a new Error (which would prefix the text).
          */
-        entry.reject(msg.error ?? "Rendering failed");
+        const error = msg.error ?? "Rendering failed";
+        const stage = isRebuildErrorStage(msg.errorStage) ? msg.errorStage : undefined;
+        entry.reject(entry.isolated ? new RebuildRenderError(error, stage) : error);
       }
       if (pending.size === 0) {
         stopHeartbeat();

@@ -31,12 +31,12 @@ vi.mock("@accordproject/markdown-transform", () => ({
   ),
 }));
 
-import useAppStore, { currentRenderRevision } from "../../store/store";
-import { RebuildSupersededError } from "../../store/rebuildSandbox";
+import useAppStore from "../../store/store";
+import { RebuildRenderError, RebuildSupersededError } from "../../store/rebuildSandbox";
 import { playgroundTools, readDraft } from "../../webmcp/tools";
 import { registerPlaygroundTools } from "../../webmcp/register";
 import type { WebMcpTool } from "../../webmcp/modelContext";
-import { MAX_FIELD_LENGTH } from "../../webmcp/draftWrites";
+import { MAX_FIELD_LENGTH, draftRevision } from "../../webmcp/draftWrites";
 import { undoAgentChange, useAgentChangeStore } from "../../webmcp/agentChange";
 
 const MODEL = "namespace hello@1.0.0\n@template concept Hello { o String name }";
@@ -51,7 +51,7 @@ const run = (name: string, input: Record<string, unknown>, signal = new AbortCon
   const tool = playgroundTools.find((t) => t.name === name);
   if (!tool) throw new Error(`no tool ${name}`);
   const withRevision =
-    name === "playground_apply_draft" && !("revision" in input) ? { ...input, revision: currentRenderRevision() } : input;
+    name === "playground_apply_draft" && !("revision" in input) ? { ...input, revision: draftRevision() } : input;
   return tool.execute(withRevision, { signal }) as Promise<Record<string, unknown>>;
 };
 
@@ -125,7 +125,9 @@ describe("playground_check_draft", () => {
   });
 
   it("blames the text for a TemplateMark error from the engine", async () => {
-    sandbox.queue.push(() => Promise.reject("TemplateException: Unknown property: nmae File text/grammar.tem.md line -1 column -1"));
+    sandbox.queue.push(() =>
+      Promise.reject(new RebuildRenderError("TemplateException: Unknown property: nmae File text/grammar.tem.md line -1 column -1", "text")),
+    );
     const result = await run("playground_check_draft", { text: "Hello {{nmae}}." });
     expect(result).toMatchObject({ isError: true, error: { code: "TEXT_INVALID", details: { panel: "text" } } });
   });
@@ -141,7 +143,9 @@ describe("playground_check_draft", () => {
 
   it("reports a formula that throws as RENDER_FAILED in the text, even when the error carries the data", async () => {
     sandbox.queue.push(() =>
-      Promise.reject('Error: Caught error {"message":"boom","data":{"$class":"hello@1.0.0.Hello","name":"Ada"}}'),
+      Promise.reject(
+        new RebuildRenderError('Error: Caught error {"message":"boom","data":{"$class":"hello@1.0.0.Hello","name":"Ada"}}', "formula"),
+      ),
     );
     const result = await run("playground_check_draft", { text: "Hi {{% throw new Error('boom') %}}." });
     expect(result).toMatchObject({ isError: true, error: { code: "RENDER_FAILED", details: { panel: "text" } } });
@@ -190,7 +194,7 @@ describe("playground_check_draft", () => {
     ["a field it cannot write", { logic: "class X {}" }],
     ["a field that is not a string", { data: { name: "Ada" } }],
     ["a field over the size cap", { text: "x".repeat(MAX_FIELD_LENGTH + 1) }],
-    ["a revision that is not a whole number", { text: "Hi.", revision: "3" }],
+    ["a revision that is not a string", { text: "Hi.", revision: 3 }],
   ])("refuses %s as INVALID_INPUT", async (_case, input) => {
     const result = await run("playground_check_draft", input);
     expect(result).toMatchObject({ isError: true, error: { code: "INVALID_INPUT" } });
@@ -216,7 +220,7 @@ describe("playground_apply_draft", () => {
       markdown: `markdown:${text}`,
       changed: ["text", "model", "data"],
       undoable: true,
-      revision: currentRenderRevision(),
+      revision: draftRevision(),
     });
     expect(updates).toEqual([["templateMarkdown", "modelCto", "data"]]);
     const s = useAppStore.getState();
@@ -273,7 +277,7 @@ describe("playground_apply_draft", () => {
     const render = deferredRender();
     const pending = registered
       .get("playground_apply_draft")!
-      .execute({ text: "Agent's text.", revision: currentRenderRevision() }, { signal: new AbortController().signal });
+      .execute({ text: "Agent's text.", revision: draftRevision() }, { signal: new AbortController().signal });
     await render.started;
     registration.abort();
     render.release();
@@ -296,6 +300,46 @@ describe("playground_apply_draft", () => {
     const result = await run("playground_apply_draft", { model: MODEL.replace("String name", "String fullName"), data: DATA.replace('"name"', '"fullName"') });
     expect(compile.ensureLogicCompiles).toHaveBeenCalledTimes(1);
     expect(result.logicErrors).toEqual([{ message: "Property 'name' does not exist on type 'Hello'.", line: 4, column: 20 }]);
+  });
+
+  it("takes the change back when the call is cancelled while the logic compiles", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    const controller = new AbortController();
+    compile.ensureLogicCompiles.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.resolve("ok");
+    });
+    const model = MODEL.replace("String name", "String fullName");
+    const pending = run("playground_apply_draft", { model, data: DATA.replace('"name"', '"fullName"') }, controller.signal);
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(committed()).toEqual({ text: TEXT, model: MODEL, data: DATA });
+    expect(useAgentChangeStore.getState().change).toBeNull();
+    // Compiled again for the model put back.
+    expect(compile.ensureLogicCompiles).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the change when the call is cancelled during the compile but the user has edited on top of it", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    const controller = new AbortController();
+    compile.ensureLogicCompiles.mockImplementationOnce(() => {
+      useAppStore.setState({ templateMarkdown: "The user's text." });
+      controller.abort();
+      return Promise.resolve("ok");
+    });
+    const model = MODEL.replace("String name", "String fullName");
+    const pending = run("playground_apply_draft", { model }, controller.signal);
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(committed()).toEqual({ text: "The user's text.", model, data: DATA });
+  });
+
+  it("refuses a revision read before the page was reloaded", async () => {
+    // currentRenderRevision() restarts on reload; the page id in the revision does not repeat.
+    const [, counter] = draftRevision().split(".");
+    const result = await run("playground_apply_draft", { text: "Hi.", revision: `otherpage.${counter}` });
+    expect(result).toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+    expect(sandbox.calls).toEqual([]);
   });
 
   it("does not compile the logic for a change that leaves the model alone, or a template without logic", async () => {
@@ -363,7 +407,7 @@ describe("playground_apply_draft", () => {
 
   it("does nothing, and offers no Undo, when the change is already there", async () => {
     const result = await run("playground_apply_draft", { text: TEXT });
-    expect(result).toEqual({ markdown: `markdown:${TEXT}`, changed: [], undoable: false, revision: currentRenderRevision() });
+    expect(result).toEqual({ markdown: `markdown:${TEXT}`, changed: [], undoable: false, revision: draftRevision() });
     expect(useAgentChangeStore.getState().change).toBeNull();
     expect(rebuild).not.toHaveBeenCalled();
   });
@@ -398,6 +442,16 @@ describe("undoing an applied change", () => {
 
     expect(undoAgentChange()).toBe(true);
     expect(committed()).toEqual({ text: "Agent's text.", model: MODEL, data: DATA.replace("Ada", "Grace") });
+  });
+
+  it("compiles the logic again when it puts a model back", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    await run("playground_apply_draft", { model: MODEL.replace("String name", "String fullName"), data: DATA.replace('"name"', '"fullName"') });
+    compile.ensureLogicCompiles.mockClear();
+
+    expect(undoAgentChange()).toBe(true);
+    expect(committed().model).toBe(MODEL);
+    expect(compile.ensureLogicCompiles).toHaveBeenCalledTimes(1);
   });
 
   it("is withdrawn once the user edits, so it never discards their edit", async () => {

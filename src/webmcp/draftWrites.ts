@@ -4,7 +4,8 @@ import useAppStore, {
   formatError,
   renderCiceroMark,
 } from "../store/store";
-import { RebuildSupersededError } from "../store/rebuildSandbox";
+import { RebuildRenderError, RebuildSupersededError } from "../store/rebuildSandbox";
+import type { RebuildErrorStage } from "../constants/rebuildSandbox";
 import { pendingLogic } from "../editors/logicSource";
 import { ensureLogicCompiles } from "../components/designV2/useCompileOnArrival";
 import { commitDraft, recordAgentChange, useAgentChangeStore } from "./agentChange";
@@ -33,6 +34,16 @@ export type DraftField = "text" | "model" | "data";
 export type DraftEdit = Partial<Record<DraftField, string>>;
 
 export const DRAFT_FIELDS: readonly DraftField[] = ["text", "model", "data"];
+
+/**
+ * Names this page load. currentRenderRevision() restarts at 0 on every
+ * load, so a revision read before a reload could match a different draft
+ * after it; prefixing the page's id means it never does.
+ */
+const PAGE_ID = globalThis.crypto.randomUUID().slice(0, 8);
+
+/** The revision an agent sees for the draft's render revision `n` (the current one by default). */
+export const draftRevision = (n: number = currentRenderRevision()): string => `${PAGE_ID}.${n}`;
 
 /**
  * Upper bound for one field, in UTF-16 code units. Far above any real
@@ -71,7 +82,7 @@ export interface DraftApplyResult extends DraftCheckResult {
   /** Whether the user can undo the change from the playground. False when nothing changed. */
   undoable: boolean;
   /** The draft's revision after the change, for the next apply. */
-  revision: number;
+  revision: string;
   /**
    * Present when the change touched the model and the draft has logic: the
    * logic is compiled again against the new model, and these are its errors
@@ -96,7 +107,7 @@ const draftChanged = (details?: Record<string, unknown>) =>
 interface ParsedEdit {
   edit: DraftEdit;
   /** The revision the agent read, when it passed one. */
-  revision?: number;
+  revision?: string;
 }
 
 /** Reads `{ text?, model?, data?, revision? }`, refusing anything else. */
@@ -114,7 +125,7 @@ export function parseDraftEdit(input: unknown, { requireRevision = false } = {})
     );
   }
   const { revision } = record;
-  if (revision === undefined ? requireRevision : !Number.isSafeInteger(revision) || (revision as number) < 0) {
+  if (revision === undefined ? requireRevision : typeof revision !== "string" || revision === "") {
     return draftError(
       "INVALID_INPUT",
       "Pass revision: the revision playground_get_draft returned, so a change is never applied over an edit you have not seen.",
@@ -143,7 +154,7 @@ export function parseDraftEdit(input: unknown, { requireRevision = false } = {})
   if (Object.keys(edit).length === 0) {
     return draftError("INVALID_INPUT", "Pass at least one of text, model and data.");
   }
-  return { edit, ...(revision === undefined ? {} : { revision: revision as number }) };
+  return { edit, ...(revision === undefined ? {} : { revision: revision as string }) };
 }
 
 /** The committed draft, which the preview renders. */
@@ -168,26 +179,22 @@ export interface RenderErrorClass {
   panel?: DraftField;
 }
 
+/** The code for each step the rendering worker reports as failed (see RebuildErrorStage). */
+const STAGE_CLASSES: Record<RebuildErrorStage, RenderErrorClass> = {
+  model: { code: "MODEL_INVALID", panel: "model" },
+  text: { code: "TEXT_INVALID", panel: "text" },
+  data: { code: "DATA_INVALID", panel: "data" },
+  // A formula that compiled but threw when it ran: not invalid text, but the text holds it.
+  formula: { code: "RENDER_FAILED", panel: "text" },
+};
+
 /**
- * Which field a render error belongs to, from the kind of error rather than
- * its wording: the validators' prefixes, and the class name Concerto and the
- * template engine give each failure, which the sandbox keeps at the start of
- * the message ("ValidationException: ..."). Only the start is matched: a
- * formula's error carries its stack and the data, which can contain
- * anything. Anything unrecognised is a render failure, not blamed on a field.
+ * Errors the validators throw in the page, before the render reaches the
+ * sandbox. Their prefixes are fixed strings, so they survive minification.
  */
-const RENDER_ERROR_KINDS: Array<[RegExp, RenderErrorClass]> = [
-  [/^Error: Invalid CTO model\b/, { code: "MODEL_INVALID", panel: "model" }],
-  [/^Error: Failed to find a concept with the @template decorator/, { code: "MODEL_INVALID", panel: "model" }],
-  [/^(IllegalModelException|ParseException)\b/, { code: "MODEL_INVALID", panel: "model" }],
-  [/^Error: Invalid JSON data\b/, { code: "DATA_INVALID", panel: "data" }],
-  // Data that does not match the model: wrong type, extra or missing field, bad DateTime, unknown $class.
-  [/^(ValidationException|TypeNotFoundException)\b/, { code: "DATA_INVALID", panel: "data" }],
-  // TemplateMark the engine refuses, and formulas that do not type-check.
-  [/^(TemplateException|TemplateCompilationError)\b/, { code: "TEXT_INVALID", panel: "text" }],
-  [/^Error: Optional properties used without guards\b/, { code: "TEXT_INVALID", panel: "text" }],
-  // A formula that compiled but threw when it ran.
-  [/^Error: Caught error\b/, { code: "RENDER_FAILED", panel: "text" }],
+const VALIDATOR_ERRORS: Array<[RegExp, RenderErrorClass]> = [
+  [/^Error: Invalid CTO model\b/, STAGE_CLASSES.model],
+  [/^Error: Invalid JSON data\b/, STAGE_CLASSES.data],
 ];
 
 /** The leading text of an error as the validators throw it or the sandbox posts it (see serializeRebuildError). */
@@ -203,9 +210,20 @@ function errorHead(error: unknown): string {
   return String(error);
 }
 
+/**
+ * Which field a render error belongs to. A failure in the sandbox carries
+ * the step that failed, which the worker works out from where the error
+ * was thrown and with instanceof, never from class names: production builds
+ * minify those ("ValidationException" becomes a letter or two). The
+ * validators' errors are recognised by their prefix. Anything else is a
+ * render failure, not blamed on a field.
+ */
 export function classifyRenderError(error: unknown): RenderErrorClass {
+  if (error instanceof RebuildRenderError) {
+    return error.stage ? STAGE_CLASSES[error.stage] : { code: "RENDER_FAILED" };
+  }
   const head = errorHead(error).trimStart();
-  return RENDER_ERROR_KINDS.find(([pattern]) => pattern.test(head))?.[1] ?? { code: "RENDER_FAILED" };
+  return VALIDATOR_ERRORS.find(([pattern]) => pattern.test(head))?.[1] ?? { code: "RENDER_FAILED" };
 }
 
 /**
@@ -250,7 +268,7 @@ async function renderDraft(
         // The user's own renders kept taking the worker: they are editing.
         return { ok: false, error: draftChanged() };
       }
-      const message = formatError(error);
+      const message = formatError(error instanceof RebuildRenderError ? error.serialized : error);
       const { code, panel } = classifyRenderError(error);
       const details = { ...(panel ? { panel } : {}), ...errorPosition(message) };
       return { ok: false, error: draftError(code, message, Object.keys(details).length > 0 ? details : undefined) };
@@ -270,13 +288,15 @@ export async function checkDraft(input: unknown, signal?: AbortSignal): Promise<
   const parsed = parseDraftEdit(input);
   if ("isError" in parsed) return parsed;
   const revision = currentRenderRevision();
-  if (parsed.revision !== undefined && parsed.revision !== revision) return draftChanged({ revision });
+  if (parsed.revision !== undefined && parsed.revision !== draftRevision(revision)) {
+    return draftChanged({ revision: draftRevision(revision) });
+  }
   const base = committedDraft();
   const rendered = await renderDraft({ ...base, ...parsed.edit }, false, signal);
   signal?.throwIfAborted();
   if (!rendered.ok) return rendered.error;
   // The draft it was laid over is gone, so the result says nothing about the draft now.
-  if (currentRenderRevision() !== revision) return draftChanged({ revision: currentRenderRevision() });
+  if (currentRenderRevision() !== revision) return draftChanged({ revision: draftRevision() });
   return { markdown: rendered.markdown, changed: changedFields(parsed.edit, base) };
 }
 
@@ -301,7 +321,7 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
   const { edit } = parsed;
 
   const revision = currentRenderRevision();
-  if (parsed.revision !== revision) return draftChanged({ revision });
+  if (parsed.revision !== draftRevision(revision)) return draftChanged({ revision: draftRevision(revision) });
 
   const typing = fieldsWithPendingEdits().filter((field) => edit[field] !== undefined);
   if (typing.length > 0) {
@@ -324,9 +344,9 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
    * one that is undone, so this also catches an edit and Undo made while
    * the draft rendered.
    */
-  if (currentRenderRevision() !== revision) return draftChanged({ revision: currentRenderRevision() });
+  if (currentRenderRevision() !== revision) return draftChanged({ revision: draftRevision() });
   if (changed.length === 0) {
-    return { markdown: rendered.markdown, changed, undoable: false, revision };
+    return { markdown: rendered.markdown, changed, undoable: false, revision: draftRevision(revision) };
   }
 
   /*
@@ -351,10 +371,32 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
   });
   void useAppStore.getState().rebuild();
 
-  const result: DraftApplyResult = { markdown: rendered.markdown, changed, undoable: true, revision: committedRevision };
+  const result: DraftApplyResult = {
+    markdown: rendered.markdown,
+    changed,
+    undoable: true,
+    revision: draftRevision(committedRevision),
+  };
   if (changed.includes("model") && pendingLogic(useAppStore.getState().editorLogicTs) !== null) {
     // The logic is type-checked against the model; without this, Simulate would keep running logic built for the old one.
     await ensureLogicCompiles();
+    if (signal?.aborted) {
+      /*
+       * Cancelled while the logic compiled: the call has not answered, so
+       * the change is taken back, as if it had been cancelled before the
+       * commit. If the user has edited on top of it meanwhile, it is theirs
+       * now and stays.
+       */
+      if (currentRenderRevision() === committedRevision) {
+        const own: DraftEdit = {};
+        for (const field of changed) own[field] = base[field];
+        commitDraft(own);
+        recordAgentChange(earlier && earlier.revision === revision ? { ...earlier, revision: currentRenderRevision() } : null);
+        void useAppStore.getState().rebuild();
+        void ensureLogicCompiles();
+      }
+      signal.throwIfAborted();
+    }
     result.logicErrors = compileErrors(useAppStore.getState().compilationErrors);
   }
   return result;

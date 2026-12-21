@@ -3,6 +3,7 @@ import useAppStore, { SourcesChangedError, currentRenderRevision } from "../../s
 import useDesignV2Store from "../../store/designV2Store";
 import { AGENT_INSTRUCTIONS } from "../../agent-context";
 import { getDraft, playgroundTools, readDraft } from "../../webmcp/tools";
+import { draftRevision } from "../../webmcp/draftWrites";
 
 const tool = (name: string) => {
   const found = playgroundTools.find((t) => t.name === name);
@@ -85,7 +86,7 @@ describe("playground WebMCP tools", () => {
         renderError: null,
         logicErrors: [],
         runError: null,
-        revision: currentRenderRevision(),
+        revision: draftRevision(),
       });
     });
 

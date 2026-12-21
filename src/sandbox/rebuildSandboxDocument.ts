@@ -1,4 +1,5 @@
 import {
+  REBUILD_ERROR_STAGES,
   REBUILD_PING,
   REBUILD_PONG,
   REBUILD_REQUEST,
@@ -132,6 +133,7 @@ export function buildRebuildSandboxDocument({
     workerError: ${toScriptLiteral(REBUILD_WORKER_ERROR)},
     sandboxReady: ${toScriptLiteral(REBUILD_SANDBOX_READY)}
   };
+  var ERROR_STAGES = ${toScriptLiteral(REBUILD_ERROR_STAGES)};
   var worker = null;
   var workerBlobUrl = null;
   // Chosen by the parent on every restart; the first worker is generation 0.
@@ -146,7 +148,9 @@ export function buildRebuildSandboxDocument({
   function relayable(data) {
     if (!data || typeof data !== "object") return null;
     if (data.type === T.result && typeof data.requestId === "number" && typeof data.success === "boolean") {
-      return { type: T.result, requestId: data.requestId, success: data.success, ciceroMark: data.ciceroMark, error: data.error };
+      var result = { type: T.result, requestId: data.requestId, success: data.success, ciceroMark: data.ciceroMark, error: data.error };
+      if (ERROR_STAGES.indexOf(data.errorStage) !== -1) result.errorStage = data.errorStage;
+      return result;
     }
     if (data.type === T.pong && typeof data.pingId === "number") {
       return { type: T.pong, pingId: data.pingId };

@@ -3,7 +3,7 @@ import useDesignV2Store from "../store/designV2Store";
 import { STEP_KEY } from "../types/designV2.types";
 import { AGENT_INSTRUCTIONS } from "../agent-context";
 import type { WebMcpTool } from "./modelContext";
-import { applyDraft, checkDraft, MAX_FIELD_LENGTH } from "./draftWrites";
+import { applyDraft, checkDraft, draftRevision, MAX_FIELD_LENGTH } from "./draftWrites";
 import { compileErrors, runError, type LogicDiagnostic } from "./logicErrors";
 
 /**
@@ -34,8 +34,8 @@ const draftEditInput = (revisionRequired: boolean) =>
       model: { type: "string", maxLength: MAX_FIELD_LENGTH, description: "The whole Concerto model (model/*.cto)." },
       data: { type: "string", maxLength: MAX_FIELD_LENGTH, description: "The whole data, as JSON text (sample.json)." },
       revision: {
-        type: "integer",
-        minimum: 0,
+        type: "string",
+        minLength: 1,
         description: `The revision playground_get_draft returned with the draft this change was made on.${revisionRequired ? "" : " Optional here."}`,
       },
     },
@@ -91,7 +91,7 @@ const APPLY_OUTPUT = {
         markdown: { type: "string" },
         changed: CHANGED,
         undoable: { type: "boolean" },
-        revision: { type: "integer" },
+        revision: { type: "string" },
         logicErrors: DIAGNOSTICS,
       },
       required: ["markdown", "changed", "undoable", "revision"],
@@ -139,7 +139,7 @@ export interface DraftSnapshot {
   /** Why the latest Simulate run (init or a request) failed, or null. */
   runError: string | null;
   /** Identifies this version of the text, model and data; pass it to playground_apply_draft. */
-  revision: number;
+  revision: string;
 }
 
 
@@ -164,7 +164,7 @@ export function readDraft(): DraftSnapshot {
     renderError: app.error ?? null,
     logicErrors: compileErrors(app.compilationErrors),
     runError: runError(app.compilationErrors),
-    revision: currentRenderRevision(),
+    revision: draftRevision(),
   };
 }
 
@@ -212,7 +212,7 @@ const DRAFT_OUTPUT = {
     renderError: { type: ["string", "null"] },
     logicErrors: DIAGNOSTICS,
     runError: { type: ["string", "null"] },
-    revision: { type: "integer" },
+    revision: { type: "string" },
   },
   required: ["name", "text", "model", "data", "logic", "request", "state", "pendingEdits", "step", "renderError", "logicErrors", "runError", "revision"],
 } as const;
@@ -263,7 +263,7 @@ export const playgroundTools: WebMcpTool[] = [
     name: "playground_apply_draft",
     title: "Apply a change to the template draft",
     description:
-      "Replaces any of text, model and data in the playground in one step, but only if the result renders and the draft is still the revision you read with playground_get_draft; otherwise nothing changes. Pass that revision. Returns the agreement as Markdown, the fields that changed and the new revision. When the change touches the model and the template has logic, the logic is compiled again and logicErrors lists its errors (empty when it compiles). The user sees a notice and can undo the change. Cancelling the call before it finishes applies nothing. " +
+      "Replaces any of text, model and data in the playground in one step, but only if the result renders and the draft is still the revision you read with playground_get_draft; otherwise nothing changes. Pass that revision. Returns the agreement as Markdown, the fields that changed and the new revision. When the change touches the model and the template has logic, the logic is compiled again and logicErrors lists its errors (empty when it compiles). The user sees a notice and can undo the change. Cancelling the call before it answers applies nothing, unless the user has already edited on top of the change. " +
       ERROR_NOTE,
     inputSchema: draftEditInput(true),
     outputSchema: APPLY_OUTPUT,

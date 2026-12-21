@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import useAppStore, { currentRenderRevision } from "../store/store";
+import { pendingLogic } from "../editors/logicSource";
+import { ensureLogicCompiles } from "../components/designV2/useCompileOnArrival";
 
 /**
  * The changes the user's agent applied with playground_apply_draft since
@@ -29,7 +31,7 @@ interface AgentChangeState {
 
 export const useAgentChangeStore = create<AgentChangeState>(() => ({ change: null }));
 
-export function recordAgentChange(change: AgentChange): void {
+export function recordAgentChange(change: AgentChange | null): void {
   useAgentChangeStore.setState({ change });
 }
 
@@ -64,6 +66,10 @@ export function undoAgentChange(): boolean {
   dismissAgentChange();
   commitDraft(change.previous);
   void useAppStore.getState().rebuild();
+  // Putting the old model back invalidates logic compiled against the agent's, as applying it did.
+  if (change.previous.model !== undefined && pendingLogic(useAppStore.getState().editorLogicTs) !== null) {
+    void ensureLogicCompiles();
+  }
   return true;
 }
 

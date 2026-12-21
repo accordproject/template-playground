@@ -7,6 +7,7 @@ import {
   isRebuildSandboxReady,
   pendingRebuildCount,
   rebuildInSandbox,
+  RebuildRenderError,
   RebuildSupersededError,
   resetRebuildSandboxForTests,
   restartRebuildSandbox,
@@ -133,6 +134,19 @@ describe("rebuildSandbox bridge", () => {
       const error = { code: "E1", renderedMessage: "bad template", errors: ["x"] };
       fromWorker({ type: REBUILD_RESULT, requestId: 1, success: false, error });
       await expect(promise).rejects.toEqual(error);
+    });
+
+    it("hands an isolated render the error with the step that failed, and keeps only a known step", async () => {
+      readySandbox();
+      const staged = rebuildInSandbox(PLAIN, "m", "{}", { isolated: true });
+      const unknown = rebuildInSandbox(PLAIN, "m", "{}", { isolated: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      fromWorker({ type: REBUILD_RESULT, requestId: 1, success: false, error: "t: bad type", errorStage: "data" });
+      fromWorker({ type: REBUILD_RESULT, requestId: 2, success: false, error: "odd", errorStage: "nope" });
+      await expect(staged).rejects.toEqual(new RebuildRenderError("t: bad type", "data"));
+      await expect(staged).rejects.toMatchObject({ serialized: "t: bad type", stage: "data" });
+      await expect(unknown).rejects.toMatchObject({ serialized: "odd", stage: undefined });
     });
 
     it("ignores results for unknown or already settled requests", async () => {

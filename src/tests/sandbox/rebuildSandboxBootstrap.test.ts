@@ -130,6 +130,17 @@ describe("rendering sandbox bootstrap", () => {
     ]);
   });
 
+  it("relays the step a render failed at, and only a known one", () => {
+    const { toParent, workers } = runBootstrap();
+    toParent.length = 0;
+    workers[0].say({ type: REBUILD_RESULT, requestId: 5, success: false, error: "bad data", errorStage: "data" });
+    workers[0].say({ type: REBUILD_RESULT, requestId: 6, success: false, error: "x", errorStage: "anything" });
+    expect(toParent).toEqual([
+      { type: REBUILD_RESULT, requestId: 5, success: false, ciceroMark: undefined, error: "bad data", errorStage: "data", generation: 0 },
+      { type: REBUILD_RESULT, requestId: 6, success: false, ciceroMark: undefined, error: "x", generation: 0 },
+    ]);
+  });
+
   it("does not relay anything else a formula posts, such as forged logic-sandbox messages", () => {
     const { toParent, workers } = runBootstrap();
     toParent.length = 0;

@@ -1,15 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { generateCiceroMark, serializeRebuildError } from "../../sandbox/rebuildPipeline";
+import { RebuildStageError, generateCiceroMark, serializeRebuildError } from "../../sandbox/rebuildPipeline";
+import { RebuildRenderError } from "../../store/rebuildSandbox";
 import { validateBeforeRebuild } from "../../utils/validators";
 import { formatError } from "../../store/store";
 import { classifyRenderError, errorPosition } from "../../webmcp/draftWrites";
 
 /*
- * The draft tools classify render errors by what kind of error they are. The
- * other write tool tests stand in for the sandbox, so here the real
- * validators, Concerto and the template engine produce each error, and it
- * goes through serializeRebuildError as it would to cross out of the
- * sandbox, before it is classified.
+ * The draft tools classify a render error by the step of the render that
+ * failed. The other write tool tests stand in for the sandbox, so here the
+ * real validators, Concerto and the template engine produce each error, and
+ * it is reduced as the worker reduces it (serializeRebuildError, plus the
+ * step) and handed over as rebuildInSandbox hands it to an isolated render.
  */
 
 const MODEL = `namespace t@1.0.0
@@ -32,7 +33,8 @@ async function renderError(text: string, model: string, data: string): Promise<u
   try {
     await generateCiceroMark(text, model, data);
   } catch (error: unknown) {
-    return serializeRebuildError(error);
+    if (!(error instanceof RebuildStageError)) throw error;
+    return new RebuildRenderError(serializeRebuildError(error.cause), error.stage);
   }
   throw new Error("expected the render to fail");
 }
@@ -58,6 +60,14 @@ describe("classifyRenderError, on errors the real engine produces", () => {
     expect(classifyRenderError(error)).toEqual({ code, panel });
   }, 60_000);
 
+  it("does not depend on class names, which production builds minify", async () => {
+    const error = (await renderError(TEXT, MODEL, json({ ...DATA, name: 42 }))) as RebuildRenderError;
+    expect(String(error.serialized)).toMatch(/^ValidationException:/);
+    // As a minified bundle would post it.
+    const minified = new RebuildRenderError(String(error.serialized).replace(/^ValidationException/, "t"), error.stage);
+    expect(classifyRenderError(minified)).toEqual({ code: "DATA_INVALID", panel: "data" });
+  }, 60_000);
+
   it("leaves an error it does not recognise unplaced", () => {
     expect(classifyRenderError(new Error("The rendering sandbox is not available"))).toEqual({ code: "RENDER_FAILED" });
   });
@@ -65,15 +75,17 @@ describe("classifyRenderError, on errors the real engine produces", () => {
 
 describe("errorPosition", () => {
   it("reads the position of a model or JSON syntax error", async () => {
-    const model = formatError(await renderError(TEXT, "namespace t@1.0.0\n@template concept T { o String", json(DATA)));
+    const text = (error: unknown) => formatError(error instanceof RebuildRenderError ? error.serialized : error);
+    const model = text(await renderError(TEXT, "namespace t@1.0.0\n@template concept T { o String", json(DATA)));
     expect(errorPosition(model)).toEqual({ line: 2, column: expect.any(Number) as number });
     // A trailing comma: V8 gives a position for this one (not for every JSON error).
-    const data = formatError(await renderError(TEXT, MODEL, '{\n  "name": "Ada",\n}'));
+    const data = text(await renderError(TEXT, MODEL, '{\n  "name": "Ada",\n}'));
     expect(errorPosition(data)).toEqual({ line: 3, column: 1 });
   });
 
   it("leaves out the engine's -1 placeholders and a formula's position in generated code", async () => {
-    expect(errorPosition(formatError(await renderError("Hello {{nope}}.", MODEL, json(DATA))))).toBeUndefined();
-    expect(errorPosition(formatError(await renderError("Hi {{% return nope.x %}}.", MODEL, json(DATA))))).toBeUndefined();
+    const text = (error: unknown) => formatError(error instanceof RebuildRenderError ? error.serialized : error);
+    expect(errorPosition(text(await renderError("Hello {{nope}}.", MODEL, json(DATA))))).toBeUndefined();
+    expect(errorPosition(text(await renderError("Hi {{% return nope.x %}}.", MODEL, json(DATA))))).toBeUndefined();
   }, 60_000);
 });
