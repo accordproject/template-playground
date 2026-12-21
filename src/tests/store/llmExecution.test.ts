@@ -21,7 +21,7 @@ const busyMessage = 'An execution is already in progress. Please wait for it to 
 const payload = { data: { value: 1 }, request: { increment: 2 }, priorState: { count: 3 } };
 const output = { result: { value: 5 }, state: { count: 5 }, events: [] };
 const aiConfig: AIConfig = {
-  provider: 'openai', model: 'gpt-4o', apiKey: 'test-key',
+  provider: 'openai-compatible', customEndpoint: 'https://api.openai.com/v1', model: 'gpt-4o', apiKey: 'test-key',
   includeTemplateMarkContent: false, includeConcertoModelContent: false, includeDataContent: false,
 };
 
@@ -32,6 +32,7 @@ describe('executeWithLLM execution lock', () => {
   const buildTemplate = vi.fn<[], Promise<Template | null>>();
 
   beforeEach(() => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
     init.mockReset().mockResolvedValue(output);
     trigger.mockReset().mockResolvedValue(output);
     buildTemplate.mockReset().mockResolvedValue(template);
@@ -46,6 +47,7 @@ describe('executeWithLLM execution lock', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     useAppStore.setState(initialState, true);
   });
@@ -160,8 +162,10 @@ describe('executeWithLLM execution lock', () => {
 
   it.each([
     [null, 'AI is not configured. Open Settings → AI Configuration to set it up.'],
-    [{ ...aiConfig, apiKey: '' },
-      'AI execution requires a provider, model and API key. Open Settings → AI Configuration to set them up.'],
+    [{ ...aiConfig, model: '' },
+      'AI execution requires a base URL and model. Open Settings → AI Configuration to set them up.'],
+    [{ ...aiConfig, customEndpoint: 'http://192.168.1.5:1234/v1' },
+      'Remote base URLs must use HTTPS'],
   ] as const)('releases the lock after configuration validation fails (%j)', async (config, message) => {
     useAppStore.setState({ aiConfig: config });
     const run = useAppStore.getState().executeWithLLM('init', payload);

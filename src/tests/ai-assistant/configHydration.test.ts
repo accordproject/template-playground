@@ -1,103 +1,55 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import useAppStore from '../../store/store';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadConfigFromLocalStorage } from '../../ai-assistant/configHydration';
-import { buildLLMExecutorConfig, LLMMode } from '../../ai-assistant/llmProviders';
-import { loadAndDecryptApiKey } from '../../utils/secureKeyStorage';
+import useAppStore from '../../store/store';
 
-// Keep the actual loader, Zustand store and executor mapping. Only hardware
-// authentication is replaced; these tests never make provider API requests.
-vi.mock('../../utils/secureKeyStorage', () => ({
-  loadAndDecryptApiKey: vi.fn().mockResolvedValue(null),
-}));
-
-const initialState = useAppStore.getState();
-
-const persist = (provider: string, settings: Record<string, string> = {}) => {
-  localStorage.setItem('aiProvider', provider);
-  localStorage.setItem('aiModel', 'fixture-model');
-  for (const [key, value] of Object.entries(settings)) localStorage.setItem(key, value);
-};
-
-const hydrate = async () => {
-  await loadConfigFromLocalStorage();
-  const config = useAppStore.getState().aiConfig;
-  expect(config).not.toBeNull();
-  return {
-    config: config!,
-    executor: buildLLMExecutorConfig(config, LLMMode.Force).provider,
-  };
-};
-
-describe('persisted LLM execution configuration', () => {
+describe('configHydration', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.mocked(loadAndDecryptApiKey).mockResolvedValue({
-      apiKey: 'fixture-key', protectionLevel: 'webauthn',
-    });
-    useAppStore.setState({ aiConfig: null, keyProtectionLevel: null });
+    useAppStore.setState({ aiConfig: null });
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
   });
 
   afterEach(() => {
-    useAppStore.setState(initialState, true);
-    localStorage.clear();
-    vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
-  it('restores OpenAI effort=high to the executor', async () => {
-    persist('openai', { aiEffort: 'high' });
-    const { config, executor } = await hydrate();
-    expect(config.effort).toBe('high');
-    expect(executor).toMatchObject({ provider: 'openai', effort: 'high' });
-  });
+  it('hydrates non-secret endpoint settings without requiring an API key (#1318)', async () => {
+    localStorage.setItem('aiCustomEndpoint', 'http://localhost:11434/v1/');
+    localStorage.setItem('aiModel', 'llama3.2');
+    localStorage.setItem('aiResMaxTokens', '2048');
 
-  it('keeps defaults when no tuning was saved', async () => {
-    persist('openai');
-    const { config, executor } = await hydrate();
-    expect(config.effort).toBeUndefined();
-    expect(config.temperature).toBeUndefined();
-    expect(config.thinking).toBeUndefined();
-    expect(executor).toMatchObject({ provider: 'openai' });
-  });
-
-  it('drops tuning that the saved provider does not support', async () => {
-    // "max" is an Anthropic level, not an OpenAI one. The other settings
-    // likewise must not leak into OpenAI after a provider change.
-    persist('openai', { aiEffort: 'max', aiTemperature: '0.2', aiThinking: 'false' });
-    const { config, executor } = await hydrate();
-    for (const key of ['effort', 'temperature', 'thinking']) {
-      expect(config).not.toHaveProperty(key);
-      expect(executor).not.toHaveProperty(key);
-    }
-  });
-
-  it.each(['anthropic', 'google', 'groq', 'mistral', 'openrouter'])(
-    'treats removed provider %s in localStorage as not configured',
-    async (removedProvider) => {
-      persist(removedProvider);
-      await loadConfigFromLocalStorage();
-      expect(useAppStore.getState().aiConfig).toBeNull();
-    }
-  );
-
-  it('preserves the existing endpoint, token limit and context preferences', async () => {
-    persist('openai-compatible', {
-      aiCustomEndpoint: 'https://example.test/v1', aiResMaxTokens: '512',
-      aiIncludeTemplateMark: 'true', aiIncludeConcertoModel: 'true', aiIncludeData: 'true',
-    });
-    const { config, executor } = await hydrate();
-    expect(config).toMatchObject({
-      provider: 'openai-compatible', model: 'fixture-model', apiKey: 'fixture-key',
-      customEndpoint: 'https://example.test/v1', maxTokens: 512,
-      includeTemplateMarkContent: true, includeConcertoModelContent: true, includeDataContent: true,
-    });
-    expect(executor).toMatchObject({ customEndpoint: 'https://example.test/v1', maxTokens: 512 });
-    expect(useAppStore.getState().keyProtectionLevel).toBe('webauthn');
-  });
-
-  it('does not activate configuration when credentials could not be unlocked', async () => {
-    persist('openai', { aiEffort: 'high' });
-    vi.mocked(loadAndDecryptApiKey).mockResolvedValue(null);
     await loadConfigFromLocalStorage();
+
+    expect(useAppStore.getState().aiConfig).toEqual({
+      provider: 'openai-compatible',
+      customEndpoint: 'http://localhost:11434/v1',
+      model: 'llama3.2',
+      apiKey: '',
+      maxTokens: 2048,
+      includeTemplateMarkContent: false,
+      includeConcertoModelContent: false,
+      includeDataContent: false,
+    });
+  });
+
+  it('does not hydrate when VITE_ENABLE_LLM_EXECUTOR is disabled', async () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'false');
+    localStorage.setItem('aiCustomEndpoint', 'http://localhost:11434/v1');
+    localStorage.setItem('aiModel', 'llama3.2');
+
+    await loadConfigFromLocalStorage();
+
     expect(useAppStore.getState().aiConfig).toBeNull();
+  });
+
+  it('ignores invalid endpoint URLs stored in localStorage', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    localStorage.setItem('aiCustomEndpoint', 'http://192.168.1.50:1234/v1');
+    localStorage.setItem('aiModel', 'llama3.2');
+
+    await loadConfigFromLocalStorage();
+
+    expect(useAppStore.getState().aiConfig).toBeNull();
+    warnSpy.mockRestore();
   });
 });

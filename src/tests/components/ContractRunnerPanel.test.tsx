@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
 import ContractRunnerPanel from '../../components/ContractRunnerPanel';
 import useAppStore from '../../store/store';
 
@@ -110,10 +110,27 @@ describe('ContractRunnerPanel', () => {
     expect(screen.getByRole('tab', { name: /events/i })).toBeInTheDocument();
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('renders correctly in dark mode', () => {
     useStoreState({ ...baseState, backgroundColor: '#1e1e1e', textColor: '#ffffff' });
 
     render(<ContractRunnerPanel />);
     expect(screen.getByText('Request')).toBeInTheDocument();
+  });
+
+  it('hides the AI execution mode switch when VITE_ENABLE_LLM_EXECUTOR is unset', () => {
+    render(<ContractRunnerPanel />);
+
+    expect(screen.queryByLabelText('AI execution mode')).not.toBeInTheDocument();
+  });
+
+  it('shows the AI execution mode switch when VITE_ENABLE_LLM_EXECUTOR is true', () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
+    render(<ContractRunnerPanel />);
+
+    expect(screen.getByLabelText('AI execution mode')).toBeInTheDocument();
   });
 });

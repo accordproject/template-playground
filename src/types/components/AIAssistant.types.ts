@@ -17,15 +17,4 @@ export interface AIConfig {
   includeTemplateMarkContent: boolean;
   includeConcertoModelContent: boolean;
   includeDataContent: boolean;
-  enableCodeSelectionMenu?: boolean;
-  enableInlineSuggestions?: boolean;
 }
-
-export interface EncryptedKeyData {
-  credentialId: string;
-  ciphertext: string;
-  iv: string;
-  salt: string;
-}
-
-export type KeyProtectionLevel = 'webauthn' | 'memory-only' | 'legacy-plaintext';
