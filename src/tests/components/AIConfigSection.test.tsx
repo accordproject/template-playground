@@ -526,7 +526,7 @@ describe('AIConfigSection', () => {
 
       await act(async () => {
         fireEvent.change(providerSelect(), {
-          target: { value: 'groq' },
+          target: { value: 'openai' },
         });
 
         fireEvent.change(screen.getByPlaceholderText('Enter API key'), {

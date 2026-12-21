@@ -2,6 +2,7 @@ import { AIConfig } from '../types/components/AIAssistant.types';
 import useAppStore from '../store/store';
 import { loadAndDecryptApiKey } from '../utils/secureKeyStorage';
 import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
+import { sdkLoaders } from './sdkLoaders';
 
 /**
  * Hydrates persisted LLM execution settings from localStorage into the store.
@@ -13,6 +14,9 @@ export const loadConfigFromLocalStorage = async () => {
   const { setAIConfig, setKeyProtectionLevel } = storeState;
 
   const savedProvider = localStorage.getItem('aiProvider');
+  if (!savedProvider || !Object.prototype.hasOwnProperty.call(sdkLoaders, savedProvider)) {
+    return;
+  }
   const savedModel = localStorage.getItem('aiModel');
   const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
   const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
