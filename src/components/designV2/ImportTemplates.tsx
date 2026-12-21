@@ -152,7 +152,11 @@ const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
     };
   }, [open, templates, library]);
 
-  const tags = useMemo(() => libraryTags((templates ?? []).filter((t) => !t.archived)), [templates]);
+  const activeTags = useMemo(() => libraryTags((templates ?? []).filter((t) => !t.archived)), [templates]);
+  const tags = useMemo(
+    () => filter.showArchived ? libraryTags(templates ?? []) : activeTags,
+    [activeTags, filter.showArchived, templates]
+  );
   const shown = useMemo(() => filterTemplates(templates ?? [], filter), [templates, filter]);
   const groups = useMemo(
     () => groupTemplates(shown, { untagged: IMPORT.library.untagged, archived: IMPORT.library.archived }, filter.tags),
@@ -222,7 +226,13 @@ const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
               ...IMPORT.library.types.map((t) => ({ value: t, label: t })),
             ]}
           />
-          <Checkbox checked={filter.showArchived} onChange={(e) => update({ showArchived: e.target.checked })}>
+          <Checkbox
+            checked={filter.showArchived}
+            onChange={({ target: { checked } }) => update({
+              showArchived: checked,
+              tags: checked ? filter.tags : filter.tags.filter((tag) => activeTags.includes(tag)),
+            })}
+          >
             {IMPORT.library.showArchived}
           </Checkbox>
           <Button onClick={() => setFilter(EMPTY_FILTER)}>{IMPORT.library.clear}</Button>
