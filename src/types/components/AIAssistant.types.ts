@@ -1,16 +1,3 @@
-export interface Message {
-  id: string,
-  role: 'system' | 'user' | 'assistant';
-  content: string;
-  timestamp: Date;
-}
-
-export interface ChatState {
-  messages: Message[];
-  isLoading: boolean;
-  error: string | null;
-}
-
 export interface AIConfig {
   provider: string;
   model: string;
@@ -32,19 +19,6 @@ export interface AIConfig {
   includeDataContent: boolean;
   enableCodeSelectionMenu?: boolean;
   enableInlineSuggestions?: boolean;
-}
-
-export interface editorsContent {
-  editorTemplateMark: string,
-  editorModelCto: string,
-  editorAgreementData: string,
-}
-
-export interface CodeSelectionMenuProps {
-  selectedText: string;
-  position: { x: number; y: number };
-  onClose: () => void;
-  editorType: 'markdown' | 'concerto' | 'json';
 }
 
 export interface EncryptedKeyData {

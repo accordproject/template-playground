@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useAppStore from '../../store/store';
-import { loadConfigFromLocalStorage } from '../../ai-assistant/chatRelay';
+import { loadConfigFromLocalStorage } from '../../ai-assistant/configHydration';
 import { buildLLMExecutorConfig, LLMMode } from '../../ai-assistant/llmProviders';
 import { loadAndDecryptApiKey } from '../../utils/secureKeyStorage';
 

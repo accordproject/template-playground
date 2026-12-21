@@ -1,10 +1,7 @@
 import { lazy, Suspense, useMemo, useCallback, useEffect, MutableRefObject } from "react";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
-import { useMonaco } from "@monaco-editor/react";
-import { useCodeSelection } from "../components/CodeSelectionMenu";
 import type { editor } from "monaco-editor";
-import { registerAutocompletion } from "../ai-assistant/autocompletion";
 import { registerEditor, unregisterEditor } from "../utils/editorNavigation";
 import defineEditorThemes from "./editorThemes";
 
@@ -24,14 +21,11 @@ export default function MarkdownEditor({
   onEditorReady?: (editor: editor.IStandaloneCodeEditor) => void;
   editorRef?: MutableRefObject<editor.IStandaloneCodeEditor | null>;
 }) {
-  const { handleSelection, MenuComponent } = useCodeSelection("markdown");
-  const { backgroundColor, textColor, aiConfig, showLineNumbers } = useAppStore((state) => ({
+  const { backgroundColor, textColor, showLineNumbers } = useAppStore((state) => ({
     backgroundColor: state.backgroundColor,
     textColor: state.textColor,
-    aiConfig: state.aiConfig,
     showLineNumbers: state.showLineNumbers,
   }));
-  const monaco = useMonaco();
 
   const themeName = useThemeName();
 
@@ -41,13 +35,6 @@ export default function MarkdownEditor({
     automaticLayout: true,
     scrollBeyondLastLine: false,
     lineNumbers: showLineNumbers ? 'on' : 'off',
-    inlineSuggest: {
-      enabled: aiConfig?.enableInlineSuggestions !== false,
-      mode: "prefix",
-      suppressSuggestions: false,
-      fontFamily: "inherit",
-      keepOnBlur: true,
-    },
     suggest: {
       preview: true,
       showInlineDetails: true,
@@ -57,20 +44,13 @@ export default function MarkdownEditor({
     acceptSuggestionOnCommitCharacter: false,
     acceptSuggestionOnEnter: "off",
     tabCompletion: "off",
-  }), [aiConfig?.enableInlineSuggestions, showLineNumbers]);
+  }), [showLineNumbers]);
 
   const handleEditorDidMount = (editorInstance: editor.IStandaloneCodeEditor) => {
     if (editorRef) {
       editorRef.current = editorInstance;
     }
     registerEditor('template', editorInstance);
-    editorInstance.onDidChangeCursorSelection(() => {
-      handleSelection(editorInstance);
-    });
-
-    if (monaco) {
-      registerAutocompletion('markdown', monaco);
-    }
 
     if (onEditorReady) {
       onEditorReady(editorInstance);
@@ -120,7 +100,6 @@ export default function MarkdownEditor({
           theme={themeName}
         />
       </Suspense>
-      {MenuComponent}
     </div>
   );
 }

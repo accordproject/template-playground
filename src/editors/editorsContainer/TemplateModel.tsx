@@ -1,6 +1,5 @@
 import ConcertoEditor from "../ConcertoEditor";
 import useAppStore from "../../store/store";
-import { updateEditorActivity } from "../../ai-assistant/activityTracker";
 
 function TemplateModel() {
   const editorModelCto = useAppStore((state) => state.editorModelCto);
@@ -9,7 +8,6 @@ function TemplateModel() {
 
   const handleChange = (value: string | undefined) => {
     if (value !== undefined) {
-      updateEditorActivity('concerto');
       setEditorModelCto(value);
       void setModelCto(value);
     }

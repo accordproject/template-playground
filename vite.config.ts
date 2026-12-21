@@ -1,4 +1,4 @@
-import { defineConfig as defineViteConfig, mergeConfig, type Plugin } from "vite";
+import { defineConfig as defineViteConfig, mergeConfig } from "vite";
 import { defineConfig as defineVitestConfig, configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import nodePolyfills from "vite-plugin-node-stdlib-browser";
@@ -10,58 +10,9 @@ import rebuildWorkerDevPlugin from "./vite-plugin-rebuild-worker";
 const require = createRequire(import.meta.url);
 // The same shim vite-plugin-node-stdlib-browser injects into the main bundle.
 const nodeGlobalsShim = require.resolve("node-stdlib-browser/helpers/esbuild/shim");
-/*
- * @anthropic-ai/sdk lazily imports its Node-only agent toolset (fs/promises,
- * child_process, ...) from lib/environments/worker. The playground never
- * uses it, and bundling it fails because node:fs/promises cannot be
- * polyfilled. Replace it, in both the build and the dev server's dependency
- * pre-bundling, with a module that fails to load, as it would in a browser.
- */
-const ANTHROPIC_NODE_TOOLSET = /\/tools\/agent-toolset\/node\.m?js$/;
-const ANTHROPIC_NODE_TOOLSET_STUB = "\0anthropic-node-toolset-stub";
-const ANTHROPIC_NODE_TOOLSET_STUB_CODE =
-  'throw new Error("The Anthropic agent toolset requires Node.js");';
-const isAnthropicNodeToolset = (source: string, importer?: string) =>
-  Boolean(importer?.replace(/\\/g, "/").includes("/node_modules/@anthropic-ai/sdk/")) &&
-  ANTHROPIC_NODE_TOOLSET.test(source);
-
-function stubAnthropicNodeToolset(): Plugin {
-  return {
-    name: "stub-anthropic-node-toolset",
-    enforce: "pre",
-    config: () => ({
-      optimizeDeps: {
-        esbuildOptions: {
-          plugins: [
-            {
-              name: "stub-anthropic-node-toolset",
-              setup(build) {
-                build.onResolve({ filter: ANTHROPIC_NODE_TOOLSET }, ({ path, importer }) =>
-                  isAnthropicNodeToolset(path, importer)
-                    ? { path, namespace: "anthropic-node-toolset-stub" }
-                    : undefined
-                );
-                build.onLoad({ filter: /.*/, namespace: "anthropic-node-toolset-stub" }, () => ({
-                  contents: ANTHROPIC_NODE_TOOLSET_STUB_CODE,
-                }));
-              },
-            },
-          ],
-        },
-      },
-    }),
-    resolveId(source, importer) {
-      return isAnthropicNodeToolset(source, importer) ? ANTHROPIC_NODE_TOOLSET_STUB : null;
-    },
-    load(id) {
-      return id === ANTHROPIC_NODE_TOOLSET_STUB ? ANTHROPIC_NODE_TOOLSET_STUB_CODE : null;
-    },
-  };
-}
-
 // https://vitejs.dev/config/
 const viteConfig = defineViteConfig({
-  plugins: [rebuildWorkerDevPlugin(), stubAnthropicNodeToolset(), nodePolyfills(), react(), visualizer({
+  plugins: [rebuildWorkerDevPlugin(), nodePolyfills(), react(), visualizer({
     emitFile: true,
     filename: "stats.html",
   })],
@@ -156,12 +107,7 @@ const viteConfig = defineViteConfig({
             "markdown-transform": ["@accordproject/markdown-transform"],
             "markdown-template": ["@accordproject/markdown-template"],
             concerto: ["@accordproject/concerto-core", "@accordproject/concerto-cto"],
-            anthropic: ["@anthropic-ai/sdk"],
-            "google-genai": ["@google/genai"],
-            mistral: ["@mistralai/mistralai"],
             openai: ["openai"],
-            groq: ["groq-sdk"],
-            openrouter: ["@openrouter/sdk"],
           };
           for (const [name, pkgs] of Object.entries(groups)) {
             if (pkgs.some((pkg) => id.includes(`/node_modules/${pkg}/`))) return name;

@@ -3,7 +3,6 @@ import { IoCodeSlash } from "react-icons/io5";
 import { VscOutput } from "react-icons/vsc";
 import { FiTerminal, FiShare2, FiSettings, FiCpu, FiPlayCircle } from "react-icons/fi";
 import { FaCirclePlay } from "react-icons/fa6";
-import { IoChatbubbleEllipsesOutline } from "react-icons/io5";
 import useAppStore from "../store/store";
 import { message, Tooltip } from "antd";
 import FullScreenModal from "./FullScreenModal";
@@ -17,14 +16,12 @@ const PlaygroundSidebar = () => {
     isPreviewVisible,
     isProblemPanelVisible,
     isLogicPanelVisible,
-    isAIChatOpen,
     isContractRunnerVisible,
     setEditorsVisible,
     setPreviewVisible,
     setProblemPanelVisible,
     setLogicPanelVisible,
     setContractRunnerVisible,
-    setAIChatOpen,
     generateShareableLink,
     setSettingsOpen,
   } = useAppStore((state) => ({
@@ -33,13 +30,11 @@ const PlaygroundSidebar = () => {
     isProblemPanelVisible: state.isProblemPanelVisible,
     isLogicPanelVisible: state.isLogicPanelVisible,
     isContractRunnerVisible: state.isContractRunnerVisible,
-    isAIChatOpen: state.isAIChatOpen,
     setEditorsVisible: state.setEditorsVisible,
     setPreviewVisible: state.setPreviewVisible,
     setProblemPanelVisible: state.setProblemPanelVisible,
     setLogicPanelVisible: state.setLogicPanelVisible,
     setContractRunnerVisible: state.setContractRunnerVisible,
-    setAIChatOpen: state.setAIChatOpen,
     generateShareableLink: state.generateShareableLink,
     setSettingsOpen: state.setSettingsOpen,
   }));
@@ -140,21 +135,6 @@ const PlaygroundSidebar = () => {
       icon: FiTerminal,
       onClick: () => setProblemPanelVisible(!isProblemPanelVisible),
       active: isProblemPanelVisible
-    },
-    {
-      title: "AI Assistant",
-      component: (
-        <div className="playground-sidebar-ai-badge-container">
-          <div className="playground-sidebar-ai-badge-wrapper">
-            <IoChatbubbleEllipsesOutline size={24} />
-            <div className="playground-sidebar-ai-badge-text">
-              AI
-            </div>
-          </div>
-        </div>
-      ),
-      onClick: () => setAIChatOpen(!isAIChatOpen),
-      active: isAIChatOpen
     },
     { 
       title: "Fullscreen", 

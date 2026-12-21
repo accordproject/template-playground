@@ -10,6 +10,7 @@ import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
 import "./styles/App.css";
 import { colors } from './utils/theme';
+import { loadConfigFromLocalStorage } from "./ai-assistant/configHydration";
 
 const LearnNow = lazy(() => import("./pages/LearnNow"));
 const MainContainer = lazy(() => import("./pages/MainContainer"));
@@ -57,6 +58,7 @@ const App = () => {
       }
     };
     void initializeApp();
+    void loadConfigFromLocalStorage().catch(console.warn);
   }, [init, loadFromLink, searchParams, navigate]);
 
   useEffect(() => {
