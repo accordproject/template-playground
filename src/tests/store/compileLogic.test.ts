@@ -314,6 +314,24 @@ describe('useAppStore - overlapping compileLogic runs', () => {
     expect(state.isCompiling).toBe(false);
   });
 
+  it('drops a compile still running when its logic is discarded', async () => {
+    const compileA = deferred<Compiled>();
+    builds = { 'model A': Promise.resolve(templateOf('model A')) };
+    compiles = { 'model A': compileA.promise };
+
+    const runA = useAppStore.getState().compileLogic();
+    await vi.waitFor(() => expect(TemplateArchiveProcessor).toHaveBeenCalledTimes(1));
+    useAppStore.getState().discardCompiledLogic();
+    compileA.resolve(compiledAs('FromDiscardedLogic'));
+    await runA;
+
+    const state = useAppStore.getState();
+    expect(state.logicTs).toBe('');
+    expect(state.compiledLogicJs).toBeNull();
+    expect(state.compilationErrors).toEqual([]);
+    expect(state.isCompiling).toBe(false);
+  });
+
   it('does not build for a compile cancelled while the engine loads', async () => {
     useAppStore.setState({ rebuild: vi.fn().mockResolvedValue(undefined) });
     localStorage.setItem('hasVisitedLogicTour', 'true');
