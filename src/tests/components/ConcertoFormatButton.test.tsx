@@ -9,6 +9,7 @@ const hoisted = vi.hoisted(() => ({
     editorModelCto: "namespace org.example\nasset Sample identified by sampleId {\no String sampleId\n}",
     setEditorModelCto: vi.fn(),
     setModelCto: vi.fn().mockResolvedValue(undefined),
+    textColor: "#ffffff",
   },
 }));
 
@@ -20,7 +21,8 @@ vi.mock("../../utils/formatConcertoModel", () => ({
   formatConcertoModel: vi.fn(),
 }));
 
-vi.mock("antd", () => ({
+vi.mock("antd", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("antd")>()),
   message: {
     error: vi.fn(),
   },
@@ -55,5 +57,20 @@ describe("ConcertoFormatButton", () => {
     expect(hoisted.storeState.setModelCto).not.toHaveBeenCalled();
     expect(message.error).toHaveBeenCalledWith("Fix Concerto syntax errors before formatting.");
   });
-});
 
+  it("is disabled when the panel is collapsed", () => {
+    render(<ConcertoFormatButton disabled />);
+    expect(screen.getByRole("button", { name: /format concerto/i })).toBeDisabled();
+  });
+
+  it("is disabled when the model is empty", () => {
+    hoisted.storeState.editorModelCto = "   ";
+    render(<ConcertoFormatButton />);
+    expect(screen.getByRole("button", { name: /format concerto/i })).toBeDisabled();
+  });
+
+  it("uses the app text colour so the icon is visible in dark mode", () => {
+    render(<ConcertoFormatButton />);
+    expect(screen.getByRole("button", { name: /format concerto/i })).toHaveStyle({ color: "#ffffff" });
+  });
+});
