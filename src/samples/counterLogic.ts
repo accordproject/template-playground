@@ -11,17 +11,20 @@
 export const NAME = 'Counter Contract (with Logic)';
 
 export const MODEL = `namespace org.acme.counter@1.0.0
+
+import org.accordproject.runtime@0.2.0.{Request,Response,State} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto
+
 @template
 concept CounterContract {
   o String owner
   o Integer maxCount
 }
 
-transaction CounterRequest {
+transaction CounterRequest extends Request {
   o Integer increment
 }
 
-transaction CounterResponse {
+transaction CounterResponse extends Response {
   o String message
   o Integer newCount
 }
@@ -31,7 +34,7 @@ event CounterUpdated {
   o Integer nextCount
 }
 
-asset CounterState identified by stateId {
+asset CounterState extends State {
   o String stateId
   o Integer count
   o String owner

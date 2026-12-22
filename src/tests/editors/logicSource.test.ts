@@ -12,6 +12,26 @@ import * as employment from '../../samples/employmentOffer';
 import * as helloworld from '../../samples/helloworld';
 import * as perishable from '../../samples/perishableGoods';
 
+/** A state asset with its own identifying field, as `identified by` declares it. */
+const IDENTIFIED_STATE_MODEL = `namespace org.example.identified@1.0.0
+
+@template
+concept PingContract {
+  o String owner
+}
+
+transaction PingRequest {
+}
+
+transaction PingResponse {
+  o String message
+}
+
+asset PingState identified by stateId {
+  o String stateId
+  o Integer count
+}`;
+
 describe('describeLogicModel', () => {
   it('finds the template concept, request/response transactions and state asset', () => {
     const model = describeLogicModel(counter.MODEL);
@@ -20,10 +40,15 @@ describe('describeLogicModel', () => {
     expect(model?.request?.fqn).toBe('org.acme.counter@1.0.0.CounterRequest');
     expect(model?.response?.fqn).toBe('org.acme.counter@1.0.0.CounterResponse');
     expect(model?.state?.name).toBe('CounterState');
-    expect(model?.state?.identifier).toBe('stateId');
     // System properties ($timestamp, $identifier) are not listed as fields.
     expect(model?.response?.fields.map((f) => f.name)).toEqual(['message', 'newCount']);
     expect(model?.state?.fields.map((f) => f.name)).toEqual(['stateId', 'count', 'owner']);
+  });
+
+  it('reads the identifying field of a state declared `identified by`', () => {
+    const model = describeLogicModel(IDENTIFIED_STATE_MODEL);
+    expect(model?.state?.identifier).toBe('stateId');
+    expect(model?.state?.fields.map((f) => f.name)).toEqual(['stateId', 'count']);
   });
 
   it('parses a model with unresolved imports (syntax only)', () => {
@@ -63,13 +88,20 @@ describe('describeLogicModel', () => {
 });
 
 describe('scaffoldFromModel', () => {
+  it('sets the identifying field of a state declared `identified by`', () => {
+    const src = scaffoldFromModel(describeLogicModel(IDENTIFIED_STATE_MODEL));
+    expect(src).toContain("$class: 'org.example.identified@1.0.0.PingState'");
+    expect(src).toContain("stateId: 'contract-state'");
+    expect(src.match(/stateId:/g)).toHaveLength(1);
+    expect(src).toContain('count: 0,');
+  });
+
   it('builds init() and trigger() with the model’s $class names and required fields', () => {
     const src = scaffoldFromModel(describeLogicModel(counter.MODEL));
     expect(src).toContain("import type { ICounterContract, ICounterRequest } from './generated/org.acme.counter@1.0.0';");
     expect(src).toContain('class ContractLogic extends TemplateLogic<any>');
     expect(src).toContain('async init(data: ICounterContract)');
     expect(src).toContain("$class: 'org.acme.counter@1.0.0.CounterState'");
-    expect(src).toContain("stateId: 'contract-state'");
     expect(src).toContain('count: 0,');
     expect(src).toContain("owner: '',");
     expect(src).toContain('async trigger(data: ICounterContract, request: ICounterRequest, state: any)');
