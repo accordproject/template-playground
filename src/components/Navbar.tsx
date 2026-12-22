@@ -206,7 +206,7 @@ function Navbar() {
   const screens = useBreakpoint();
   const location = useLocation();
 
-  const { samples, loadSample, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs } =
+  const { samples, loadSample, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs, requestJson } =
     useStoreWithEqualityFn(
       useAppStore,
       (state) => ({
@@ -217,6 +217,7 @@ function Navbar() {
         editorModelCto: state.editorModelCto,
         editorAgreementData: state.editorAgreementData,
         editorLogicTs: state.editorLogicTs,
+        requestJson: state.requestJson,
       }),
       shallow
     );
@@ -237,7 +238,7 @@ function Navbar() {
     (name: string) => {
       const currentSample = samples.find((s) => s.NAME === sampleName);
       const hasUnsavedChanges = hasUnsavedTemplateChanges(
-        { editorValue, editorModelCto, editorAgreementData, editorLogicTs },
+        { editorValue, editorModelCto, editorAgreementData, editorLogicTs, requestJson },
         currentSample
       );
 
@@ -246,7 +247,7 @@ function Navbar() {
           title: "Load Sample Template",
           icon: <ExclamationCircleOutlined />,
           content:
-            "Loading a new sample will replace your current Concerto Model, TemplateMark, JSON Data, and Logic. Any unsaved changes will be lost. Do you want to continue?",
+            "Loading a new sample will replace your current Concerto Model, TemplateMark, JSON Data, Logic, and Request JSON. Any unsaved changes will be lost. Do you want to continue?",
           okText: "Continue",
           cancelText: "Cancel",
           maskClosable: true,
@@ -266,7 +267,7 @@ function Navbar() {
         void performLoadSample(name);
       }
     },
-    [performLoadSample, samples, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs]
+    [performLoadSample, samples, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs, requestJson]
   );
 
   const props = useSpring({

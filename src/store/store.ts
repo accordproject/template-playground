@@ -20,6 +20,7 @@ import type {
   TriggerResponse,
 } from "../ai-assistant/llmProviders";
 import { validateBeforeRebuild } from "../utils/validators";
+import { requestJsonForSample } from "../utils/templateChanges";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox } from "./rebuildSandbox";
@@ -945,8 +946,7 @@ const useAppStore = create<AppState>()(
           if (sample) {
             const logicTs = sample.LOGIC ?? "";
             const hasLogic = !!sample.LOGIC;
-            const defaultRequest = '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}';
-            const requestJson = sample.REQUEST ? JSON.stringify(sample.REQUEST, null, 2) : defaultRequest;
+            const requestJson = requestJsonForSample(sample);
             invalidateCompilations();
             set(() => ({
               ...TEMPLATE_CACHE_RESET,

@@ -7,6 +7,7 @@ import useAppStore from '../../../store/store';
 import { START, START_BLANK, START_SAMPLES, sampleNameFor } from '../../../components/designV2/constants';
 import { FIRST_STEP, STEPS } from '../../../types/designV2.types';
 import { SAMPLES } from '../../../samples';
+import { requestJsonForSample } from '../../../utils/templateChanges';
 import * as playground from '../../../samples/playground';
 
 /**
@@ -61,6 +62,7 @@ describe('StartView', () => {
       editorModelCto: playground.MODEL,
       editorAgreementData: JSON.stringify(playground.DATA, null, 2),
       editorLogicTs: '',
+      requestJson: requestJsonForSample(),
     });
     useDesignV2Store.setState({ view: FIRST_STEP, selectedTemplate: null });
   });
@@ -161,6 +163,27 @@ describe('StartView', () => {
     }
   );
 
+  it('keeps an edited simulation request when switching is canceled', async () => {
+    const current = SAMPLES.find((sample) => sample.NAME === START_SAMPLES[0].sampleName)!;
+    const editedRequest = '{"edited":true}';
+    useAppStore.setState({
+      sampleName: current.NAME,
+      editorValue: current.TEMPLATE,
+      editorModelCto: current.MODEL,
+      editorAgreementData: JSON.stringify(current.DATA, null, 2),
+      editorLogicTs: current.LOGIC ?? '',
+      requestJson: editedRequest,
+    });
+    render(<StartView />);
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(START_SAMPLES[1].name) }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(loadSample).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: START.confirmSwitch.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(useAppStore.getState().requestJson).toBe(editedRequest);
+    expect(loadSample).not.toHaveBeenCalled();
+  });
+
   it('keeps dirty editor sources when switching templates is canceled', async () => {
     useAppStore.setState({ editorValue: `${playground.TEMPLATE}\nAn unsaved edit` });
     render(<StartView />);
@@ -212,6 +235,7 @@ describe('StartView', () => {
       editorModelCto: currentSample.MODEL,
       editorAgreementData: JSON.stringify(currentSample.DATA, null, 2),
       editorLogicTs: currentSample.LOGIC ?? '',
+      requestJson: requestJsonForSample(currentSample),
     });
     render(<StartView />);
 
