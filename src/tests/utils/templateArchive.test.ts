@@ -386,7 +386,7 @@ describe("templateSlug", () => {
 });
 
 describe("templateFromContent (the store's runnable template)", () => {
-  it("builds a cicero Template from the editors' parts, with the bundled models and the logic", async () => {
+  it("builds a cicero Template from the editors' parts, with only imported bundled models and the logic", async () => {
     const template = await templateFromContent(
       { templateMarkdown: blank.TEMPLATE, modelCto: blank.MODEL, logicTs: "export default class L {}" },
       "My Template",
@@ -397,8 +397,22 @@ describe("templateFromContent (the store's runnable template)", () => {
     expect(template.getTemplate()).toBe(blank.TEMPLATE);
     expect((template.getTemplateModel() as { getName(): string }).getName()).toBe("NewTemplate");
     const modelNames = (template.getModelManager().getModels() as { name: string }[]).map((m) => m.name);
-    expect(modelNames).toEqual(expect.arrayContaining(["model.cto", ...BUNDLED_MODELS.map((m) => m.fileName)]));
+    expect(modelNames).toEqual(["model.cto"]);
     expect(template.hasLogic()).toBe(true);
+  }, TIMEOUT);
+
+  it("loads only the bundled models transitively imported by model.cto", async () => {
+    const template = await templateFromContent(
+      { templateMarkdown: perishable.TEMPLATE, modelCto: perishable.MODEL, logicTs: perishable.LOGIC },
+      "Perishable Goods",
+    );
+    const modelNames = (template.getModelManager().getModels() as { name: string }[]).map((m) => m.name);
+    expect(modelNames).toContain("model.cto");
+    expect(modelNames).toContain("@models.accordproject.org.accordproject.contract@0.2.0.cto");
+    expect(modelNames).toContain("@models.accordproject.org.accordproject.runtime@0.2.0.cto");
+    expect(modelNames).not.toContain("@models.accordproject.org.signature.signature@0.3.0.cto");
+    expect(modelNames).not.toContain("@models.accordproject.org.docusign.connect@0.4.0.cto");
+    expect(modelNames.length).toBeLessThan(BUNDLED_MODELS.length + 1);
   }, TIMEOUT);
 
   it("has no logic for a template without logic", async () => {

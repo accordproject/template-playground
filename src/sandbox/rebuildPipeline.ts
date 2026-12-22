@@ -34,7 +34,7 @@ export async function generateCiceroMark(
    * offline:true, any namespace not in the bundle will fail validation
    * rather than triggering a network fetch.
    */
-  loadBundledModels(modelManager);
+  loadBundledModels(modelManager, model);
   modelManager.addCTOModel(model, undefined, true);
   // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
   const engine = new TemplateMarkInterpreter(modelManager as any, {});
