@@ -177,7 +177,8 @@ interface AppState {
    * logic as edited instead.
    */
   generateShareableLink: (fresh?: { agreementHtml?: string; logicTs: string }) => string;
-  loadFromLink: (compressedData: string) => Promise<void>;
+  /** Loads a share link; resolves true once it loaded, false if it was rejected (the error is set). */
+  loadFromLink: (compressedData: string) => Promise<boolean>;
   /**
    * Replaces the whole template with imported content (a `.cta`, a library
    * template). Throws on failure, so the caller can show the reason.
@@ -332,6 +333,12 @@ interface AppState {
    * persisted copies).
    */
   resetExecution: () => void;
+  /**
+   * Puts back an execution chain saved before a reload (see utils/appUpdate),
+   * as a page refresh would: the step at `selectedIndex` is shown, and the
+   * chain is persisted again.
+   */
+  restoreExecutionChain: (chain: ChainStep[], selectedIndex: number) => void;
 
   /**
    * The full execution history for a stateful template: index 0 is the Init
@@ -818,6 +825,13 @@ const useAppStore = create<AppState>()(
           });
           persistChain([]);
         },
+        restoreExecutionChain: (chain: ChainStep[], selectedIndex: number) => {
+          if (chain.length === 0) return;
+          const index = Math.min(Math.max(selectedIndex, 0), chain.length - 1);
+          set({ executionChain: chain, selectedChainIndex: index, isContractInitialized: true });
+          syncChainDisplay(chain[index]);
+          persistChain(chain);
+        },
         lastExecutionEngine: null,
 
         executionChain: initialChain,
@@ -1136,7 +1150,8 @@ const useAppStore = create<AppState>()(
           try {
             const { templateMarkdown, modelCto, data, agreementHtml, logicTs, requestJson } =
               decompress(compressedData);
-            if (!templateMarkdown || !modelCto || !data) {
+            // An empty source is valid work, so only a missing one makes the link invalid.
+            if (typeof templateMarkdown !== "string" || typeof modelCto !== "string" || typeof data !== "string") {
               throw new Error("Invalid share link data");
             }
             await get().loadImportedTemplate({
@@ -1148,6 +1163,7 @@ const useAppStore = create<AppState>()(
               agreementHtml,
               ...(typeof requestJson === "string" ? { requestJson } : {}),
             });
+            return true;
           } catch (error) {
             set(() => ({
               error:
@@ -1155,6 +1171,7 @@ const useAppStore = create<AppState>()(
                 (error instanceof Error ? error.message : "Unknown error"),
               isProblemPanelVisible: true,
             }));
+            return false;
           }
         },
         loadImportedTemplate: async ({

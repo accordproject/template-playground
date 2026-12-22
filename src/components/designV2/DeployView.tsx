@@ -17,6 +17,7 @@ import { pendingLogic } from "../../editors/logicSource";
 import { archiveFileName, buildExportArchive, checkExportJson, exportTemplateFiles } from "../../utils/templateArchive";
 import { canSaveToFolder, pickFolder, writeTemplateFiles } from "../../utils/saveToFolder";
 import { downloadBlob, downloadMarkdown } from "../../utils/download";
+import { useLoadFailure } from "../../utils/loadFailure";
 import { DEPLOY, type DeployCard } from "./constants";
 
 const ICONS: Record<DeployCard["icon"], JSX.Element> = {
@@ -67,6 +68,7 @@ const copyWhenReady = async (text: Promise<string>) => {
 /** Step 7: Deploy — what to do with the agreement and the template, one card per option. */
 export const DeployView = () => {
   const [working, setWorking] = useState<string | null>(null);
+  const reportLoadFailure = useLoadFailure();
 
   const runAction = async (card: DeployCard): Promise<Outcome | void> => {
     const { renderAgreement, generateShareableLink, requestJson, templateMarkdown, modelCto, data, editorLogicTs, sampleName } =
@@ -177,7 +179,8 @@ export const DeployView = () => {
       else if (outcome?.success) void message.success(outcome.success, 8);
       else if (card.done) void message.success(card.done);
     } catch (error) {
-      void message.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
+      // The PDF and .cta exports load their code on first use; after a deploy it can be gone.
+      if (!reportLoadFailure(error)) void message.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
     } finally {
       setWorking(null);
     }

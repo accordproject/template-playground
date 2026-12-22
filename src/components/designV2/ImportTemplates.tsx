@@ -3,6 +3,8 @@ import { Button, Checkbox, Empty, Input, List, Modal, Select, Space, Spin, Tag, 
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { readTemplateArchive, type ImportedTemplate } from "../../utils/templateArchive";
+import { APP_OFFLINE, APP_RECONNECTED, APP_UPDATED } from "../../utils/appUpdate";
+import { useLoadFailure } from "../../utils/loadFailure";
 import {
   EMPTY_FILTER,
   LIBRARIES,
@@ -31,6 +33,7 @@ const useImportTemplate = () => {
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
   const goNext = useDesignV2Store((s) => s.goNext);
   const [modal, modalContext] = Modal.useModal();
+  const reportLoadFailure = useLoadFailure();
   const [busy, setBusy] = useState(false);
   // Bumped by cancel(): an import that finishes after that must not touch the store or navigate.
   const generation = useRef(0);
@@ -106,13 +109,15 @@ const useImportTemplate = () => {
         goNext();
         return true;
       } catch (error) {
-        if (mine === generation.current) void message.error(IMPORT.failed(errorText(error)));
+        if (mine !== generation.current) return false;
+        // Reading an archive loads its code on first use; after a deploy it can be gone.
+        if (!reportLoadFailure(error)) void message.error(IMPORT.failed(errorText(error)));
         return false;
       } finally {
         if (mine === generation.current) setBusy(false);
       }
     },
-    [confirmReplacement, loadImportedTemplate, selectTemplate, goNext]
+    [confirmReplacement, loadImportedTemplate, selectTemplate, goNext, reportLoadFailure]
   );
   return { run, busy, cancel, modalContext };
 };
@@ -131,6 +136,7 @@ interface LibraryModalProps {
 const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
   const library = LIBRARIES[0];
   const { run, busy, cancel, modalContext } = useImportTemplate();
+  const reportLoadFailure = useLoadFailure();
   const close = () => {
     cancel();
     onClose();
@@ -146,11 +152,17 @@ const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
     setLoadError(null);
     fetchLibraryIndex(library)
       .then((list) => !cancelled && setTemplates(list))
-      .catch((error: unknown) => !cancelled && setLoadError(errorText(error)));
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        // The list loads its parser on first use; after a deploy it can be gone.
+        const kind = reportLoadFailure(error, { toast: false });
+        const reasons = { updated: APP_UPDATED.reason, offline: APP_OFFLINE.reason, reconnected: APP_RECONNECTED.reason };
+        setLoadError(kind ? reasons[kind] : errorText(error));
+      });
     return () => {
       cancelled = true;
     };
-  }, [open, templates, library]);
+  }, [open, templates, library, reportLoadFailure]);
 
   const tags = useMemo(() => libraryTags((templates ?? []).filter((t) => !t.archived)), [templates]);
   const shown = useMemo(() => filterTemplates(templates ?? [], filter), [templates, filter]);
