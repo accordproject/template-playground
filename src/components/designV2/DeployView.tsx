@@ -96,6 +96,8 @@ export const DeployView = () => {
     // While the template has an error the last rendered agreement is stale; don't export it as current.
     // Export the logic as edited, not as last compiled; an empty editor means no logic.
     const logicTs = pendingLogic(editorLogicTs) ?? "";
+    // A request is input for the logic. Templates without logic must not export the Counter default.
+    const exportRequestJson = logicTs.trim() ? requestJson : undefined;
     switch (card.action) {
       case "share": {
         /*
@@ -128,7 +130,7 @@ export const DeployView = () => {
       }
       case "vscode": {
         const folderName = archiveFileName(sampleName).replace(/\.cta$/, "");
-        const content = { templateMarkdown, modelCto, data, logicTs, requestJson };
+        const content = { templateMarkdown, modelCto, data, logicTs, requestJson: exportRequestJson };
         // Before the picker, so malformed JSON is reported before a folder is chosen.
         checkExportJson(content);
         if (!canSaveToFolder()) {
@@ -156,7 +158,7 @@ export const DeployView = () => {
         return { success: DEPLOY.folderSaved(`${parent.name}/${saved.split("/").pop() ?? saved}`) };
       }
       case "archive": {
-        const bytes = unchanged(await buildExportArchive({ templateMarkdown, modelCto, data, logicTs, requestJson }, sampleName));
+        const bytes = unchanged(await buildExportArchive({ templateMarkdown, modelCto, data, logicTs, requestJson: exportRequestJson }, sampleName));
         return downloadBlob(new Blob([bytes as BlobPart], { type: "application/octet-stream" }), archiveFileName(sampleName));
       }
       case "markdown": {
