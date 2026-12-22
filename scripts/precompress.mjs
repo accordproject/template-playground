@@ -29,13 +29,14 @@ const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
 
 const dir = process.argv[2] ?? "dist/assets";
-const files = (await readdir(dir)).filter((f) => /\.(js|css)$/.test(f));
+const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+const files = entries.filter((entry) => entry.isFile() && /\.(js|css)$/.test(entry.name));
 
 let raw = 0;
 let br = 0;
 await Promise.all(
   files.map(async (file) => {
-    const path = join(dir, file);
+    const path = join(file.parentPath, file.name);
     const source = await readFile(path);
     const [brBody, gzBody] = await Promise.all([
       brotli(source, {
