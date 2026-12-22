@@ -3,6 +3,7 @@ import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFi
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { STEPS, type DesignV2View } from "../../types/designV2.types";
+import ThemeToggle from "../ThemeToggle";
 import { HEADER, URLS } from "./constants";
 
 const externalLink = (label: string, href: string) => (
@@ -84,6 +85,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
         </div>
         <div className="nd-spacer" />
         <div className="nd-header-actions">
+          <ThemeToggle />
           <Button
             type="text"
             size="small"
