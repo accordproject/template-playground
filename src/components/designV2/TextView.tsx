@@ -7,6 +7,7 @@ import {
   type MarkdownEditorCommands,
 } from "../../contexts/MarkdownEditorContext";
 import HelpRail, { HelpRailReopen, type ChecklistItem } from "./HelpRail";
+import { errorPane } from "./ModelDataView";
 import PreviewToggle from "./PreviewToggle";
 import PreviewPane from "./PreviewPane";
 import useDesignV2Store from "../../store/designV2Store";
@@ -65,7 +66,15 @@ export const TextView = () => {
     }
   };
 
-  const checklist: ChecklistItem[] = [{ label: TEXT.help.checks.renders, tone: error ? "error" : "done" }];
+  const failing = errorPane(error);
+  const textError = failing === "text" ? error : undefined;
+  const blockedByDataOrModel = Boolean(error && failing !== "text");
+
+  const checklist: ChecklistItem[] = [
+    blockedByDataOrModel
+      ? { label: TEXT.help.checks.renders, tone: "todo", tag: TEXT.help.checks.needsData }
+      : { label: TEXT.help.checks.renders, tone: textError ? "error" : "done" },
+  ];
 
   return (
     <MarkdownEditorProvider>
@@ -96,8 +105,10 @@ export const TextView = () => {
               <TemplateMarkdown />
             </div>
             <div className="nd-editor-card-foot" role="status">
-              {error ? (
-                <span className="nd-status-err" title={error}>{TEXT.error}</span>
+              {textError ? (
+                <span className="nd-status-err" title={textError}>{TEXT.error}</span>
+              ) : blockedByDataOrModel ? (
+                <span className="nd-status-pending">{TEXT.notChecked}</span>
               ) : (
                 <span className="nd-status-ok">{TEXT.ok}</span>
               )}
