@@ -102,5 +102,25 @@ describe("useAppStore loadFromLink", () => {
     const state = useAppStore.getState();
     expect(state.sampleName).toBe("Hello World (imported)");
     expect(state.importedData).toBe('{"name":"Ana"}');
+    expect(state.importedBaseline).toEqual({
+      editorValue: "Hi {{name}}",
+      editorModelCto: "namespace org.acme.hello@1.0.0",
+      editorAgreementData: '{"name":"Ana"}',
+      editorLogicTs: "",
+    });
+  });
+
+  it("clears importedBaseline when a bundled sample is loaded", async () => {
+    useAppStore.setState({ rebuild: vi.fn() });
+    await useAppStore.getState().loadImportedTemplate({
+      name: "Imported",
+      templateMarkdown: "Hi {{name}}",
+      modelCto: "namespace org.acme.hello@1.0.0",
+      data: '{"name":"Ana"}',
+    });
+    expect(useAppStore.getState().importedBaseline).not.toBeNull();
+
+    await useAppStore.getState().loadSample(useAppStore.getState().samples[0].NAME);
+    expect(useAppStore.getState().importedBaseline).toBeNull();
   });
 });
