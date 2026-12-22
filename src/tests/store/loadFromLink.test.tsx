@@ -103,4 +103,39 @@ describe("useAppStore loadFromLink", () => {
     expect(state.sampleName).toBe("Hello World (imported)");
     expect(state.importedData).toBe('{"name":"Ana"}');
   });
+
+  it("remembers every imported file for reset, and forgets them when a sample is loaded", async () => {
+    useAppStore.setState({ rebuild: vi.fn(), compileLogic: vi.fn() });
+    const files = {
+      templateMarkdown: "Hi {{name}}",
+      modelCto: "namespace org.acme.hello@1.0.0",
+      data: '{"name":"Ana"}',
+    };
+
+    await useAppStore.getState().loadImportedTemplate({ name: "Mine", ...files, logicTs: "class Mine {}" });
+    expect(useAppStore.getState()).toMatchObject({
+      importedTemplateMarkdown: files.templateMarkdown,
+      importedModelCto: files.modelCto,
+      importedData: files.data,
+      importedLogicTs: "class Mine {}",
+    });
+
+    // The next import has no logic: none of the previous one's may survive.
+    await useAppStore.getState().loadImportedTemplate({ name: "Other", ...files });
+    expect(useAppStore.getState().importedLogicTs).toBe("");
+
+    // Editing does not move the originals.
+    useAppStore.getState().setEditorValue("changed");
+    useAppStore.getState().setEditorModelCto("changed");
+    expect(useAppStore.getState().importedTemplateMarkdown).toBe(files.templateMarkdown);
+    expect(useAppStore.getState().importedModelCto).toBe(files.modelCto);
+
+    await useAppStore.getState().loadSample(useAppStore.getState().samples[0].NAME);
+    expect(useAppStore.getState()).toMatchObject({
+      importedTemplateMarkdown: null,
+      importedModelCto: null,
+      importedData: null,
+      importedLogicTs: null,
+    });
+  });
 });
