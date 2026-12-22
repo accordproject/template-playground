@@ -35,6 +35,49 @@ describe("ObligationsList", () => {
     expect(screen.getByTestId("json-editor")).toHaveTextContent('[{"missing": "class"}]');
   });
 
+  it.each([
+    ["JPY", 1234, "JPY 1,234"],
+    ["USD", 1.23, "USD 1.23"],
+    ["KWD", 0.001, "KWD 0.001"],
+    ["BHD", 1.234, "BHD 1.234"],
+    ["CLF", 1.2345, "CLF 1.2345"],
+    ["JPY", 0, "JPY 0"],
+    ["USD", 0, "USD 0.00"],
+    ["KWD", 0, "KWD 0.000"],
+    ["CLF", 0, "CLF 0.0000"],
+    ["JPY", -123, "JPY -123"],
+    ["USD", -0.01, "USD -0.01"],
+    ["KWD", -0.001, "KWD -0.001"],
+    ["CLF", -0.0001, "CLF -0.0001"],
+    ["BHD", 1234.567, "BHD 1,234.567"],
+    ["KWD", 1.2349, "KWD 1.235"],
+  ])("formats %s amount %s using currency precision", (currencyCode, doubleValue, expected) => {
+    const eventsJson = JSON.stringify([{
+      $class: "org.example@1.0.0.PaymentRecorded",
+      amount: {
+        $class: "org.accordproject.money@0.3.0.MonetaryAmount",
+        currencyCode,
+        doubleValue,
+      },
+    }]);
+
+    render(<ObligationsList eventsJson={eventsJson} />);
+
+    expect(screen.getByText(expected)).toBeInTheDocument();
+    expect(screen.queryByTestId("json-editor")).not.toBeInTheDocument();
+  });
+
+  it.each(["ZZZ", "not-a-currency"])("still renders an unrecognized currency code %s", (currencyCode) => {
+    const eventsJson = JSON.stringify([{
+      $class: "org.example@1.0.0.PaymentRecorded",
+      amount: { currencyCode, doubleValue: 1.23 },
+    }]);
+
+    render(<ObligationsList eventsJson={eventsJson} />);
+
+    expect(screen.getByText(`${currencyCode} 1.23`)).toBeInTheDocument();
+  });
+
   it("renders an obligation correctly", () => {
     const obligationJson = JSON.stringify([
       {
