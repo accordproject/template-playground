@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import DesignV2Layout from '../../../components/designV2/DesignV2Layout';
 import { DEFAULT_TEMPLATE } from '../../../components/designV2/usePickTemplate';
-import { FOOTER, HEADER, HELP_RAIL, PREVIEW, RAIL, START_SAMPLES, URLS, WELCOME, sampleNameFor } from '../../../components/designV2/constants';
+import { FOOTER, HEADER, HELP_RAIL, PREVIEW, RAIL, START, START_SAMPLES, URLS, WELCOME, sampleNameFor } from '../../../components/designV2/constants';
 import useAppStore, { SHARED_TEMPLATE_NAME } from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
 import { FIRST_STEP, STEP_ID } from '../../../types/designV2.types';
@@ -201,6 +201,48 @@ describe('DesignV2Layout — Start building', () => {
     expect(link).toHaveAttribute('href', URLS.vscodeTutorial);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+});
+
+describe('DesignV2Layout — returning from Classic on a step', () => {
+  const loadSample = vi.fn().mockResolvedValue(undefined);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAppStore.setState({
+      loadSample,
+      sampleName: playground.NAME,
+      editorValue: playground.TEMPLATE,
+      editorModelCto: playground.MODEL,
+      editorAgreementData: JSON.stringify(playground.DATA, null, 2),
+      editorLogicTs: '',
+    });
+    useDesignV2Store.setState({ view: STEP_ID.text, selectedTemplate: START_SAMPLES[0].name });
+  });
+
+  it('syncs the gallery selection to the sample loaded in Classic without reloading it', () => {
+    const loadedInClassic = START_SAMPLES[1];
+    useAppStore.setState({ sampleName: loadedInClassic.sampleName, editorValue: 'Edited in classic' });
+    renderLayout();
+
+    expect(useDesignV2Store.getState().selectedTemplate).toBe(loadedInClassic.name);
+    expect(useAppStore.getState().editorValue).toBe('Edited in classic');
+    expect(loadSample).not.toHaveBeenCalled();
+  });
+
+  it('marks the loaded template as current and opens it without reloading', () => {
+    const loadedInClassic = START_SAMPLES[1];
+    useAppStore.setState({ sampleName: loadedInClassic.sampleName, editorValue: 'Edited in classic' });
+    useDesignV2Store.setState({ view: FIRST_STEP });
+    renderLayout();
+
+    const card = screen.getByRole('article', { name: loadedInClassic.name });
+    expect(card).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(loadedInClassic.name) }));
+
+    expect(loadSample).not.toHaveBeenCalled();
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+    expect(useAppStore.getState().editorValue).toBe('Edited in classic');
   });
 });
 

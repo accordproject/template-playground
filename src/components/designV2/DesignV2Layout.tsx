@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ConfigProvider, message } from "antd";
 import useDesignV2Store from "../../store/designV2Store";
 import useAppStore, { SHARED_TEMPLATE_NAME } from "../../store/store";
@@ -16,6 +16,10 @@ import { FOOTER } from "./constants";
 import { useWebMcpTools } from "../../webmcp";
 import { FIRST_STEP, STEPS, STEP_ID, type DesignV2View } from "../../types/designV2.types";
 import "./DesignV2Layout.css";
+
+/** The gallery card name for the sample loaded in the app store, or the sample's own name. */
+const currentTemplateFor = (sampleName: string) =>
+  sampleName === SHARED_TEMPLATE_NAME ? SHARED_TEMPLATE_NAME : cardNameFor(sampleName);
 
 /**
  * DesignV2Layout
@@ -72,9 +76,7 @@ const DesignV2Layout = () => {
    */
   const handleStart = () => {
     const app = useAppStore.getState();
-    const currentTemplate = app.sampleName === SHARED_TEMPLATE_NAME
-      ? SHARED_TEMPLATE_NAME
-      : cardNameFor(app.sampleName);
+    const currentTemplate = currentTemplateFor(app.sampleName);
     if (selectedTemplate && selectedTemplate !== currentTemplate) {
       // The classic playground can load a different sample while this layout
       // is hidden. Keep the current work, but update the gallery selection to
@@ -87,6 +89,20 @@ const DesignV2Layout = () => {
     }
     start();
   };
+
+  /**
+   * The classic playground can load another sample while this layout is
+   * hidden. If the flow is already on a step when the layout mounts again,
+   * sync the gallery selection to the sample actually loaded, without
+   * reloading it (which would discard edits). On the welcome step, handleStart
+   * does this when the user starts.
+   */
+  useEffect(() => {
+    const design = useDesignV2Store.getState();
+    if (design.view === "welcome") return;
+    const currentTemplate = currentTemplateFor(useAppStore.getState().sampleName);
+    if (design.selectedTemplate !== currentTemplate) design.selectTemplate(currentTemplate);
+  }, []);
 
   /** Steps the flow passes over: Simulate, while the template has no logic. */
   const hasLogic = usePendingLogic() !== null;
