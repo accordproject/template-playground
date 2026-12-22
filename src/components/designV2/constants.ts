@@ -86,6 +86,21 @@ export const HEADER = {
   },
 } as const;
 
+/** The header's list of keyboard shortcuts (see useDesignV2Shortcuts.ts). */
+export const SHORTCUTS = {
+  button: "Shortcuts",
+  title: "Keyboard shortcuts",
+  modifier: "Alt+",
+  macModifier: "⌥",
+  list: (modifier: string, steps: number) => [
+    { label: "Open a step", keys: [`${modifier}1 – ${modifier}${steps}`] },
+    { label: "Previous / next step", keys: [`${modifier}←`, `${modifier}→`] },
+    { label: "Write / Preview on Text and Data", keys: [`${modifier}P`] },
+  ],
+  /** Mac only: Option+arrow already moves by word, so it is left to the editor. */
+  macNote: "While typing, ⌥← and ⌥→ still move by word.",
+} as const;
+
 export const FOOTER = {
   noProblems: "✓ no problems",
   /** Problems pill while the app store reports an error; the full message follows it. */

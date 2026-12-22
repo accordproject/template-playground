@@ -4,6 +4,7 @@ import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { STEPS, type DesignV2View } from "../../types/designV2.types";
 import { HEADER, URLS } from "./constants";
+import ShortcutsPopover from "./ShortcutsPopover";
 
 const externalLink = (label: string, href: string) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
@@ -84,6 +85,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
         </div>
         <div className="nd-spacer" />
         <div className="nd-header-actions">
+          {showChrome && <ShortcutsPopover />}
           <Button
             type="text"
             size="small"
