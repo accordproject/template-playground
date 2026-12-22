@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button, Dropdown, Modal, Tabs, message, type MenuProps } from "antd";
 import JSONEditor from "../../editors/JSONEditor";
 import ObligationsList from "../ObligationsList";
@@ -8,6 +8,7 @@ import { usePendingLogic } from "./useCompileOnArrival";
 import { STEP_ID } from "../../types/designV2.types";
 import { SIMULATE } from "./constants";
 import { pretty, runStats, runSummary } from "./simulateRuns";
+import { parseExecutionInputs } from "../../utils/executionInputs";
 
 /*
  * Step 5: Simulate.
@@ -192,6 +193,7 @@ const SimulateView = () => {
   const initContract = useAppStore((s) => s.initContract);
   const resetExecution = useAppStore((s) => s.resetExecution);
   const triggerContract = useAppStore((s) => s.triggerContract);
+  const data = useAppStore((s) => s.data);
 
   const selectedRunId = useDesignV2Store((s) => s.selectedRunId);
   const selectRun = useDesignV2Store((s) => s.selectRun);
@@ -205,6 +207,8 @@ const SimulateView = () => {
   const stats = runStats(history);
   const selected = history.find((run) => run.id === selectedRunId) ?? history[history.length - 1] ?? null;
   const canSend = !isTemplateStateful || isContractInitialized;
+  // The same check the store makes before init() and trigger(): invalid data stops both
+  const dataInvalid = useMemo(() => Boolean(parseExecutionInputs({ data }).failed), [data]);
   const triggerRuns = history.filter((run) => run.method === "trigger");
   const lastTrigger = triggerRuns[triggerRuns.length - 1];
 
@@ -266,8 +270,8 @@ const SimulateView = () => {
           <Button
             size="small"
             onClick={() => { void restart(); }}
-            disabled={!compiled || isExecuting}
-            title={isTemplateStateful ? SIMULATE.restartHint : SIMULATE.restartHintStateless}
+            disabled={!compiled || isExecuting || (isTemplateStateful && dataInvalid)}
+            title={isTemplateStateful ? (dataInvalid ? SIMULATE.invalidData : SIMULATE.restartHint) : SIMULATE.restartHintStateless}
           >
             {SIMULATE.restart}
           </Button>
@@ -288,7 +292,8 @@ const SimulateView = () => {
                         ghost
                         size="small"
                         onClick={() => { void restart(); }}
-                        disabled={!compiled || isExecuting}
+                        disabled={!compiled || isExecuting || dataInvalid}
+                        title={dataInvalid ? SIMULATE.invalidData : undefined}
                     >
                         {SIMULATE.init}
                     </Button>
@@ -322,6 +327,14 @@ const SimulateView = () => {
               </Dropdown>
             )}
           </div>
+          {dataInvalid && (
+            <div className="nd-sim-note" role="note">
+              {SIMULATE.invalidData}{" "}
+              <Button type="link" size="small" onClick={() => setView(STEP_ID.modelData)}>
+                {SIMULATE.openData}
+              </Button>
+            </div>
+          )}
           <div className="nd-sim-request-body">
             <div className="nd-sim-request-editor">
               <JSONEditor id="request" value={requestJson} onChange={(val) => setRequestJson(val || "")} />
@@ -330,8 +343,8 @@ const SimulateView = () => {
               type="primary"
               onClick={() => { void send(); }}
               loading={isExecuting}
-              disabled={!compiled || !canSend || isExecuting}
-              title={compiled && !canSend ? SIMULATE.sendHintNoInit : undefined}
+              disabled={!compiled || !canSend || isExecuting || dataInvalid}
+              title={dataInvalid ? SIMULATE.invalidData : compiled && !canSend ? SIMULATE.sendHintNoInit : undefined}
             >
               {SIMULATE.send}
             </Button>
