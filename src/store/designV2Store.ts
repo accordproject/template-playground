@@ -24,6 +24,8 @@ export interface DesignV2State {
   modelDataPanes: ModelDataPanes;
   /** Whether the right-hand help rail is shown next to the editor steps. */
   helpRailOpen: boolean;
+  /** Focus requested by a user toggling the rail. */
+  helpRailFocusTarget: "close" | "reopen" | null;
 
   setView: (view: DesignV2View) => void;
   /** Leave the welcome hero and open the first step. */
@@ -36,7 +38,7 @@ export interface DesignV2State {
   selectTemplate: (name: string | null) => void;
   /** Open or close one pane of the Data step. Closing the last open pane is ignored. */
   setPaneOpen: (pane: ModelDataPane, open: boolean) => void;
-  setHelpRailOpen: (open: boolean) => void;
+  setHelpRailOpen: (open: boolean, moveFocus?: boolean) => void;
   /**
    * Id of the run opened in the Simulate step (see LogicExecutionResult.id).
    * Null means "follow the latest run", which is what happens after every Send.
@@ -67,6 +69,7 @@ const useDesignV2Store = create<DesignV2State>()(
     (set, get) => ({
       ...INITIAL_FLOW,
       helpRailOpen: true,
+      helpRailFocusTarget: null,
 
       setView: (view) => set({ view }, false, "designV2/setView"),
       start: () => set({ view: FIRST_STEP }, false, "designV2/start"),
@@ -94,7 +97,7 @@ const useDesignV2Store = create<DesignV2State>()(
           false,
           "designV2/setPaneOpen"
         ),
-      setHelpRailOpen: (open) => set({ helpRailOpen: open }, false, "designV2/setHelpRailOpen"),
+      setHelpRailOpen: (open, moveFocus = false) => set({ helpRailOpen: open, helpRailFocusTarget: moveFocus ? (open ? "close" : "reopen") : null }, false, "designV2/setHelpRailOpen"),
       selectRun: (id) => set({ selectedRunId: id }, false, "designV2/selectRun"),
       resetFlow: () =>
         set({ ...INITIAL_FLOW, modelDataPanes: { ...INITIAL_FLOW.modelDataPanes } }, false, "designV2/resetFlow"),

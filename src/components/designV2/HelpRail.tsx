@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { Button, Tabs } from "antd";
 import { CloseOutlined } from "@ant-design/icons";
 import useDesignV2Store from "../../store/designV2Store";
@@ -37,6 +38,18 @@ interface HelpRailProps {
 
 const TONE_ICON: Record<ChecklistTone, string> = { done: "✓", todo: "○", error: "✕" };
 
+/** Restore focus only for an explicit rail toggle. */
+const useRailFocus = (target: "close" | "reopen", open: boolean) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current && useDesignV2Store.getState().helpRailFocusTarget === target) {
+      ref.current.focus();
+      useDesignV2Store.setState({ helpRailFocusTarget: null });
+    }
+  }, [target, open]);
+  return ref;
+};
+
 /**
  * Chip that brings the help rail back once it has been closed.
  * Renders nothing while the rail is open; place it in the step's title row.
@@ -44,9 +57,10 @@ const TONE_ICON: Record<ChecklistTone, string> = { done: "✓", todo: "○", err
 export const HelpRailReopen = () => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const ref = useRailFocus("reopen", open);
   if (open) return null;
   return (
-    <Button type="dashed" size="small" onClick={() => setOpen(true)}>
+    <Button ref={ref} type="dashed" size="small" onClick={() => setOpen(true, true)}>
       {HELP_RAIL.reopen}
     </Button>
   );
@@ -62,6 +76,7 @@ export const HelpRailReopen = () => {
 const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const ref = useRailFocus("close", open);
   const done = checklist?.items.filter((item) => item.tone === "done").length ?? 0;
   if (!open) return null;
   const tabs = [
@@ -114,12 +129,13 @@ const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
             <span className="nd-mono nd-checklist-count">{HELP_RAIL.count(done, checklist.items.length)}</span>
           )}
           <Button
+            ref={ref}
             type="text"
             size="small"
             className="nd-pane-close nd-help-close"
             aria-label={HELP_RAIL.close}
             icon={<CloseOutlined />}
-            onClick={() => setOpen(false)}
+            onClick={() => setOpen(false, true)}
           />
         </div>
         <ul className="nd-checklist">
