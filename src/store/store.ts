@@ -542,6 +542,13 @@ const getInitialPanelState = () => {
   return defaults;
 };
 
+// Classic layout for a template: logic templates show the runner instead of the preview
+const adaptivePanelState = (hasLogic: boolean) => ({
+  isLogicPanelVisible: hasLogic,
+  isContractRunnerVisible: hasLogic,
+  isPreviewVisible: !hasLogic,
+});
+
 // Helper to safely save panel state
 const savePanelState = (state: Partial<AppState>) => {
   if (typeof window !== "undefined") {
@@ -988,19 +995,12 @@ const useAppStore = create<AppState>()(
               executionChain: [],
               selectedChainIndex: -1,
               // Adapt layout based on whether template has logic
-              isLogicPanelVisible: hasLogic,
-              isContractRunnerVisible: hasLogic,
-              isPreviewVisible: !hasLogic,
+              ...adaptivePanelState(hasLogic),
             }));
             persistChain([]);
 
             // Persist the adaptive layout state
-            savePanelState({
-              ...get(),
-              isLogicPanelVisible: hasLogic,
-              isContractRunnerVisible: hasLogic,
-              isPreviewVisible: !hasLogic,
-            });
+            savePanelState(get());
 
             await get().rebuild();
 
@@ -1205,11 +1205,9 @@ const useAppStore = create<AppState>()(
             compiledLogicJs: null,
             compilationErrors: [],
             isCompiling: false,
-            isLogicPanelVisible: hasLogic,
+            ...adaptivePanelState(hasLogic),
           }));
-          if (hasLogic) {
-            savePanelState({ ...get(), isLogicPanelVisible: true });
-          }
+          savePanelState(get());
           await get().rebuild();
           if (hasLogic) {
             await get().compileLogic();

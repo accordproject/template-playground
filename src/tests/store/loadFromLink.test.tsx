@@ -17,7 +17,7 @@ describe("useAppStore loadFromLink", () => {
     });
   });
 
-  it("should load data from a valid shareable link without logic", async () => {
+  it("should load data from a valid shareable link without logic and adapt the layout", async () => {
     const mockData: DecompressedData = {
       templateMarkdown: "Sample Template",
       modelCto: "namespace test@1.0.0",
@@ -26,6 +26,11 @@ describe("useAppStore loadFromLink", () => {
     };
 
     vi.mocked(decompress).mockReturnValue(mockData);
+    useAppStore.setState({
+      isPreviewVisible: false,
+      isContractRunnerVisible: true,
+      isLogicPanelVisible: false,
+    });
 
     // Mock rebuild to avoid side effects
     useAppStore.setState({ rebuild: vi.fn() });
@@ -37,9 +42,16 @@ describe("useAppStore loadFromLink", () => {
     expect(state.modelCto).toBe(mockData.modelCto);
     expect(state.logicTs).toBe("");
     expect(state.isLogicPanelVisible).toBe(false);
+    expect(state.isContractRunnerVisible).toBe(false);
+    expect(state.isPreviewVisible).toBe(true);
+    expect(JSON.parse(localStorage.getItem("ui-panels") ?? "{}")).toMatchObject({
+      isLogicPanelVisible: false,
+      isContractRunnerVisible: false,
+      isPreviewVisible: true,
+    });
   });
 
-  it("should load data and trigger logic panel when logic is present", async () => {
+  it("should load data and trigger the logic layout when logic is present", async () => {
     const mockData: DecompressedData = {
       templateMarkdown: "Sample Template",
       modelCto: "namespace test@1.0.0",
@@ -50,7 +62,13 @@ describe("useAppStore loadFromLink", () => {
 
     vi.mocked(decompress).mockReturnValue(mockData);
 
-    useAppStore.setState({ rebuild: vi.fn(), compileLogic: vi.fn(), isLogicPanelVisible: false });
+    useAppStore.setState({
+      rebuild: vi.fn(),
+      compileLogic: vi.fn(),
+      isPreviewVisible: true,
+      isContractRunnerVisible: false,
+      isLogicPanelVisible: false,
+    });
 
     await useAppStore.getState().loadFromLink("some-compressed-data-with-logic");
 
@@ -58,7 +76,13 @@ describe("useAppStore loadFromLink", () => {
     expect(state.logicTs).toBe(mockData.logicTs);
     expect(state.editorLogicTs).toBe(mockData.logicTs);
     expect(state.isLogicPanelVisible).toBe(true);
-    expect(localStorage.getItem("ui-panels")).toContain('"isLogicPanelVisible":true');
+    expect(state.isContractRunnerVisible).toBe(true);
+    expect(state.isPreviewVisible).toBe(false);
+    expect(JSON.parse(localStorage.getItem("ui-panels") ?? "{}")).toMatchObject({
+      isLogicPanelVisible: true,
+      isContractRunnerVisible: true,
+      isPreviewVisible: false,
+    });
   });
 
   it("should set an error when mandatory fields are missing", async () => {
