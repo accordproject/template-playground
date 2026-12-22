@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import * as playground from "../../samples/playground";
+import { DEFAULT_REQUEST_JSON } from "../../samples";
 import { START_BLANK, START_SAMPLES, sampleNameFor } from "./constants";
 
 /** The card the flow starts on when the user has not picked one: the first in the gallery, the simplest template. */
@@ -13,6 +14,7 @@ type WorkingCopy = {
   editorModelCto: string;
   editorAgreementData: string;
   editorLogicTs: string;
+  requestJson: string;
 };
 
 /**
@@ -25,7 +27,8 @@ export const hasWorkInProgress = (s: WorkingCopy): boolean =>
   s.editorValue !== playground.TEMPLATE ||
   s.editorModelCto !== playground.MODEL ||
   s.editorAgreementData !== JSON.stringify(playground.DATA, null, 2) ||
-  s.editorLogicTs.trim() !== "";
+  s.editorLogicTs.trim() !== "" ||
+  s.requestJson !== DEFAULT_REQUEST_JSON;
 
 /** The gallery card for a loaded sample, or the sample's own name when no card shows it. */
 export const cardNameFor = (sampleName: string): string =>

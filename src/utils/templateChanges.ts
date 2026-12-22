@@ -1,10 +1,11 @@
-import type { Sample } from "../samples";
+import { requestJsonForSample, type Sample } from "../samples";
 
 type TemplateEditorSources = {
   editorValue: string;
   editorModelCto: string;
   editorAgreementData: string;
   editorLogicTs: string;
+  requestJson: string;
 };
 
 export const hasUnsavedTemplateChanges = (
@@ -15,4 +16,5 @@ export const hasUnsavedTemplateChanges = (
   sources.editorValue !== sample.TEMPLATE ||
   sources.editorModelCto !== sample.MODEL ||
   sources.editorAgreementData !== JSON.stringify(sample.DATA, null, 2) ||
-  sources.editorLogicTs !== (sample.LOGIC ?? "");
+  sources.editorLogicTs !== (sample.LOGIC ?? "") ||
+  sources.requestJson !== requestJsonForSample(sample);
