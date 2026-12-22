@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+﻿import { test, expect } from "@playwright/test";
 
 test.use({
   storageState: {
@@ -50,43 +50,87 @@ test.describe("Design v2 editor targets", () => {
     });
 
     await expect(selector).toBeVisible();
+    await card
+      .getByRole("button", { name: "View editor instructions" })
+      .click();
+
+    const dialog = page.getByRole("dialog");
     await expect(card).toContainText(
       "Save as folder works in Chrome or Edge; Firefox and Safari download a .cta.",
     );
 
     // Verify the default VS Code Web instructions.
-    await expect(card.getByRole("status")).toContainText(
+    await expect(dialog.getByRole("status")).toContainText(
       "In vscode.dev, choose File > Open Folder.",
     );
+    const vscodeWebLink = dialog.getByRole("link", {
+      name: "Open VS Code for the Web",
+    });
+    await expect(vscodeWebLink).toHaveAttribute("href", "https://vscode.dev");
+    await expect(vscodeWebLink).toHaveAttribute("target", "_blank");
+    await expect(vscodeWebLink).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+
+    // Close modal before changing editor.
+    await dialog
+      .locator(".ant-modal-footer")
+      .getByRole("button", { name: "Close" })
+      .click();
+
+    await expect(dialog).toBeHidden();
 
     // Verify selecting Desktop VS Code updates the instructions.
-    await selector.focus();
-    await selector.press("Enter");
-    await selector.press("ArrowDown");
-    await selector.press("Enter");
+    await card.locator(".ant-select-selector").click();
+    await page.getByText("Desktop VS Code", { exact: true }).last().click();
 
-    await expect(card.getByRole("status")).toContainText(
+    await card
+      .getByRole("button", { name: "View editor instructions" })
+      .click();
+
+    await expect(dialog.getByRole("status")).toContainText(
       "Open the saved folder in VS Code (File > Open Folder).",
     );
-    const macOSGuidance = card.locator(".nd-editor-macos-guidance");
-    await expect(macOSGuidance).toContainText("macOS: code command may need setup");
+    await expect(
+      dialog.getByRole("link", { name: "Open VS Code for the Web" }),
+    ).toHaveCount(0);
+
+    const macOSGuidance = dialog.locator(".nd-editor-macos-guidance");
+
+    await expect(macOSGuidance).toContainText(
+      "macOS: code command may need setup",
+    );
+
     await macOSGuidance.locator("summary").click();
+
     await expect(macOSGuidance).toContainText(
       "Shell Command: Install 'code' command in PATH",
     );
+
     await expect(macOSGuidance).toContainText("File > Open Folder");
 
-    // Verify selecting Claude Code updates the instructions.
-    await selector.focus();
-    await selector.press("Enter");
-    await selector.press("ArrowDown");
-    await selector.press("Enter");
+    // Close modal before selecting Claude Code.
+    await dialog
+      .locator(".ant-modal-footer")
+      .getByRole("button", { name: "Close" })
+      .click();
 
-    await expect(card.getByRole("status")).toContainText(
+    await expect(dialog).toBeHidden();
+
+    // Verify selecting Claude Code updates the instructions.
+    await card.locator(".ant-select-selector").click();
+    await page.getByText("Claude Code", { exact: true }).last().click();
+
+    await card
+      .getByRole("button", { name: "View editor instructions" })
+      .click();
+
+    await expect(dialog.getByRole("status")).toContainText(
       "In a terminal in the saved folder, run `claude`.",
     );
-
-    // Choosing an editor updates guidance instead of navigating away.
-    await expect(card.getByRole("link")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("link", { name: "Open VS Code for the Web" }),
+    ).toHaveCount(0);
   });
 });

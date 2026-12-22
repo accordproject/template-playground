@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Select, Typography, message } from "antd";
+import { Button, Modal, Select, Typography, message } from "antd";
 import {
   CloudServerOutlined,
   CodeOutlined,
@@ -84,6 +84,7 @@ export const DeployView = () => {
   const [working, setWorking] = useState<string | null>(null);
   const [selectedEditor, setSelectedEditor] = useState("vscode-web");
   const [savedFolder, setSavedFolder] = useState<{ name: string; parent: string } | null>(null);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
   const folderSaveSupported = canSaveToFolder();
   const savedCommands = savedFolder ? buildSavedFolderCommands(savedFolder.name) : null;
 
@@ -267,61 +268,105 @@ export const DeployView = () => {
                 }))}
                 style={{ width: "100%" }}
               />
-              {editorTarget && (
-                <>
-                  <p className="nd-editor-instructions" role="status">
-                    {!folderSaveSupported
-                      ? editorTarget.fallbackInstructions ?? editorTarget.instructions
-                      : editorTarget.instructions}
-                  </p>
-                  {editorTarget.macOSInstructions && (
-                    <details className="nd-editor-macos-guidance">
-                      <summary>macOS: code command may need setup</summary>
-                      <p>{editorTarget.macOSInstructions}</p>
-                    </details>
-                  )}
-                </>
+
+              {!folderSaveSupported && editorTarget && (
+                <p className="nd-editor-instructions" role="status">
+                  {editorTarget.fallbackInstructions ?? editorTarget.instructions}
+                </p>
               )}
-              {savedFolder && savedCommands && (
-                <div className="nd-saved-folder" role="group" aria-label="Saved folder commands">
-                  <p className="nd-saved-folder-name">
-                    Saved folder: <strong>{savedFolder.name}</strong> in {savedFolder.parent}
-                  </p>
-                  <p className="nd-saved-folder-name">
-                    Open a terminal in <strong>{savedFolder.parent}</strong> before running either command.
-                  </p>
-                  {[
-                    { name: "Windows PowerShell", commands: savedCommands.powershell },
-                    { name: "Bash/Zsh", commands: savedCommands.bashZsh },
-                  ].map(({ name, commands }) => (
-                    <div key={name} role="group" aria-label={`${name} commands`}>
-                      <p className="nd-saved-folder-name"><strong>{name}</strong></p>
-                      <div className="nd-saved-command">
-                        <code>{commands.vscode}</code>
-                        <Button
-                          size="small"
-                          icon={<CopyOutlined />}
-                          aria-label={`Copy VS Code command (${name})`}
-                          onClick={() => void copySavedCommand(`VS Code (${name})`, commands.vscode)}
-                        >
-                          Copy
-                        </Button>
+
+              <Button block onClick={() => setInstructionsOpen(true)}>
+                View editor instructions
+              </Button>
+
+              <Modal
+                title={`${editorTarget?.label ?? "Editor"} instructions`}
+                open={instructionsOpen}
+                onCancel={() => setInstructionsOpen(false)}
+                footer={[
+                  <Button key="close" onClick={() => setInstructionsOpen(false)}>
+                    Close
+                  </Button>,
+                ]}
+              >
+                {editorTarget && (
+                  <>
+                    <p className="nd-editor-instructions" role="status">
+                      {!folderSaveSupported
+                        ? editorTarget.fallbackInstructions ?? editorTarget.instructions
+                        : editorTarget.instructions}
+                    </p>
+
+                    {editorTarget.value === "vscode-web" && (
+                      <Typography.Link
+                        href="https://vscode.dev"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open VS Code for the Web
+                      </Typography.Link>
+                    )}
+
+                    {editorTarget.macOSInstructions && (
+                      <details className="nd-editor-macos-guidance">
+                        <summary>macOS: code command may need setup</summary>
+                        <p>{editorTarget.macOSInstructions}</p>
+                      </details>
+                    )}
+                  </>
+                )}
+
+                {savedFolder && savedCommands && (
+                  <div className="nd-saved-folder" role="group" aria-label="Saved folder commands">
+                    <p className="nd-saved-folder-name">
+                      Saved folder: <strong>{savedFolder.name}</strong> in {savedFolder.parent}
+                    </p>
+
+                    <p className="nd-saved-folder-name">
+                      Open a terminal in <strong>{savedFolder.parent}</strong> before running either command.
+                    </p>
+
+                    {[
+                      { name: "Windows PowerShell", commands: savedCommands.powershell },
+                      { name: "Bash/Zsh", commands: savedCommands.bashZsh },
+                    ].map(({ name, commands }) => (
+                      <div key={name} role="group" aria-label={`${name} commands`}>
+                        <p className="nd-saved-folder-name">
+                          <strong>{name}</strong>
+                        </p>
+
+                        <div className="nd-saved-command">
+                          <code>{commands.vscode}</code>
+                          <Button
+                            size="small"
+                            icon={<CopyOutlined />}
+                            aria-label={`Copy VS Code command (${name})`}
+                            onClick={() =>
+                              void copySavedCommand(`VS Code (${name})`, commands.vscode)
+                            }
+                          >
+                            Copy
+                          </Button>
+                        </div>
+
+                        <div className="nd-saved-command">
+                          <code>{commands.claude}</code>
+                          <Button
+                            size="small"
+                            icon={<CopyOutlined />}
+                            aria-label={`Copy Claude Code command (${name})`}
+                            onClick={() =>
+                              void copySavedCommand(`Claude Code (${name})`, commands.claude)
+                            }
+                          >
+                            Copy
+                          </Button>
+                        </div>
                       </div>
-                      <div className="nd-saved-command">
-                        <code>{commands.claude}</code>
-                        <Button
-                          size="small"
-                          icon={<CopyOutlined />}
-                          aria-label={`Copy Claude Code command (${name})`}
-                          onClick={() => void copySavedCommand(`Claude Code (${name})`, commands.claude)}
-                        >
-                          Copy
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </Modal>
             </div>
           )}
         </div>

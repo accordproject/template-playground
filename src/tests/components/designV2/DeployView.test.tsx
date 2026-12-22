@@ -53,7 +53,11 @@ describe('DeployView', () => {
     render(<DeployView />);
     for (const card of DEPLOY_CARDS) {
       const card_ = within(screen.getByRole('article', { name: card.title }));
-      const control = card.href ? card_.getByRole('link') : card_.getByRole('button');
+      const control = card.href
+        ? card_.getByRole('link')
+        : card_.getByRole('button', {
+            name: card.title === 'Open in an editor' ? 'Save as folder' : undefined,
+          });
       expect(control.getAttribute('aria-label') ?? control.textContent).toMatch(new RegExp(`^${card.button}`));
     }
   });
@@ -449,6 +453,8 @@ describe('DeployView', () => {
       render(<DeployView />);
       const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
       const selector = card.getByRole('combobox', { name: 'Choose an editor' });
+      fireEvent.click(card.getByRole('button', { name: 'View editor instructions' }));
+      const dialog = within(screen.getByRole('dialog'));
       const editors = ['VS Code for the Web', 'Desktop VS Code', 'Claude Code'];
       let selectedEditorIndex = 0;
       const chooseEditor = (label: string) => {
@@ -461,29 +467,29 @@ describe('DeployView', () => {
         selectedEditorIndex = nextIndex;
       };
 
-      expect(card.getByRole('status')).toHaveTextContent(
+      expect(dialog.getByRole('status')).toHaveTextContent(
         'In vscode.dev, choose File > Open Folder.',
       );
       chooseEditor('Desktop VS Code');
-      expect(card.getByRole('status')).toHaveTextContent('Open the saved folder in VS Code');
-      expect(card.getByRole('status')).toHaveTextContent('File > Open Folder');
-      const macOSSummary = card.getByText('macOS: code command may need setup');
+      expect(dialog.getByRole('status')).toHaveTextContent('Open the saved folder in VS Code');
+      expect(dialog.getByRole('status')).toHaveTextContent('File > Open Folder');
+      const macOSSummary = dialog.getByText('macOS: code command may need setup');
       expect(macOSSummary).toBeInTheDocument();
       fireEvent.click(macOSSummary);
-      expect(card.getByText(/In the Command Palette/)).toHaveTextContent(
+      expect(dialog.getByText(/In the Command Palette/)).toHaveTextContent(
         "Shell Command: Install 'code' command in PATH",
       );
-      expect(card.getByText(/In the Command Palette/)).toHaveTextContent('File > Open Folder');
+      expect(dialog.getByText(/In the Command Palette/)).toHaveTextContent('File > Open Folder');
       chooseEditor('Claude Code');
-      expect(card.getByRole('status')).toHaveTextContent('In a terminal in the saved folder, run `claude`');
-      expect(card.queryByText('macOS: `code` may not be available by default')).not.toBeInTheDocument();
+      expect(dialog.getByRole('status')).toHaveTextContent('In a terminal in the saved folder, run `claude`');
+      expect(dialog.queryByText('macOS: `code` may not be available by default')).not.toBeInTheDocument();
       chooseEditor('VS Code for the Web');
-      expect(card.getByRole('status')).toHaveTextContent(
+      expect(dialog.getByRole('status')).toHaveTextContent(
         'In vscode.dev, choose File > Open Folder.',
       );
 
       fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
-      const commands = await card.findByRole('group', { name: 'Saved folder commands' });
+      const commands = await dialog.findByRole('group', { name: 'Saved folder commands' });
       expect(commands).toHaveTextContent('Saved folder: my-template-2 in Documents');
       expect(commands).toHaveTextContent(
         'Open a terminal in Documents before running either command.',
@@ -500,19 +506,19 @@ describe('DeployView', () => {
       expect(bashZshClaudeCommand.textContent).toBe("cd 'my-template-2' && claude");
 
       chooseEditor('Desktop VS Code');
-      fireEvent.click(card.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellVscodeCommand.textContent));
       expect(success).toHaveBeenCalledWith('VS Code (Windows PowerShell) command copied');
-      fireEvent.click(card.getByRole('button', { name: 'Copy VS Code command (Bash/Zsh)' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Bash/Zsh)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshVscodeCommand.textContent));
       expect(success).toHaveBeenCalledWith('VS Code (Bash/Zsh) command copied');
 
       chooseEditor('Claude Code');
-      expect(card.getByRole('status')).toHaveTextContent('run `claude`');
-      fireEvent.click(card.getByRole('button', { name: 'Copy Claude Code command (Windows PowerShell)' }));
+      expect(dialog.getByRole('status')).toHaveTextContent('run `claude`');
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy Claude Code command (Windows PowerShell)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellClaudeCommand.textContent));
       expect(success).toHaveBeenCalledWith('Claude Code (Windows PowerShell) command copied');
-      fireEvent.click(card.getByRole('button', { name: 'Copy Claude Code command (Bash/Zsh)' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy Claude Code command (Bash/Zsh)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshClaudeCommand.textContent));
       expect(success).toHaveBeenCalledWith('Claude Code (Bash/Zsh) command copied');
       success.mockRestore();
@@ -525,8 +531,12 @@ describe('DeployView', () => {
       render(<DeployView />);
       const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
       fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
-      await card.findByRole('group', { name: 'Saved folder commands' });
-      fireEvent.click(card.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
+      fireEvent.click(card.getByRole('button', { name: 'View editor instructions' }));
+
+      const dialog = within(screen.getByRole('dialog'));
+      await dialog.findByRole('group', { name: 'Saved folder commands' });
+
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
       await waitFor(() => expect(error).toHaveBeenCalledWith(DEPLOY.commandCopyFailed));
       error.mockRestore();
     }, 30_000);
