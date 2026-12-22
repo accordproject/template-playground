@@ -58,6 +58,51 @@ describe("useAppStore - executionHistory", () => {
     expect(history[0]).toMatchObject({ id: "init", response: null, stateAfter: null, error: "Error: Init failed" });
   });
 
+  it("initContract discards its result when the template is replaced mid-run", async () => {
+    let resolveInit!: (value: { state: object; events: never[] }) => void;
+    const pendingInit = new Promise<{ state: object; events: never[] }>((resolve) => {
+      resolveInit = resolve;
+    });
+    useAppStore.setState({
+      executeInSandbox: vi.fn().mockReturnValue(pendingInit),
+      rebuild: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const init = useAppStore.getState().initContract();
+    await useAppStore.getState().loadSample("Consulting Agreement");
+    resolveInit({ state: { oldTemplate: true }, events: [] });
+    await init;
+
+    const state = useAppStore.getState();
+    expect(state.executionChain).toEqual([]);
+    expect(state.executionHistory).toEqual([]);
+    expect(state.isContractInitialized).toBe(false);
+    expect(localStorage.getItem("contractRunnerChain")).toBeNull();
+    expect(state.executingOperation).toBeNull();
+  });
+
+  it("initContract discards a failed init when the template is replaced mid-run", async () => {
+    let rejectInit!: (reason: Error) => void;
+    const pendingInit = new Promise<never>((_, reject) => {
+      rejectInit = reject;
+    });
+    useAppStore.setState({
+      executeInSandbox: vi.fn().mockReturnValue(pendingInit),
+      rebuild: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const init = useAppStore.getState().initContract();
+    await useAppStore.getState().loadSample("Consulting Agreement");
+    rejectInit(new Error("Init failed"));
+    await init;
+
+    const state = useAppStore.getState();
+    expect(state.executionHistory).toEqual([]);
+    expect(state.compilationErrors).toEqual([]);
+    expect(state.isProblemPanelVisible).toBe(false);
+    expect(state.executingOperation).toBeNull();
+  });
+
   it("triggerContract appends numbered runs with state before / after", async () => {
     const executeInSandbox = vi
       .fn()
