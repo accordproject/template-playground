@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useAppStore from '../../store/store';
-import { loadConfigFromLocalStorage } from '../../ai-assistant/chatRelay';
+import { loadConfigFromLocalStorage } from '../../ai-assistant/configHydration';
 import { buildLLMExecutorConfig, LLMMode } from '../../ai-assistant/llmProviders';
 import { loadAndDecryptApiKey } from '../../utils/secureKeyStorage';
 
@@ -43,52 +43,20 @@ describe('persisted LLM execution configuration', () => {
     vi.clearAllMocks();
   });
 
-  it.each([false, true])('restores Anthropic thinking=%s to the executor', async (thinking) => {
-    persist('anthropic', { aiThinking: String(thinking) });
+  it('restores OpenAI effort=high to the executor', async () => {
+    persist('openai', { aiEffort: 'high' });
     const { config, executor } = await hydrate();
-    expect(config.thinking).toBe(thinking);
-    expect(executor).toMatchObject({ provider: 'anthropic', thinking });
-  });
-
-  it.each([
-    ['openai', 'high'],
-    ['groq', 'none'],
-    ['anthropic', 'max'],
-  ])('restores %s effort=%s to the executor', async (provider, effort) => {
-    persist(provider, { aiEffort: effort });
-    const { config, executor } = await hydrate();
-    expect(config.effort).toBe(effort);
-    expect(executor).toMatchObject({ provider, effort });
-  });
-
-  it.each([0, 0.2, 1])('restores Groq temperature=%s as a number', async (temperature) => {
-    persist('groq', { aiTemperature: String(temperature) });
-    const { config, executor } = await hydrate();
-    expect(config.temperature).toBe(temperature);
-    expect(executor).toMatchObject({ provider: 'groq', temperature });
-  });
-
-  it.each(['NaN', 'Infinity', 'not-a-number', ''])('ignores invalid temperature %j', async (value) => {
-    persist('groq', { aiTemperature: value });
-    const { config, executor } = await hydrate();
-    expect(config.temperature).toBeUndefined();
-    expect(executor).not.toHaveProperty('temperature');
-  });
-
-  it.each([[-1, 0], [2, 1]])('bounds temperature %s to %s, matching Settings', async (value, expected) => {
-    persist('groq', { aiTemperature: String(value) });
-    const { config, executor } = await hydrate();
-    expect(config.temperature).toBe(expected);
-    expect(executor).toMatchObject({ temperature: expected });
+    expect(config.effort).toBe('high');
+    expect(executor).toMatchObject({ provider: 'openai', effort: 'high' });
   });
 
   it('keeps defaults when no tuning was saved', async () => {
-    persist('anthropic');
+    persist('openai');
     const { config, executor } = await hydrate();
     expect(config.effort).toBeUndefined();
     expect(config.temperature).toBeUndefined();
     expect(config.thinking).toBeUndefined();
-    expect(executor).toMatchObject({ thinking: true });
+    expect(executor).toMatchObject({ provider: 'openai' });
   });
 
   it('drops tuning that the saved provider does not support', async () => {
@@ -101,6 +69,15 @@ describe('persisted LLM execution configuration', () => {
       expect(executor).not.toHaveProperty(key);
     }
   });
+
+  it.each(['anthropic', 'google', 'groq', 'mistral', 'openrouter'])(
+    'treats removed provider %s in localStorage as not configured',
+    async (removedProvider) => {
+      persist(removedProvider);
+      await loadConfigFromLocalStorage();
+      expect(useAppStore.getState().aiConfig).toBeNull();
+    }
+  );
 
   it('preserves the existing endpoint, token limit and context preferences', async () => {
     persist('openai-compatible', {
@@ -118,7 +95,7 @@ describe('persisted LLM execution configuration', () => {
   });
 
   it('does not activate configuration when credentials could not be unlocked', async () => {
-    persist('anthropic', { aiThinking: 'false', aiEffort: 'high' });
+    persist('openai', { aiEffort: 'high' });
     vi.mocked(loadAndDecryptApiKey).mockResolvedValue(null);
     await loadConfigFromLocalStorage();
     expect(useAppStore.getState().aiConfig).toBeNull();

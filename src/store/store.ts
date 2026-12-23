@@ -8,7 +8,6 @@ import { compress, decompress } from "../utils/compression/compression";
 // Import removed: compileLogicTs is now a no-op
 import {
   AIConfig,
-  ChatState,
   KeyProtectionLevel,
 } from "../types/components/AIAssistant.types";
 import {
@@ -113,12 +112,9 @@ interface AppState {
    * samples, which reset to their own data.
    */
   importedData: string | null;
-  isAIChatOpen: boolean;
   backgroundColor: string;
   textColor: string;
-  chatState: ChatState;
   aiConfig: AIConfig | null;
-  chatAbortController: AbortController | null;
   // Committed TypeScript logic source (triggers compilation)
   logicTs: string;
   // Live editor value — not committed until user clicks Apply
@@ -194,12 +190,7 @@ interface AppState {
     requestJson?: string;
   }) => Promise<void>;
   toggleDarkMode: () => void;
-  setAIChatOpen: (visible: boolean) => void;
-  setChatState: (state: ChatState) => void;
-  updateChatState: (partial: Partial<ChatState>) => void;
   setAIConfig: (config: AIConfig | null) => void;
-  setChatAbortController: (controller: AbortController | null) => void;
-  resetChat: () => void;
   isEditorsVisible: boolean;
   isPreviewVisible: boolean;
   isProblemPanelVisible: boolean;
@@ -528,7 +519,6 @@ const getInitialPanelState = () => {
     isProblemPanelVisible: false,
     isLogicPanelVisible: false,
     isContractRunnerVisible: false,
-    isAIChatOpen: false,
   };
   if (typeof window !== "undefined") {
     try {
@@ -551,7 +541,6 @@ const savePanelState = (state: Partial<AppState>) => {
       isProblemPanelVisible: state.isProblemPanelVisible,
       isLogicPanelVisible: state.isLogicPanelVisible,
       isContractRunnerVisible: state.isContractRunnerVisible,
-      isAIChatOpen: state.isAIChatOpen,
     };
     localStorage.setItem("ui-panels", JSON.stringify(panels));
   }
@@ -723,16 +712,9 @@ const useAppStore = create<AppState>()(
         editorAgreementData: JSON.stringify(playground.DATA, null, 2),
         agreementHtml: "",
         agreementRevision: 0,
-        isAIChatOpen: initialPanels.isAIChatOpen,
         error: undefined,
         samples: SAMPLES,
-        chatState: {
-          messages: [],
-          isLoading: false,
-          error: null,
-        },
         aiConfig: null,
-        chatAbortController: null,
         isEditorsVisible: initialPanels.isEditorsVisible,
         isPreviewVisible: initialPanels.isPreviewVisible,
         isProblemPanelVisible: initialPanels.isProblemPanelVisible,
@@ -1236,30 +1218,8 @@ const useAppStore = create<AppState>()(
             return newTheme;
           });
         },
-        setAIChatOpen: (isOpen: boolean) => {
-          set(() => ({ isAIChatOpen: isOpen }));
-          savePanelState({ ...get(), isAIChatOpen: isOpen }); // Save change
-        },
-        setChatState: (state) => set({ chatState: state }),
-        updateChatState: (partial) =>
-          set((state) => ({
-            chatState: { ...state.chatState, ...partial },
-          })),
         setAIConfig: (config) => set({ aiConfig: config }),
-        setChatAbortController: (controller) =>
-          set({ chatAbortController: controller }),
         setKeyProtectionLevel: (level) => set({ keyProtectionLevel: level }),
-        resetChat: () => {
-          const { chatAbortController } = get();
-          if (chatAbortController) {
-            chatAbortController.abort();
-          }
-          get().setChatState({
-            messages: [],
-            isLoading: false,
-            error: null,
-          });
-        },
         startTour: () => {
           console.log("Starting tour...");
         },

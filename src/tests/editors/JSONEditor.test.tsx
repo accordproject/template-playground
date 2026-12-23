@@ -1,14 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import JSONEditor from '../../editors/JSONEditor';
-import { registerAutocompletion } from '../../ai-assistant/autocompletion';
 
 const monacoStub = vi.hoisted(() => ({ editor: { defineTheme: vi.fn() } }));
+const beforeMountCalls = vi.hoisted(() => [] as unknown[]);
 
-vi.mock('../../ai-assistant/autocompletion', () => ({ registerAutocompletion: vi.fn() }));
-// Monaco stands in as a component that runs beforeMount, as the real one does on each mount.
 vi.mock('@monaco-editor/react', () => ({
-  Editor: ({ beforeMount }: { beforeMount?: (m: unknown) => void }) => {
+  Editor: ({ beforeMount, path }: { beforeMount?: (m: unknown) => void; path?: string }) => {
+    beforeMountCalls.push(path);
     beforeMount?.(monacoStub);
     return <div data-testid="monaco" />;
   },
@@ -16,21 +15,26 @@ vi.mock('@monaco-editor/react', () => ({
 
 describe('JSONEditor', () => {
   beforeEach(() => {
-    vi.mocked(registerAutocompletion).mockClear();
+    beforeMountCalls.length = 0;
+    monacoStub.editor.defineTheme.mockClear();
   });
 
-  it('registers inline completions for an editable editor', async () => {
+  it('mounts an editable editor with its model path', async () => {
     const { findByTestId } = render(<JSONEditor id="request" value="{}" />);
     await findByTestId('monaco');
-    expect(registerAutocompletion).toHaveBeenCalledWith('json', monacoStub);
+    expect(beforeMountCalls).toEqual(['request.json']);
   });
 
-  it('registers none for read-only panes, however often they remount', async () => {
+  it('mounts read-only panes cleanly across remounts', async () => {
     for (let run = 0; run < 3; run++) {
       const { findByTestId, unmount } = render(<JSONEditor id={`simulate-response-${run}`} value="{}" readOnly />);
       await findByTestId('monaco');
       unmount();
     }
-    await waitFor(() => expect(registerAutocompletion).not.toHaveBeenCalled());
+    expect(beforeMountCalls).toEqual([
+      'simulate-response-0.json',
+      'simulate-response-1.json',
+      'simulate-response-2.json',
+    ]);
   });
 });
