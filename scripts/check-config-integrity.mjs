@@ -22,6 +22,7 @@ export function isSensitiveFile(file) {
   const normalized = file.replace(/\\/g, '/');
 
   return (
+    /(^|\/)\.(babelrc|eslintrc\.cjs)$/.test(normalized) ||
     /(^|\/)[^/]+\.config\.(js|cjs|mjs|ts|cts|mts)$/.test(normalized) ||
     /(^|\/)tsconfig[^/]*\.json$/.test(normalized) ||
     /^scripts\/.*\.(js|mjs|cjs|ts|mts|cts)$/.test(normalized) ||
