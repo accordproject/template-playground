@@ -1,0 +1,267 @@
+{
+  "mode": "after",
+  "url": "http://127.0.0.1:5175",
+  "timestamp": "2026-12-23T13:52:54.334Z",
+  "viewport": {
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "devicePixelRatio": 1
+  },
+  "consoleMessages": [
+    {
+      "type": "debug",
+      "text": "[vite] connecting...",
+      "location": {
+        "url": "http://127.0.0.1:5175/@vite/client",
+        "lineNumber": 228,
+        "columnNumber": 8
+      }
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected.",
+      "location": {
+        "url": "http://127.0.0.1:5175/@vite/client",
+        "lineNumber": 324,
+        "columnNumber": 20
+      }
+    },
+    {
+      "type": "info",
+      "text": "%cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold",
+      "location": {
+        "url": "http://127.0.0.1:5175/node_modules/.vite/deps/chunk-WNU7CWBN.js?v=27675c9a",
+        "lineNumber": 28955,
+        "columnNumber": 24
+      }
+    },
+    {
+      "type": "warning",
+      "text": "⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.",
+      "location": {
+        "url": "http://127.0.0.1:5175/node_modules/.vite/deps/react-router-dom.js?v=27675c9a",
+        "lineNumber": 4456,
+        "columnNumber": 12
+      }
+    },
+    {
+      "type": "warning",
+      "text": "⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.",
+      "location": {
+        "url": "http://127.0.0.1:5175/node_modules/.vite/deps/react-router-dom.js?v=27675c9a",
+        "lineNumber": 4456,
+        "columnNumber": 12
+      }
+    }
+  ],
+  "pageErrors": [
+    {
+      "message": "Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.",
+      "stack": "SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.\n    at <anonymous>:5:7\n    at <anonymous>:6:7"
+    },
+    {
+      "message": "Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.",
+      "stack": "SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.\n    at <anonymous>:5:7\n    at <anonymous>:6:7"
+    }
+  ],
+  "failedResponses": [],
+  "measurements": {
+    "beforeSave": {
+      "viewport": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "devicePixelRatio": 1
+      },
+      "editorCard": {
+        "title": "Open in an editor",
+        "width": 324,
+        "height": 248,
+        "top": 523.55,
+        "left": 416,
+        "bottom": 771.55,
+        "right": 740
+      },
+      "sameRowCards": [
+        {
+          "title": "Download template archive",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 76,
+          "bottom": 771.55,
+          "right": 400
+        },
+        {
+          "title": "Open in an editor",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 416,
+          "bottom": 771.55,
+          "right": 740
+        },
+        {
+          "title": "Deploy to an APAP server",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 756,
+          "bottom": 771.55,
+          "right": 1080
+        },
+        {
+          "title": "Embed in your app",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 1096,
+          "bottom": 771.55,
+          "right": 1420
+        }
+      ]
+    },
+    "afterSave": {
+      "viewport": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "devicePixelRatio": 1
+      },
+      "editorCard": {
+        "title": "Open in an editor",
+        "width": 324,
+        "height": 248,
+        "top": 523.55,
+        "left": 416,
+        "bottom": 771.55,
+        "right": 740
+      },
+      "sameRowCards": [
+        {
+          "title": "Download template archive",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 76,
+          "bottom": 771.55,
+          "right": 400
+        },
+        {
+          "title": "Open in an editor",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 416,
+          "bottom": 771.55,
+          "right": 740
+        },
+        {
+          "title": "Deploy to an APAP server",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 756,
+          "bottom": 771.55,
+          "right": 1080
+        },
+        {
+          "title": "Embed in your app",
+          "width": 324,
+          "height": 248,
+          "top": 523.55,
+          "left": 1096,
+          "bottom": 771.55,
+          "right": 1420
+        }
+      ]
+    }
+  },
+  "modalText": {
+    "unsaved": {
+      "vscode-web": "Save the template as a folder first. In vscode.dev, choose File > Open Folder to inspect text/grammar.tem.md, model/, and AGENTS.md.",
+      "vscode-desktop": "Save the template as a folder first, then open it in VS Code (File > Open Folder) to work with text/grammar.tem.md, model/, and AGENTS.md.",
+      "claude-code": "Save the template as a folder first. Run claude from a terminal inside the saved folder, or use the copyable command below from its parent folder."
+    },
+    "saved": {
+      "vscode-web": "In vscode.dev, choose File > Open Folder and select the saved folder to inspect text/grammar.tem.md, model/, and AGENTS.md.",
+      "vscode-desktop": "Open the saved folder in VS Code (File > Open Folder) to work with text/grammar.tem.md, model/, and AGENTS.md, or use the copyable command below from its parent folder.",
+      "claude-code": "Run claude from a terminal inside the saved folder, or use the copyable command below from its parent folder."
+    }
+  },
+  "toastTexts": [
+    "Saved the template to “Documents/consulting-agreement”. Choose an editor below to continue."
+  ],
+  "copiedCommands": {
+    "ps-vscode": "code 'consulting-agreement'",
+    "ps-claude": "cd -LiteralPath 'consulting-agreement'; if ($?) { claude }",
+    "sh-vscode": "code 'consulting-agreement'",
+    "sh-claude": "cd 'consulting-agreement' && claude"
+  },
+  "savedExport": {
+    "parent": "Documents",
+    "folder": "consulting-agreement",
+    "filePaths": [
+      "Documents/consulting-agreement/.vscode/extensions.json",
+      "Documents/consulting-agreement/AGENTS.md",
+      "Documents/consulting-agreement/model/@models.accordproject.org.accordproject.contract@0.2.0.cto",
+      "Documents/consulting-agreement/model/@models.accordproject.org.accordproject.obligation@0.2.0.cto",
+      "Documents/consulting-agreement/model/@models.accordproject.org.accordproject.runtime@0.2.0.cto",
+      "Documents/consulting-agreement/model/@models.accordproject.org.binary@0.2.0.cto",
+      "Documents/consulting-agreement/model/@models.accordproject.org.docusign.connect@0.4.0.cto",
+      "Documents/consulting-agreement/model/@models.accordproject.org.money@0.3.0.cto",
+      "Documents/consulting-agreement/model/@models.accordproject.org.signature.signature@0.3.0.cto",
+      "Documents/consulting-agreement/model/@models.accordproject.org.time@0.3.0.cto",
+      "Documents/consulting-agreement/model/model.cto",
+      "Documents/consulting-agreement/package.json",
+      "Documents/consulting-agreement/request.json",
+      "Documents/consulting-agreement/sample.json",
+      "Documents/consulting-agreement/text/grammar.tem.md"
+    ],
+    "extensionsJson": "{\n  \"recommendations\": [\n    \"accordproject.concerto-vscode-extension\"\n  ]\n}",
+    "agentsMdPreview": "# Accord Project Template Development\r\n\r\nThis folder contains an Accord Project template.\r\n\r\n## Template structure\r\n\r\n- `package.json`: Template metadata and Accord Project configuration.\r\n- `text/grammar.tem.md`: TemplateMark grammar and contract text.\r\n- `model/`: Concerto model definitions (`.cto` files).\r\n- `logic/`: Optional TypeScript template logic.\r\n- `sample.json`: Sample data for the tem",
+    "packageJson": "{\n  \"name\": \"consulting-agreement\",\n  \"version\": \"1.0.0\",\n  \"displayName\": \"Consulting Agreement\",\n  \"description\": \"Consulting Agreement\",\n  \"accordproject\": {\n    \"template\": \"contract\",\n    \"runtime\": \"typescript\",\n    \"cicero\": \"^3.1.0\"\n  },\n  \"keywords\": []\n}",
+    "hasSampleJson": true,
+    "hasGrammar": true,
+    "hasModel": true,
+    "hasLogic": false,
+    "hasRequestJson": true
+  },
+  "screenshots": {
+    "unsaved": "c:\\Users\\owais\\OneDrive\\Pictures\\Desktop\\playground accord\\pr-evidence\\after-deploy-unsaved-1440x900.png",
+    "saved": "c:\\Users\\owais\\OneDrive\\Pictures\\Desktop\\playground accord\\pr-evidence\\after-deploy-saved-1440x900.png",
+    "modal": "c:\\Users\\owais\\OneDrive\\Pictures\\Desktop\\playground accord\\pr-evidence\\after-instructions-modal-1440x900.png"
+  },
+  "fallbackCheck": {
+    "fallbackTexts": {
+      "vscode-web": "Firefox and Safari cannot open local folders in VS Code Web. Save the .cta file (a ZIP archive), unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code or Claude Code.",
+      "vscode-desktop": "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code (File > Open Folder).",
+      "claude-code": "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), open a terminal inside the extracted folder, and run claude."
+    },
+    "suggestedFilename": "consulting-agreement.cta",
+    "toast": [
+      "This browser can’t save folders, so the template was downloaded as a .cta (a ZIP archive). Unzip it (or rename .cta to .zip and extract), then open the folder in Desktop VS Code or Claude Code."
+    ]
+  },
+  "keyboardCheck": {
+    "focusedBefore": "View editor instructions",
+    "activeInsideDialog": {
+      "inDialog": false,
+      "tag": "BUTTON",
+      "ariaLabel": null,
+      "text": "View editor instructions"
+    },
+    "escapeClosed": false,
+    "focusedAfterEscape": {
+      "tag": "DIV",
+      "text": "",
+      "dialogStillVisible": true
+    },
+    "focusedAfterClose": {
+      "escapeClosedAfterClick": true,
+      "activeAfterClose": {
+        "tag": "BUTTON",
+        "text": "View editor instructions"
+      }
+    }
+  },
+  "specialFolderNameCheck": null
+}
