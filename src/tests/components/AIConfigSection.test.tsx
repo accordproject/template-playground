@@ -515,8 +515,55 @@ describe('AIConfigSection', () => {
     expect(apiKeyInput.type).toBe('password');
   });
 
-  // ── Advanced Settings toggle ───────────────────────────────────────────────
+  it.each(['50000', '-5'])(
+    'disables save when Max Tokens is outside the allowed range (%s)',
+    async (maxTokens) => {
+      global.fetch = makeFetchMock(['llama-3.3-70b-versatile']);
 
+      await act(async () => {
+        render(<AIConfigSection />);
+      });
+
+      await act(async () => {
+        fireEvent.change(providerSelect(), {
+          target: { value: 'groq' },
+        });
+
+        fireEvent.change(screen.getByPlaceholderText('Enter API key'), {
+          target: { value: 'test-key' },
+        });
+      });
+
+      await waitForModelOption('llama-3.3-70b-versatile');
+
+      await act(async () => {
+        fireEvent.change(modelSelect(), {
+          target: { value: 'llama-3.3-70b-versatile' },
+        });
+
+        fireEvent.click(
+          screen.getByRole('button', { name: /Advanced Settings/i })
+        );
+      });
+
+      const maxTokensInput = document.getElementById(
+        'ai-max-tokens'
+      ) as HTMLInputElement;
+
+      await act(async () => {
+        fireEvent.change(maxTokensInput, {
+          target: { value: maxTokens },
+        });
+      });
+
+      expect(saveButton()).toBeDisabled();
+      expect(
+        screen.getByText('Max Tokens must be an integer between 1 and 32,000.')
+      ).toBeInTheDocument();
+    }
+  );
+
+  // ── Advanced Settings toggle ───────────────────────────────────────────────
   it('shows advanced settings section when toggle is clicked', async () => {
     await act(async () => {
       render(<AIConfigSection />);
