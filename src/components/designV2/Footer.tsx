@@ -17,7 +17,8 @@ interface FooterProps {
  * followed by the store's full message — `error` from the rebuild, or the
  * first compilation error on the Logic and Simulate steps (the logic is
  * compiled when Simulate opens; there is no compile button). On Simulate
- * the pill counts the failed runs instead ("✕ 1 failed run · run #3").
+ * the pill counts the failed runs instead ("✕ 1 failed run · run #3") when
+ * there is no rebuild error.
  */
 const Footer = ({ view, onBack, onNext }: FooterProps) => {
   const rebuildError = useAppStore((s) => s.error);
@@ -28,19 +29,23 @@ const Footer = ({ view, onBack, onNext }: FooterProps) => {
   const canNext = view !== LAST_STEP;
   const isLogic = view === STEP_ID.logic;
   const isSimulate = view === STEP_ID.simulate;
-  const error = rebuildError ?? (isLogic || isSimulate ? compilationErrors[0]?.message : undefined);
+  const compilationError = isLogic || isSimulate ? compilationErrors[0]?.message : undefined;
   const runs = runStats(executionHistory);
   const failedRuns = isSimulate && runs.lastFailedId ? FOOTER.failedRuns(runs.failed, runs.lastFailedId) : undefined;
+  // Rebuild errors outrank Simulate's failed-run pill so active model/data/text
+  // errors are never hidden; compilationErrors stays behind failedRuns because
+  // store.ts also writes "Execution Error: ..." there (#1200).
+  const error = rebuildError ?? (failedRuns ? undefined : compilationError);
 
   return (
     <footer className="nd-footer">
-      {failedRuns ? (
-        <span className="nd-problem-pill nd-problem-pill-err" role="status">{failedRuns}</span>
-      ) : error ? (
+      {error ? (
         <div className="nd-problem" role="status" aria-label={FOOTER.problemLabel}>
           <span className="nd-problem-pill nd-problem-pill-err">{FOOTER.problem}</span>
           <span className="nd-problem-text" title={error}>{error}</span>
         </div>
+      ) : failedRuns ? (
+        <span className="nd-problem-pill nd-problem-pill-err" role="status">{failedRuns}</span>
       ) : (
         <span className="nd-problem-pill nd-problem-pill-ok" role="status">{FOOTER.noProblems}</span>
       )}
