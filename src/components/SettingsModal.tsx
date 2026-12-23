@@ -43,7 +43,7 @@ const SettingsModal: React.FC = () => {
       children: (
         <Space direction="vertical" size={16} style={{ width: '100%', paddingTop: 4, paddingBottom: 4 }}>
           {/* Dark Mode Toggle */}
-          <Row justify="space-between" align="middle" wrap={false} gutter={16} style={{ width: '100%' }}>
+          <Row justify="space-between" align="middle" wrap={false} gutter={16}>
             <Col flex="1" style={{ minWidth: 0 }}>
               <Text strong style={{ display: 'block' }}>Dark Mode</Text>
               <Text type="secondary" style={{ fontSize: 13 }}>
@@ -65,7 +65,7 @@ const SettingsModal: React.FC = () => {
           <Divider style={{ margin: 0 }} />
 
           {/* Line Numbers Toggle */}
-          <Row justify="space-between" align="middle" wrap={false} gutter={16} style={{ width: '100%' }}>
+          <Row justify="space-between" align="middle" wrap={false} gutter={16}>
             <Col flex="1" style={{ minWidth: 0 }}>
               <Text strong style={{ display: 'block' }}>Show Line Numbers</Text>
               <Text type="secondary" style={{ fontSize: 13 }}>
@@ -84,7 +84,7 @@ const SettingsModal: React.FC = () => {
           <Divider style={{ margin: 0 }} />
 
           {/* Opt-out of the default (design v2) layout */}
-          <Row justify="space-between" align="middle" wrap={false} gutter={16} style={{ width: '100%' }}>
+          <Row justify="space-between" align="middle" wrap={false} gutter={16}>
             <Col flex="1" style={{ minWidth: 0 }}>
               <Text strong style={{ display: 'block' }}>Use classic playground</Text>
               <Text type="secondary" style={{ fontSize: 13 }}>
