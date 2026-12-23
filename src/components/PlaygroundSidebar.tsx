@@ -1,3 +1,4 @@
+import { pendingLogic } from "../editors/logicSource";
 import React from "react";
 import { IoCodeSlash } from "react-icons/io5";
 import { VscOutput } from "react-icons/vsc";
@@ -48,7 +49,11 @@ const PlaygroundSidebar = () => {
 
   const handleShare = async () => {
     try {
-      const link = generateShareableLink();
+      const { agreementHtml, editorLogicTs, error } = useAppStore.getState();
+      const link = generateShareableLink({
+        agreementHtml: error ? undefined : agreementHtml,
+        logicTs: pendingLogic(editorLogicTs) ?? "",
+      });
       await navigator.clipboard.writeText(link);
       void message.success('Link copied to clipboard!');
     } catch (err) {
