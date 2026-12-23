@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import App from '../App';
+import { loadConfigFromLocalStorage } from '../ai-assistant/configHydration';
 
 /**
  * Covers the rollout boundary in App.tsx: the "/" route renders the Design v2
@@ -30,8 +31,23 @@ vi.mock('../store/store', () => ({
   ),
 }));
 
+vi.mock('../ai-assistant/configHydration', () => ({
+  loadConfigFromLocalStorage: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../components/Tour', () => ({ default: { start: vi.fn().mockResolvedValue(undefined) } }));
-vi.mock('../components/Navbar', () => ({ default: () => <nav data-testid="legacy-navbar" /> }));
+vi.mock('../components/Navbar', () => {
+  const MockNavbar = () => {
+    const navigate = useNavigate();
+    return (
+      <nav data-testid="legacy-navbar">
+        <button type="button" onClick={() => navigate('/learn')}>Go Learn</button>
+        <button type="button" onClick={() => navigate('/')}>Go Home</button>
+        <button type="button" onClick={() => navigate('/?showTour=true')}>Go Tour</button>
+      </nav>
+    );
+  };
+  return { default: MockNavbar };
+});
 vi.mock('../components/PlaygroundSidebar', () => ({ default: () => <aside data-testid="legacy-sidebar" /> }));
 vi.mock('../components/Content', () => ({ default: () => <div data-testid="learn-content" /> }));
 vi.mock('../pages/MainContainer', () => ({ default: () => <div data-testid="legacy-main" /> }));
@@ -47,6 +63,7 @@ const renderAt = (path: string) =>
 
 describe('App - Design v2 feature flag routing', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     localStorage.setItem('hasVisited', 'true');
     state.isDesignV2Enabled = false;
   });
@@ -77,5 +94,21 @@ describe('App - Design v2 feature flag routing', () => {
     expect(await screen.findByTestId('learn-page')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('legacy-navbar')).toBeInTheDocument());
     expect(screen.queryByTestId('design-v2-shell')).not.toBeInTheDocument();
+  });
+
+  it('hydrates AI config only once across route and query changes', async () => {
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Learn' }));
+    await screen.findByTestId('learn-page');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Home' }));
+    await screen.findByTestId('legacy-main');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Tour' }));
+    await screen.findByTestId('legacy-main');
+
+    expect(loadConfigFromLocalStorage).toHaveBeenCalledTimes(1);
   });
 });

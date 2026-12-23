@@ -30,6 +30,7 @@ import {
 } from '../utils/secureKeyStorage';
 import { fetchModels } from '../utils/fetchModels';
 import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
+import { sdkLoaders } from '../ai-assistant/sdkLoaders';
 
 const { Text } = Typography;
 
@@ -72,6 +73,10 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   // Load config on mount
   const loadConfig = useCallback(async () => {
     const savedProvider = localStorage.getItem('aiProvider');
+    if (savedProvider && !Object.prototype.hasOwnProperty.call(sdkLoaders, savedProvider)) {
+      return;
+    }
+
     const savedModel = localStorage.getItem('aiModel');
     const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
     const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
@@ -82,9 +87,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
     const savedEnableCodeSelection = localStorage.getItem('aiEnableCodeSelectionMenu') !== 'false';
     const savedEnableInlineSuggestions = localStorage.getItem('aiEnableInlineSuggestions') !== 'false';
 
-    if (savedProvider && ['ollama', 'openai', 'openai-compatible'].includes(savedProvider)) {
-      setProvider(savedProvider);
-    }
+    if (savedProvider) setProvider(savedProvider);
     if (savedModel) setModel(savedModel);
     if (savedCustomEndpoint) setCustomEndpoint(savedCustomEndpoint);
     if (savedMaxTokens) setMaxTokens(savedMaxTokens);

@@ -58,8 +58,11 @@ const App = () => {
       }
     };
     void initializeApp();
-    void loadConfigFromLocalStorage().catch(console.warn);
   }, [init, loadFromLink, searchParams, navigate]);
+
+  useEffect(() => {
+    void loadConfigFromLocalStorage().catch(console.warn);
+  }, []);
 
   useEffect(() => {
     const style = document.createElement("style");
