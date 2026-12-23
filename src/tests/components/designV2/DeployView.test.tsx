@@ -24,6 +24,37 @@ vi.mock('html2pdf.js', () => ({ default: pdf.html2pdf }));
 /** Building or reading an archive loads Concerto, which is slow on a busy CI runner. */
 const SLOW = { timeout: 15_000 };
 
+/**
+ * Wraps the real `message.useMessage()` hook so tests can assert on message API
+ * calls while still rendering the real context holder.
+ */
+const spyOnMessage = () => {
+  const original = message.useMessage.bind(message);
+  const success = vi.fn();
+  const error = vi.fn();
+  const warning = vi.fn();
+  const spy = vi.spyOn(message, 'useMessage').mockImplementation((...args) => {
+    const [api, contextHolder] = original(...args);
+    const wrappedApi = {
+      ...api,
+      success: (...callArgs: Parameters<typeof api.success>) => {
+        success(...callArgs);
+        return api.success(...callArgs);
+      },
+      error: (...callArgs: Parameters<typeof api.error>) => {
+        error(...callArgs);
+        return api.error(...callArgs);
+      },
+      warning: (...callArgs: Parameters<typeof api.warning>) => {
+        warning(...callArgs);
+        return api.warning(...callArgs);
+      },
+    };
+    return [wrappedApi, contextHolder];
+  });
+  return { success, error, warning, restore: () => spy.mockRestore() };
+};
+
 describe('DeployView', () => {
   beforeEach(() => {
     useAppStore.setState({
@@ -193,14 +224,14 @@ describe('DeployView', () => {
 
   it('does not produce a PDF when the current sources do not render', async () => {
     pdf.calls.saved = 0;
-    const error = vi.spyOn(message, 'error');
+    const msg = spyOnMessage();
     useAppStore.setState({ renderAgreement: vi.fn().mockRejectedValue(new Error('bad data')) });
     render(<DeployView />);
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
-    await waitFor(() => expect(error).toHaveBeenCalled(), SLOW);
-    expect(String(error.mock.calls[0][0])).toContain('bad data');
+    await waitFor(() => expect(msg.error).toHaveBeenCalled(), SLOW);
+    expect(String(msg.error.mock.calls[0][0])).toContain('bad data');
     expect(pdf.calls.saved).toBe(0);
-    error.mockRestore();
+    msg.restore();
   });
 
   describe('Share link', () => {
@@ -249,13 +280,13 @@ describe('DeployView', () => {
       useAppStore.setState({ renderAgreement: vi.fn().mockRejectedValue(new SourcesChangedError()) });
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.assign(navigator, { clipboard: { writeText } });
-      const showError = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-      await waitFor(() => expect(showError).toHaveBeenCalled(), SLOW);
+      await waitFor(() => expect(msg.error).toHaveBeenCalled(), SLOW);
       expect(writeText).not.toHaveBeenCalled();
-      expect(String(showError.mock.calls[0][0])).toMatch(/changed while it was being rendered/);
-      showError.mockRestore();
+      expect(String(msg.error.mock.calls[0][0])).toMatch(/changed while it was being rendered/);
+      msg.restore();
     }, 30_000);
 
     it('copies nothing when the logic is edited while the link is being rendered, even if undone', async () => {
@@ -269,12 +300,12 @@ describe('DeployView', () => {
       });
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.assign(navigator, { clipboard: { writeText } });
-      const showError = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-      await waitFor(() => expect(showError).toHaveBeenCalled(), SLOW);
+      await waitFor(() => expect(msg.error).toHaveBeenCalled(), SLOW);
       expect(writeText).not.toHaveBeenCalled();
-      showError.mockRestore();
+      msg.restore();
     }, 30_000);
 
     it('never falls back to the stale agreement when the sources do not render', async () => {
@@ -396,15 +427,15 @@ describe('DeployView', () => {
     it('opens the folder picker inside the click, then saves the template there', async () => {
       const picker = vi.fn().mockResolvedValue(dir('Documents'));
       Object.assign(window, { showDirectoryPicker: picker });
-      const success = vi.spyOn(message, 'success');
+      const msg = spyOnMessage();
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       // Synchronously from the click, before the archive is built (user activation).
       expect(picker).toHaveBeenCalledTimes(1);
-      await waitFor(() => expect(success).toHaveBeenCalled(), SLOW);
+      await waitFor(() => expect(msg.success).toHaveBeenCalled(), SLOW);
       // Saving leaves the editor guidance in the card instead of opening another page.
       expect(open).not.toHaveBeenCalled();
-      success.mockRestore();
+      msg.restore();
       expect(files).toEqual(expect.arrayContaining([
         'Documents/my-template/package.json',
         'Documents/my-template/text/grammar.tem.md',
@@ -417,18 +448,16 @@ describe('DeployView', () => {
     it('does nothing when the folder picker is closed', async () => {
       const picker = vi.fn().mockRejectedValue(new DOMException('closed', 'AbortError'));
       Object.assign(window, { showDirectoryPicker: picker });
-      const error = vi.spyOn(message, 'error');
-      const success = vi.spyOn(message, 'success');
+      const msg = spyOnMessage();
       render(<DeployView />);
       const button = screen.getByRole('button', { name: 'Save as folder' });
       fireEvent.click(button);
       await waitFor(() => expect(picker).toHaveBeenCalled(), SLOW);
       await waitFor(() => expect(button).not.toBeDisabled(), SLOW);
       expect(open).not.toHaveBeenCalled();
-      expect(error).not.toHaveBeenCalled();
-      expect(success).not.toHaveBeenCalled();
-      error.mockRestore();
-      success.mockRestore();
+      expect(msg.error).not.toHaveBeenCalled();
+      expect(msg.success).not.toHaveBeenCalled();
+      msg.restore();
     }, 30_000);
 
     it('downloads a .cta and explains when the browser cannot save folders', async () => {
@@ -460,42 +489,42 @@ describe('DeployView', () => {
     it('writes nothing when the logic is edited while the folder is being prepared, even if undone', async () => {
       const picker = vi.fn().mockResolvedValue(dir('Documents'));
       Object.assign(window, { showDirectoryPicker: picker });
-      const error = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       // The build is still pending: edit, then undo.
       useAppStore.setState({ editorLogicTs: latePayment.LOGIC + '\n// edited' });
       useAppStore.setState({ editorLogicTs: latePayment.LOGIC });
-      await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/changed while it was being exported/)), SLOW);
+      await waitFor(() => expect(msg.error).toHaveBeenCalledWith(expect.stringMatching(/changed while it was being exported/)), SLOW);
       expect(files).toEqual([]);
-      error.mockRestore();
+      msg.restore();
     }, 30_000);
 
     it('downloads nothing in the no-folder fallback when the text changes while it builds', async () => {
       URL.createObjectURL = vi.fn(() => 'blob:x');
       URL.revokeObjectURL = vi.fn();
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-      const error = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       useAppStore.setState({ templateMarkdown: latePayment.TEMPLATE + '\nMore.' });
-      await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/changed while it was being exported/)), SLOW);
+      await waitFor(() => expect(msg.error).toHaveBeenCalledWith(expect.stringMatching(/changed while it was being exported/)), SLOW);
       expect(click).not.toHaveBeenCalled();
       click.mockRestore();
-      error.mockRestore();
+      msg.restore();
     }, 30_000);
 
     it('refuses malformed data before the folder picker opens', async () => {
       const picker = vi.fn().mockResolvedValue(dir('Documents'));
       Object.assign(window, { showDirectoryPicker: picker });
-      const error = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       useAppStore.setState({ data: '{"amount":' });
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
-      await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/data isn't valid JSON/)), SLOW);
+      await waitFor(() => expect(msg.error).toHaveBeenCalledWith(expect.stringMatching(/data isn't valid JSON/)), SLOW);
       expect(picker).not.toHaveBeenCalled();
       expect(files).toEqual([]);
-      error.mockRestore();
+      msg.restore();
     }, 30_000);
 
     it('updates selector guidance and copies commands using the actual saved folder name', async () => {
@@ -503,7 +532,7 @@ describe('DeployView', () => {
       Object.assign(navigator, { clipboard: { writeText } });
       occupiedFolders.add('my-template');
       Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
-      const success = vi.spyOn(message, 'success');
+      const msg = spyOnMessage();
 
       render(<DeployView />);
       const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
@@ -522,10 +551,12 @@ describe('DeployView', () => {
         selectedEditorIndex = nextIndex;
       };
 
+      expect(dialog.getByRole('status')).toHaveTextContent('Save the template as a folder first');
       expect(dialog.getByRole('status')).toHaveTextContent(
         'In vscode.dev, choose File > Open Folder',
       );
       chooseEditor('Desktop VS Code');
+      expect(dialog.getByRole('status')).toHaveTextContent('Save the template as a folder first');
       expect(dialog.getByRole('status')).toHaveTextContent('open it in VS Code');
       expect(dialog.getByRole('status')).toHaveTextContent('File > Open Folder');
       const macOSSummary = dialog.getByText('macOS: code command may need setup');
@@ -537,6 +568,7 @@ describe('DeployView', () => {
       expect(dialog.getByText(/Command Palette/)).toHaveTextContent('Cmd+Shift+P');
       expect(dialog.getByText(/Command Palette/)).toHaveTextContent('File > Open Folder');
       chooseEditor('Claude Code');
+      expect(dialog.getByRole('status')).toHaveTextContent('Save the template as a folder first');
       expect(dialog.getByRole('status')).toHaveTextContent('Run claude from a terminal inside the saved folder');
       expect(dialog.getByRole('status').textContent).not.toContain('`');
       expect(dialog.getByRole('status').querySelector('code')?.textContent).toBe('claude');
@@ -549,6 +581,10 @@ describe('DeployView', () => {
       fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
       const commands = await dialog.findByRole('group', { name: 'Saved folder commands' });
       expect(card.getByText('Saved')).toBeInTheDocument();
+      expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
+      expect(dialog.getByRole('status')).toHaveTextContent(
+        'In vscode.dev, choose File > Open Folder and select the saved folder',
+      );
       expect(commands).toHaveTextContent('Saved folder: my-template-2 in Documents');
       expect(commands).toHaveTextContent(
         'Open a terminal in Documents (browsers only share the parent folder name, not its full path) before running either command.',
@@ -565,28 +601,31 @@ describe('DeployView', () => {
       expect(bashZshClaudeCommand.textContent).toBe("cd 'my-template-2' && claude");
 
       chooseEditor('Desktop VS Code');
+      expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
+      expect(dialog.getByRole('status')).toHaveTextContent('Open the saved folder in VS Code (File > Open Folder)');
       fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellVscodeCommand.textContent));
-      expect(success).toHaveBeenCalledWith('VS Code (Windows PowerShell) command copied');
+      expect(msg.success).toHaveBeenCalledWith('VS Code (Windows PowerShell) command copied');
       fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Bash/Zsh)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshVscodeCommand.textContent));
-      expect(success).toHaveBeenCalledWith('VS Code (Bash/Zsh) command copied');
+      expect(msg.success).toHaveBeenCalledWith('VS Code (Bash/Zsh) command copied');
 
       chooseEditor('Claude Code');
-      expect(dialog.getByRole('status')).toHaveTextContent('Run claude');
+      expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
+      expect(dialog.getByRole('status')).toHaveTextContent('Run claude from a terminal inside the saved folder');
       fireEvent.click(dialog.getByRole('button', { name: 'Copy Claude Code command (Windows PowerShell)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellClaudeCommand.textContent));
-      expect(success).toHaveBeenCalledWith('Claude Code (Windows PowerShell) command copied');
+      expect(msg.success).toHaveBeenCalledWith('Claude Code (Windows PowerShell) command copied');
       fireEvent.click(dialog.getByRole('button', { name: 'Copy Claude Code command (Bash/Zsh)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshClaudeCommand.textContent));
-      expect(success).toHaveBeenCalledWith('Claude Code (Bash/Zsh) command copied');
-      success.mockRestore();
+      expect(msg.success).toHaveBeenCalledWith('Claude Code (Bash/Zsh) command copied');
+      msg.restore();
     }, 30_000);
 
     it('reports clipboard failures when copying a saved command', async () => {
       Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
       Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
-      const error = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       render(<DeployView />);
       const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
       fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
@@ -596,8 +635,8 @@ describe('DeployView', () => {
       await dialog.findByRole('group', { name: 'Saved folder commands' });
 
       fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
-      await waitFor(() => expect(error).toHaveBeenCalledWith(DEPLOY.commandCopyFailed));
-      error.mockRestore();
+      await waitFor(() => expect(msg.error).toHaveBeenCalledWith(DEPLOY.commandCopyFailed));
+      msg.restore();
     }, 30_000);
   });
 
@@ -652,25 +691,25 @@ describe('DeployView', () => {
     }, 30_000);
 
     it('downloads nothing when the request is edited while the archive builds, even if undone', async () => {
-      const error = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Download .cta' }));
       // The build is still pending: edit, then undo.
       useAppStore.setState({ requestJson: '{"$class":"x"}' });
       useAppStore.setState({ requestJson: '' });
-      await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/changed while it was being exported/)), SLOW);
+      await waitFor(() => expect(msg.error).toHaveBeenCalledWith(expect.stringMatching(/changed while it was being exported/)), SLOW);
       expect(saved).toHaveLength(0);
-      error.mockRestore();
+      msg.restore();
     }, 30_000);
 
     it('refuses a malformed Simulate request rather than leaving it out', async () => {
       useAppStore.setState({ requestJson: '{"$class":' });
-      const error = vi.spyOn(message, 'error');
+      const msg = spyOnMessage();
       render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Download .cta' }));
-      await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/Simulate request isn't valid JSON/)), SLOW);
+      await waitFor(() => expect(msg.error).toHaveBeenCalledWith(expect.stringMatching(/Simulate request isn't valid JSON/)), SLOW);
       expect(saved).toHaveLength(0);
-      error.mockRestore();
+      msg.restore();
     }, 30_000);
 
     it('leaves logic out of a template without logic', async () => {

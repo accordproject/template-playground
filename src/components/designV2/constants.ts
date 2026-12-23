@@ -519,6 +519,7 @@ export interface DeployCard {
     value: string;
     label: string;
     instructions: string;
+    savedInstructions?: string;
     fallbackInstructions?: string;
     macOSInstructions?: string;
   }[];
@@ -611,6 +612,8 @@ export const DEPLOY = {
               label: "VS Code for the Web",
               instructions:
                 "Save the template as a folder first. In vscode.dev, choose File > Open Folder to inspect text/grammar.tem.md, model/, and AGENTS.md.",
+              savedInstructions:
+                "In vscode.dev, choose File > Open Folder and select the saved folder to inspect text/grammar.tem.md, model/, and AGENTS.md.",
               fallbackInstructions:
                 "Firefox and Safari cannot open local folders in VS Code Web. Save the .cta file (a ZIP archive), unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code or Claude Code.",
             },
@@ -619,6 +622,8 @@ export const DEPLOY = {
               label: "Desktop VS Code",
               instructions:
                 "Save the template as a folder first, then open it in VS Code (File > Open Folder) to work with text/grammar.tem.md, model/, and AGENTS.md.",
+              savedInstructions:
+                "Open the saved folder in VS Code (File > Open Folder) to work with text/grammar.tem.md, model/, and AGENTS.md, or use the copyable command below from its parent folder.",
               fallbackInstructions:
                 "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code (File > Open Folder).",
               macOSInstructions:
@@ -629,6 +634,8 @@ export const DEPLOY = {
               label: "Claude Code",
               instructions:
                 "Save the template as a folder first. Run `claude` from a terminal inside the saved folder, or use the copyable command below from its parent folder.",
+              savedInstructions:
+                "Run `claude` from a terminal inside the saved folder, or use the copyable command below from its parent folder.",
               fallbackInstructions:
                 "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), open a terminal inside the extracted folder, and run `claude`.",
             },

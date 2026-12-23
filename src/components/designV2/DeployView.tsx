@@ -98,15 +98,16 @@ export const DeployView = () => {
   const [selectedEditor, setSelectedEditor] = useState("vscode-web");
   const [savedFolder, setSavedFolder] = useState<{ name: string; parent: string } | null>(null);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const [messageApi, messageContext] = message.useMessage();
   const folderSaveSupported = canSaveToFolder();
   const savedCommands = savedFolder ? buildSavedFolderCommands(savedFolder.name) : null;
 
   const copySavedCommand = async (editor: string, command: string) => {
     try {
       await copy(command);
-      void message.success(DEPLOY.commandCopied(editor));
+      void messageApi.success(DEPLOY.commandCopied(editor));
     } catch {
-      void message.error(DEPLOY.commandCopyFailed);
+      void messageApi.error(DEPLOY.commandCopyFailed);
     }
   };
 
@@ -215,11 +216,11 @@ export const DeployView = () => {
     try {
       const outcome = await runAction(card);
       if (outcome?.cancelled) return;
-      if (outcome?.warning) void message.warning(outcome.warning, 10);
-      else if (outcome?.success) void message.success(outcome.success, 8);
-      else if (card.done) void message.success(card.done);
+      if (outcome?.warning) void messageApi.warning(outcome.warning, 10);
+      else if (outcome?.success) void messageApi.success(outcome.success, 8);
+      else if (card.done) void messageApi.success(card.done);
     } catch (error) {
-      void message.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
+      void messageApi.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
     } finally {
       setWorking(null);
     }
@@ -311,7 +312,9 @@ export const DeployView = () => {
                         {renderInlineCode(
                           !folderSaveSupported
                             ? editorTarget.fallbackInstructions ?? editorTarget.instructions
-                            : editorTarget.instructions,
+                            : savedFolder
+                              ? editorTarget.savedInstructions ?? editorTarget.instructions
+                              : editorTarget.instructions,
                         )}
                       </p>
 
@@ -403,6 +406,7 @@ export const DeployView = () => {
 
   return (
     <div className="nd-view nd-view-export">
+      {messageContext}
       <div className="nd-export-head">
         <h1>{DEPLOY.title}</h1>
         <Typography.Text type="secondary">{DEPLOY.subtitle}</Typography.Text>
