@@ -101,7 +101,7 @@ const APPLY_OUTPUT = {
 } as const;
 
 const ERROR_NOTE =
-  "A failure returns { isError: true, error: { code, message, details } }, with code one of INVALID_INPUT, TEXT_INVALID, MODEL_INVALID, DATA_INVALID, RENDER_FAILED or DRAFT_CHANGED. details.panel names the field at fault and details.line and details.column the position in it, when they are known. DRAFT_CHANGED means the user edited the draft: read it again and redo the change on top of their edit.";
+  "A failure returns { isError: true, error: { code, message, details } }, with code one of INVALID_INPUT, TEXT_INVALID, MODEL_INVALID, DATA_INVALID, RENDER_FAILED or DRAFT_CHANGED. details.panel names the field at fault and details.line and details.column the position in it, when they are known. DRAFT_CHANGED means the draft is no longer at that revision, because the user edited it or you applied a change since: read it again and redo the change on top of what is there.";
 
 /** Draft fields, each named after the file it becomes when the template is saved as a folder. */
 const DRAFT_FIELDS = {

@@ -242,6 +242,17 @@ describe("playground_apply_draft", () => {
     expect(committed().text).toBe(TEXT);
   });
 
+  it("does not blame the user when the agent reuses a revision its own change moved past", async () => {
+    const { revision } = readDraft();
+    await run("playground_apply_draft", { text: "First.", revision });
+    const result = await run("playground_apply_draft", { text: "Second.", revision });
+    expect(result).toMatchObject({
+      isError: true,
+      error: { code: "DRAFT_CHANGED", message: expect.stringContaining("or an earlier change of yours") as string },
+    });
+    expect(committed().text).toBe("First.");
+  });
+
   it("refuses with DRAFT_CHANGED, without rendering, when the user edited after the agent read the draft", async () => {
     // The editors commit on every keystroke, so there is no unsaved typing to catch: only the revision tells.
     const { revision } = readDraft();

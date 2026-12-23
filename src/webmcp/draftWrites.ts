@@ -65,7 +65,7 @@ export type DraftErrorCode =
   | "DATA_INVALID"
   /** Any other render failure: a formula that throws when it runs, or the sandbox failing. */
   | "RENDER_FAILED"
-  /** The draft is not the revision the agent read, or the user changed it while the change was checked. */
+  /** The draft is not the revision the agent read (the user or an earlier apply changed it), or the user changed it while the change was checked. */
   | "DRAFT_CHANGED";
 
 export interface DraftError {
@@ -102,7 +102,7 @@ const draftError = (
 const draftChanged = (details?: Record<string, unknown>) =>
   draftError(
     "DRAFT_CHANGED",
-    "The draft is not the one you read: the user changed it. Nothing was applied; call playground_get_draft again and redo the change on top of their edit.",
+    "The draft is no longer the revision you read: the user edited it, or an earlier change of yours did. Nothing was applied; call playground_get_draft again and redo the change on top of what is there now.",
     details,
   );
 
