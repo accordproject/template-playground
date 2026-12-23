@@ -38,13 +38,15 @@ export const cardNameFor = (sampleName: string): string =>
  */
 export const usePickTemplate = () => {
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
+  const setPreviewOpen = useDesignV2Store((s) => s.setPreviewOpen);
   const loadSample = useAppStore((s) => s.loadSample);
   return useCallback(
     (name: string) => {
       selectTemplate(name);
+      setPreviewOpen(false);
       const sampleName = sampleNameFor(name);
       if (sampleName) void loadSample(sampleName);
     },
-    [selectTemplate, loadSample]
+    [selectTemplate, setPreviewOpen, loadSample]
   );
 };

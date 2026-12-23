@@ -205,4 +205,15 @@ describe('ImportTemplates', () => {
     expect(useAppStore.getState().editorValue).toContain('An unsaved edit');
     expect(useDesignV2Store.getState().view).toBe(STEPS[0].id);
   }, 30_000);
+
+  it('resets previewOpen when importing a template', async () => {
+    useDesignV2Store.setState({ previewOpen: true });
+    render(<ImportTemplates />);
+    const bytes = await makeArchive();
+    const file = new File([bytes as BlobPart], 'nda.cta');
+    Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes.buffer) });
+    fireEvent.change(screen.getByLabelText(IMPORT.upload.inputLabel), { target: { files: [file] } });
+    await waitFor(() => expect(loadImportedTemplate).toHaveBeenCalled(), SLOW);
+    expect(useDesignV2Store.getState().previewOpen).toBe(false);
+  }, 30_000);
 });
