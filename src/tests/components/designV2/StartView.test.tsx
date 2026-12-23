@@ -261,4 +261,11 @@ describe('StartView', () => {
       expect([...fills, ...strokes], card.name).toContain('var(--nd-art-badge-ink)');
     }
   });
+
+  it('resets previewOpen when picking a template', () => {
+    useDesignV2Store.setState({ previewOpen: true });
+    render(<StartView />);
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(START_BLANK.name) }));
+    expect(useDesignV2Store.getState().previewOpen).toBe(false);
+  });
 });

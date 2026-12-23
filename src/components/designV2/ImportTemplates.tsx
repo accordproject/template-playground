@@ -29,6 +29,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 const useImportTemplate = () => {
   const loadImportedTemplate = useAppStore((s) => s.loadImportedTemplate);
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
+  const setPreviewOpen = useDesignV2Store((s) => s.setPreviewOpen);
   const goNext = useDesignV2Store((s) => s.goNext);
   const [modal, modalContext] = Modal.useModal();
   const [busy, setBusy] = useState(false);
@@ -99,6 +100,7 @@ const useImportTemplate = () => {
          */
         const loading = loadImportedTemplate(imported);
         selectTemplate(useAppStore.getState().sampleName);
+        setPreviewOpen(false);
         await loading;
         if (mine !== generation.current) return false;
         for (const warning of imported.warnings) void message.warning(warning, 8);
@@ -112,7 +114,7 @@ const useImportTemplate = () => {
         if (mine === generation.current) setBusy(false);
       }
     },
-    [confirmReplacement, loadImportedTemplate, selectTemplate, goNext]
+    [confirmReplacement, loadImportedTemplate, selectTemplate, setPreviewOpen, goNext]
   );
   return { run, busy, cancel, modalContext };
 };
