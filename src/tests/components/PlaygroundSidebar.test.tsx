@@ -1,11 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import PlaygroundSidebar from "../../components/PlaygroundSidebar";
-import { vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Mock the store
-vi.mock("../../store/store", () => ({
-    default: () => ({
+const { storeState, generateShareableLinkMock } = vi.hoisted(() => {
+    const generateShareableLinkMock = vi.fn(() => "https://example.com");
+    const storeState = {
         isEditorsVisible: true,
         isPreviewVisible: true,
         isProblemPanelVisible: false,
@@ -15,7 +15,18 @@ vi.mock("../../store/store", () => ({
         setProblemPanelVisible: vi.fn(),
         setAIChatOpen: vi.fn(),
         setSettingsOpen: vi.fn(),
-        generateShareableLink: vi.fn(() => "https://example.com"),
+        generateShareableLink: generateShareableLinkMock,
+        agreementHtml: "<p>Rendered agreement</p>",
+        editorLogicTs: "// new uncompiled edit",
+        error: undefined as string | undefined,
+    };
+    return { storeState, generateShareableLinkMock };
+});
+
+// Mock the store
+vi.mock("../../store/store", () => ({
+    default: Object.assign(() => storeState, {
+        getState: () => storeState,
     }),
 }));
 
@@ -65,5 +76,53 @@ describe("PlaygroundSidebar", () => {
     it("renders FullScreen modal component", () => {
         renderSidebar();
         expect(screen.getByTestId("fullscreen-modal")).toBeInTheDocument();
+    });
+});
+
+describe("PlaygroundSidebar share", () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        storeState.agreementHtml = "<p>Rendered agreement</p>";
+        storeState.editorLogicTs = "// new uncompiled edit";
+        storeState.error = undefined;
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText: writeTextMock },
+            configurable: true,
+        });
+    });
+
+    it("shares uncompiled editorLogicTs edits instead of the compiled logic", async () => {
+        renderSidebar();
+
+        fireEvent.click(screen.getByRole("button", { name: /Share/i }));
+
+        await waitFor(() => {
+            expect(writeTextMock).toHaveBeenCalledWith("https://example.com");
+        });
+
+        expect(generateShareableLinkMock).toHaveBeenCalledWith({
+            agreementHtml: "<p>Rendered agreement</p>",
+            logicTs: "// new uncompiled edit",
+        });
+    });
+
+    it("omits stale agreementHtml and clears logicTs when the editor is empty and the template has an error", async () => {
+        storeState.editorLogicTs = "   ";
+        storeState.error = "Syntax error in template";
+
+        renderSidebar();
+
+        fireEvent.click(screen.getByRole("button", { name: /Share/i }));
+
+        await waitFor(() => {
+            expect(writeTextMock).toHaveBeenCalledWith("https://example.com");
+        });
+
+        expect(generateShareableLinkMock).toHaveBeenCalledWith({
+            agreementHtml: undefined,
+            logicTs: "",
+        });
     });
 });

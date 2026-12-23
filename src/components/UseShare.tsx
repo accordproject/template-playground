@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Button, message } from "antd";
 import { ShareAltOutlined } from "@ant-design/icons";
 import useAppStore from "../store/store";
-import { pendingLogic } from "../editors/logicSource";
 
 const UseShare = () => {
   const generateShareableLink = useAppStore(
@@ -12,12 +11,7 @@ const UseShare = () => {
 
   const handleCopy = async () => {
     try {
-      const { agreementHtml, editorLogicTs, error } = useAppStore.getState();
-      const logicTs = pendingLogic(editorLogicTs) ?? "";
-      const link = generateShareableLink({
-        agreementHtml: error ? undefined : agreementHtml,
-        logicTs,
-      });
+      const link = generateShareableLink();
       await navigator.clipboard.writeText(link);
       setCopied(true);
       void message.success("Link copied to clipboard!");
