@@ -2,16 +2,24 @@ import { useEffect } from "react";
 import { getToolRegistrar, type RegisterTool, type WebMcpTool } from "./modelContext";
 import { playgroundTools } from "./tools";
 
-/** A signal that aborts when either `a` or `b` does, with that one's reason. */
-function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {
+/**
+ * A signal that aborts when either `a` or `b` does, with that one's reason.
+ * `release` stops following them; without it, a long-lived source would keep
+ * a listener for every signal ever made from it.
+ */
+function eitherSignal(a: AbortSignal, b: AbortSignal): { signal: AbortSignal; release: () => void } {
   const controller = new AbortController();
-  const follow = (source: AbortSignal) => {
+  const abort = (event: Event) => controller.abort((event.target as AbortSignal).reason);
+  for (const source of [a, b]) {
     if (source.aborted) controller.abort(source.reason);
-    else source.addEventListener("abort", () => controller.abort(source.reason), { once: true });
+    else source.addEventListener("abort", abort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    release: () => {
+      for (const source of [a, b]) source.removeEventListener("abort", abort);
+    },
   };
-  follow(a);
-  follow(b);
-  return controller.signal;
 }
 
 /**
@@ -22,7 +30,14 @@ function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {
  */
 const boundTo = (tool: WebMcpTool, registration: AbortSignal): WebMcpTool => ({
   ...tool,
-  execute: (input, { signal }) => tool.execute(input, { signal: eitherSignal(signal, registration) }),
+  execute: async (input, { signal }) => {
+    const either = eitherSignal(signal, registration);
+    try {
+      return await tool.execute(input, { signal: either.signal });
+    } finally {
+      either.release();
+    }
+  },
 });
 
 /**

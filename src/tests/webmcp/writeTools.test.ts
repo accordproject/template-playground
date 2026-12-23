@@ -342,6 +342,18 @@ describe("playground_apply_draft", () => {
     expect(sandbox.calls).toEqual([]);
   });
 
+  it("loads on a plain-HTTP origin, where crypto.randomUUID is missing", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    vi.resetModules();
+    try {
+      const fresh = await import("../../webmcp/draftWrites");
+      expect(fresh.draftRevision(3)).toMatch(/^[0-9a-f]{8}\.3$/);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("does not compile the logic for a change that leaves the model alone, or a template without logic", async () => {
     await run("playground_apply_draft", { model: MODEL.replace("String name", "String fullName"), data: DATA.replace('"name"', '"fullName"') });
     useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });

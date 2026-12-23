@@ -643,6 +643,30 @@ export type TemplateSources = Pick<AppState, "templateMarkdown" | "modelCto" | "
  */
 let renderSourceRevision = 0;
 export const currentRenderRevision = () => renderSourceRevision;
+
+/**
+ * Renders the committed sources for the preview and publishes the outcome,
+ * unless the sources changed while it was in flight. That outcome, HTML or
+ * error, belongs to sources that are gone, and whatever changed them has
+ * started a render of its own (or, for an agent's change, already published
+ * the one it checked), so publishing it could only put a stale preview over
+ * a current one.
+ */
+async function refreshPreview(
+  get: () => AppState,
+  set: (partial: Partial<AppState>) => void,
+): Promise<void> {
+  const { templateMarkdown, modelCto, data } = get();
+  const revision = renderSourceRevision;
+  let outcome: Partial<AppState>;
+  try {
+    const agreementHtml = await rebuildDeBounce(templateMarkdown, modelCto, data);
+    outcome = { agreementHtml, agreementRevision: revision, error: undefined };
+  } catch (error: unknown) {
+    outcome = { error: formatError(error), isProblemPanelVisible: true };
+  }
+  if (renderSourceRevision === revision) set(outcome);
+}
 /**
  * Revision of the logic as edited (editorLogicTs), bumped the same way. Kept
  * apart from renderSourceRevision because the logic doesn't change the
@@ -1065,73 +1089,24 @@ const useAppStore = create<AppState>()(
           }
           return html;
         },
-        rebuild: async () => {
-          const { templateMarkdown, modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              templateMarkdown,
-              modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
-        },
+        rebuild: () => refreshPreview(get, set),
         setTemplateMarkdown: async (template: string) => {
           set(() => ({ templateMarkdown: template }));
-          const { modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(template, modelCto, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorValue: (value: string) => {
           set(() => ({ editorValue: value }));
         },
         setModelCto: async (model: string) => {
           set(() => ({ modelCto: model }));
-          const { templateMarkdown, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(templateMarkdown, model, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorModelCto: (value: string) => {
           set(() => ({ editorModelCto: value }));
         },
         setData: async (data: string) => {
           set(() => ({ data }));
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              get().templateMarkdown,
-              get().modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorAgreementData: (value: string) => {
           set(() => ({ editorAgreementData: value }));

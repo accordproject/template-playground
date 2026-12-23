@@ -38,9 +38,11 @@ export const DRAFT_FIELDS: readonly DraftField[] = ["text", "model", "data"];
 /**
  * Names this page load. currentRenderRevision() restarts at 0 on every
  * load, so a revision read before a reload could match a different draft
- * after it; prefixing the page's id means it never does.
+ * after it; prefixing the page's id means it never does. Made with
+ * getRandomValues because randomUUID is missing on plain-HTTP origins, and
+ * this module loads with Design V2 whether or not the browser has WebMCP.
  */
-const PAGE_ID = globalThis.crypto.randomUUID().slice(0, 8);
+const PAGE_ID = globalThis.crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0");
 
 /** The revision an agent sees for the draft's render revision `n` (the current one by default). */
 export const draftRevision = (n: number = currentRenderRevision()): string => `${PAGE_ID}.${n}`;
