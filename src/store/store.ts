@@ -8,9 +8,8 @@ import { compress, decompress } from "../utils/compression/compression";
 // Import removed: compileLogicTs is now a no-op
 import {
   AIConfig,
-  ChatState,
-  KeyProtectionLevel,
 } from "../types/components/AIAssistant.types";
+import { isLLMExecutorEnabled } from "../utils/llmExecutorFlag";
 import {
   ExecutionEngine,
   LLMMode,
@@ -113,12 +112,9 @@ interface AppState {
    * samples, which reset to their own data.
    */
   importedData: string | null;
-  isAIChatOpen: boolean;
   backgroundColor: string;
   textColor: string;
-  chatState: ChatState;
   aiConfig: AIConfig | null;
-  chatAbortController: AbortController | null;
   // Committed TypeScript logic source (triggers compilation)
   logicTs: string;
   // Live editor value — not committed until user clicks Apply
@@ -194,12 +190,7 @@ interface AppState {
     requestJson?: string;
   }) => Promise<void>;
   toggleDarkMode: () => void;
-  setAIChatOpen: (visible: boolean) => void;
-  setChatState: (state: ChatState) => void;
-  updateChatState: (partial: Partial<ChatState>) => void;
   setAIConfig: (config: AIConfig | null) => void;
-  setChatAbortController: (controller: AbortController | null) => void;
-  resetChat: () => void;
   isEditorsVisible: boolean;
   isPreviewVisible: boolean;
   isProblemPanelVisible: boolean;
@@ -227,8 +218,6 @@ interface AppState {
   setShowLineNumbers: (value: boolean) => void;
   isSettingsOpen: boolean;
   setSettingsOpen: (value: boolean) => void;
-  keyProtectionLevel: KeyProtectionLevel | null;
-  setKeyProtectionLevel: (level: KeyProtectionLevel | null) => void;
   /** Whether the step-based design v2 layout is shown. It is the default; false means the classic layout. */
   isDesignV2Enabled: boolean;
   setDesignV2Enabled: (value: boolean) => void;
@@ -528,7 +517,6 @@ const getInitialPanelState = () => {
     isProblemPanelVisible: false,
     isLogicPanelVisible: false,
     isContractRunnerVisible: false,
-    isAIChatOpen: false,
   };
   if (typeof window !== "undefined") {
     try {
@@ -551,7 +539,6 @@ const savePanelState = (state: Partial<AppState>) => {
       isProblemPanelVisible: state.isProblemPanelVisible,
       isLogicPanelVisible: state.isLogicPanelVisible,
       isContractRunnerVisible: state.isContractRunnerVisible,
-      isAIChatOpen: state.isAIChatOpen,
     };
     localStorage.setItem("ui-panels", JSON.stringify(panels));
   }
@@ -572,6 +559,9 @@ const getInitialLineNumbers = () => {
  * without AI settings behaves exactly as it did before the LLM engine existed.
  */
 const getInitialLLMExecutionMode = (): LLMMode => {
+  if (!isLLMExecutorEnabled()) {
+    return LLMMode.Disabled;
+  }
   if (typeof window !== "undefined") {
     const saved = localStorage.getItem("llmExecutionMode");
     if (saved === LLMMode.Disabled || saved === LLMMode.Fallback || saved === LLMMode.Force) {
@@ -723,16 +713,9 @@ const useAppStore = create<AppState>()(
         editorAgreementData: JSON.stringify(playground.DATA, null, 2),
         agreementHtml: "",
         agreementRevision: 0,
-        isAIChatOpen: initialPanels.isAIChatOpen,
         error: undefined,
         samples: SAMPLES,
-        chatState: {
-          messages: [],
-          isLoading: false,
-          error: null,
-        },
         aiConfig: null,
-        chatAbortController: null,
         isEditorsVisible: initialPanels.isEditorsVisible,
         isPreviewVisible: initialPanels.isPreviewVisible,
         isProblemPanelVisible: initialPanels.isProblemPanelVisible,
@@ -746,7 +729,6 @@ const useAppStore = create<AppState>()(
         isStateCollapsed: false,
         showLineNumbers: getInitialLineNumbers(),
         isSettingsOpen: false,
-        keyProtectionLevel: null,
         // Design v2 is the default; a stored "false" keeps the classic layout (see designV2Preference.ts).
         isDesignV2Enabled: initialDesignV2.enabled,
         setDesignV2Enabled: (value: boolean) => {
@@ -785,6 +767,7 @@ const useAppStore = create<AppState>()(
 
         llmExecutionMode: getInitialLLMExecutionMode(),
         setLLMExecutionMode: (mode: LLMMode) => {
+          if (!isLLMExecutorEnabled() && mode !== LLMMode.Disabled) return;
           if (get().llmExecutionMode === mode) return;
           if (typeof window !== "undefined") {
             localStorage.setItem("llmExecutionMode", mode);
@@ -1236,30 +1219,7 @@ const useAppStore = create<AppState>()(
             return newTheme;
           });
         },
-        setAIChatOpen: (isOpen: boolean) => {
-          set(() => ({ isAIChatOpen: isOpen }));
-          savePanelState({ ...get(), isAIChatOpen: isOpen }); // Save change
-        },
-        setChatState: (state) => set({ chatState: state }),
-        updateChatState: (partial) =>
-          set((state) => ({
-            chatState: { ...state.chatState, ...partial },
-          })),
         setAIConfig: (config) => set({ aiConfig: config }),
-        setChatAbortController: (controller) =>
-          set({ chatAbortController: controller }),
-        setKeyProtectionLevel: (level) => set({ keyProtectionLevel: level }),
-        resetChat: () => {
-          const { chatAbortController } = get();
-          if (chatAbortController) {
-            chatAbortController.abort();
-          }
-          get().setChatState({
-            messages: [],
-            isLoading: false,
-            error: null,
-          });
-        },
         startTour: () => {
           console.log("Starting tour...");
         },
@@ -1568,6 +1528,9 @@ const useAppStore = create<AppState>()(
         },
 
         executeWithLLM: async (operation, payload) => {
+          if (!isLLMExecutorEnabled()) {
+            throw new Error("LLM execution is disabled in this build.");
+          }
           const { aiConfig, llmExecutionMode, isExecuting } = get();
 
           /*
@@ -1626,9 +1589,10 @@ const useAppStore = create<AppState>()(
            * logic runs unless the LLM is forced, and the LLM only steps in when
            * it is forced or there is no compiled logic to fall back from.
            */
-          const forceLLM = llmExecutionMode === 'force';
+          const llmEnabled = isLLMExecutorEnabled();
+          const forceLLM = llmEnabled && llmExecutionMode === 'force';
           const useTypeScript = !forceLLM && !!compiledLogicJs;
-          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs);
+          const useLLM = llmEnabled && (forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs));
 
           if (!useTypeScript && !useLLM) {
             if (compiledLogicJs) return;
@@ -1726,9 +1690,10 @@ const useAppStore = create<AppState>()(
         triggerContract: async () => {
           const { compiledLogicJs, data, requestJson, isTemplateStateful, isContractInitialized, llmExecutionMode, executeInSandbox, executionChain, selectedChainIndex, executionHistory } = get();
 
-          const forceLLM = llmExecutionMode === 'force';
+          const llmEnabled = isLLMExecutorEnabled();
+          const forceLLM = llmEnabled && llmExecutionMode === 'force';
           const useTypeScript = !forceLLM && !!compiledLogicJs;
-          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs);
+          const useLLM = llmEnabled && (forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs));
 
           if (!useTypeScript && !useLLM) {
             if (compiledLogicJs) return;

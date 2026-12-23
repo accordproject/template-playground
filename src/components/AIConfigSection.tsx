@@ -1,602 +1,302 @@
-/**
- * AI Configuration form section - can be embedded in SettingsModal or used standalone.
- */
-
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
+  AutoComplete,
   Button,
-  Checkbox,
-  Collapse,
-  Divider,
   Form,
   Input,
-  Select,
-  Slider,
+  InputNumber,
   Space,
   Typography,
+  message,
 } from 'antd';
-import {
-  LockOutlined,
-  WarningOutlined,
-} from '@ant-design/icons';
-import { AIConfig, KeyProtectionLevel } from '../types/components/AIAssistant.types';
-import { useDebounce } from 'use-debounce';
+import { ReloadOutlined } from '@ant-design/icons';
 import useAppStore from '../store/store';
 import {
-  isWebAuthnPRFSupported,
-  encryptAndStoreApiKey,
-  loadAndDecryptApiKey,
-  clearStoredKey,
-} from '../utils/secureKeyStorage';
-import { fetchModels } from '../utils/fetchModels';
-import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
+  DEFAULT_LLM_ENDPOINT,
+  fetchModels,
+  validateCustomEndpoint,
+} from '../utils/fetchModels';
 
-const { Text } = Typography;
-
-/** Default sampling temperature offered to providers that honour one. */
-const DEFAULT_TEMPERATURE = 0.7;
+const { Text, Paragraph } = Typography;
 
 interface AIConfigSectionProps {
   onSaveSuccess?: () => void;
 }
 
+/**
+ * Settings form for configuring the Option E OpenAI-compatible LLM Executor
+ * endpoint. Non-secret settings (base URL, model, max tokens) persist to
+ * localStorage; any API key is kept strictly in memory.
+ */
 const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element => {
-  const { keyProtectionLevel, setKeyProtectionLevel } = useAppStore((state) => ({
-    keyProtectionLevel: state.keyProtectionLevel,
-    setKeyProtectionLevel: state.setKeyProtectionLevel,
+  const { aiConfig, setAIConfig } = useAppStore((state) => ({
+    aiConfig: state.aiConfig,
+    setAIConfig: state.setAIConfig,
   }));
 
-  const [provider, setProvider] = useState<string>('');
-  const [model, setModel] = useState<string>('');
-  const [apiKey, setApiKey] = useState<string>('');
-  const [customEndpoint, setCustomEndpoint] = useState<string>('');
-  const [showAdvancedSettings, setShowAdvancedSettings] = useState<boolean>(false);
-  const [maxTokens, setMaxTokens] = useState<string>('');
-  const [effort, setEffort] = useState<string>('');
-  const [temperature, setTemperature] = useState<number>(DEFAULT_TEMPERATURE);
-  const [thinking, setThinking] = useState<boolean>(true);
-  const [showFullPrompt, setShowFullPrompt] = useState<boolean>(false);
-  const [enableCodeSelectionMenu, setEnableCodeSelectionMenu] = useState<boolean>(true);
-  const [enableInlineSuggestions, setEnableInlineSuggestions] = useState<boolean>(true);
-  const [webauthnAvailable, setWebauthnAvailable] = useState<boolean>(false);
-  const [isEncrypting, setIsEncrypting] = useState<boolean>(false);
-  const [securityMessage, setSecurityMessage] = useState<string>('');
+  const [customEndpoint, setCustomEndpoint] = useState<string>(() => {
+    if (aiConfig?.customEndpoint) return aiConfig.customEndpoint;
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('aiCustomEndpoint') || DEFAULT_LLM_ENDPOINT;
+    }
+    return DEFAULT_LLM_ENDPOINT;
+  });
+
+  const [model, setModel] = useState<string>(() => {
+    if (aiConfig?.model) return aiConfig.model;
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('aiModel') || '';
+    }
+    return '';
+  });
+
+  const [apiKey, setApiKey] = useState<string>(() => aiConfig?.apiKey || '');
+
+  const [maxTokens, setMaxTokens] = useState<number | undefined>(() => {
+    if (aiConfig?.maxTokens) return aiConfig.maxTokens;
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('aiResMaxTokens');
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+      }
+    }
+    return undefined;
+  });
+
   const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [debouncedApiKey] = useDebounce(apiKey, 1000);
+  const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
-  // Check WebAuthn PRF support on mount
-  useEffect(() => {
-    isWebAuthnPRFSupported().then(setWebauthnAvailable).catch(() => setWebauthnAvailable(false));
-  }, []);
-
-  // Load config on mount
-  const loadConfig = useCallback(async () => {
-    const savedProvider = localStorage.getItem('aiProvider');
-    const savedModel = localStorage.getItem('aiModel');
-    const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
-    const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
-    const savedEffort = localStorage.getItem('aiEffort');
-    const savedTemperature = localStorage.getItem('aiTemperature');
-
-    const savedShowFullPrompt = localStorage.getItem('aiShowFullPrompt') === 'true';
-    const savedEnableCodeSelection = localStorage.getItem('aiEnableCodeSelectionMenu') !== 'false';
-    const savedEnableInlineSuggestions = localStorage.getItem('aiEnableInlineSuggestions') !== 'false';
-
-    if (savedProvider) setProvider(savedProvider);
-    if (savedModel) setModel(savedModel);
-    if (savedCustomEndpoint) setCustomEndpoint(savedCustomEndpoint);
-    if (savedMaxTokens) setMaxTokens(savedMaxTokens);
-    if (savedEffort) setEffort(savedEffort);
-    if (savedTemperature) {
-      const parsed = Number(savedTemperature);
-      if (Number.isFinite(parsed)) {
-        setTemperature(Math.min(1, Math.max(0, parsed)));
-      }
+  const endpointError = useMemo(() => {
+    if (!customEndpoint.trim()) {
+      return 'Base URL is required.';
     }
-    setThinking(localStorage.getItem('aiThinking') !== 'false');
-
-    setShowFullPrompt(savedShowFullPrompt);
-    setEnableCodeSelectionMenu(savedEnableCodeSelection);
-    setEnableInlineSuggestions(savedEnableInlineSuggestions);
-
-    // Load API key: try WebAuthn-encrypted first, then in-memory (Zustand), then legacy plaintext
-    const storedConfig = useAppStore.getState().aiConfig;
-    if (storedConfig?.apiKey) {
-      // Key is already in memory (loaded previously this session)
-      setApiKey(storedConfig.apiKey);
-    } else {
-      // Try to load from encrypted storage or legacy
-      try {
-        const result = await loadAndDecryptApiKey();
-        if (result) {
-          setApiKey(result.apiKey);
-          setKeyProtectionLevel(result.protectionLevel);
-          if (result.protectionLevel === 'legacy-plaintext') {
-            setSecurityMessage('\u26a0\ufe0f Your API key was stored unencrypted. Save again to protect it with WebAuthn.');
-          }
-        }
-      } catch {
-        // Decryption failed (e.g. user cancelled WebAuthn prompt)
-        setSecurityMessage('Could not unlock stored API key. Please re-enter it.');
-      }
+    try {
+      validateCustomEndpoint(customEndpoint);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Invalid base URL.';
     }
-  }, [setKeyProtectionLevel]);
+  }, [customEndpoint]);
 
-  useEffect(() => {
-    setSecurityMessage('');
-    loadConfig().catch(console.warn);
-  }, [loadConfig]);
-
-  useEffect(() => {
-    if (!provider) {
+  const loadModels = useCallback(async (endpointValue: string, keyValue: string) => {
+    try {
+      validateCustomEndpoint(endpointValue);
+    } catch {
       setAvailableModels([]);
       return;
     }
 
-    // Only gate on API key for providers that require it (e.g., OpenAI, Anthropic, etc.).
-    // Ollama does not require an API key, so allow it to proceed without debouncedApiKey.
-    const requiresApiKey = provider !== 'ollama';
-    if (requiresApiKey && !debouncedApiKey) {
-      setAvailableModels([]);
-      return;
-    }
-
+    fetchAbortRef.current?.abort();
     const controller = new AbortController();
+    fetchAbortRef.current = controller;
 
-    const runFetch = async () => {
+    setIsFetchingModels(true);
+    try {
       const models = await fetchModels({
-        provider,
-        apiKey: debouncedApiKey,
-        customEndpoint,
+        provider: 'openai-compatible',
+        customEndpoint: endpointValue,
+        apiKey: keyValue.trim() || undefined,
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
         setAvailableModels(models);
-        setModel(prev => models.includes(prev) ? prev : '');
       }
-    };
-
-    void runFetch();
-
-    return () => {
-      controller.abort();
-    };
-  }, [provider, debouncedApiKey, customEndpoint]);
-
-  useEffect(() => {
-    if (availableModels.length > 0 && model && !availableModels.includes(model)) {
-      setModel('');
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsFetchingModels(false);
+      }
     }
-  }, [model, availableModels]);
-
-  /*
-   * Which tuning knobs the selected provider honours. Shared with the LLM
-   * contract executor so the form never offers a control the request would
-   * silently drop.
-   */
-  const capabilities = useMemo(() => getProviderCapabilities(provider), [provider]);
+  }, []);
 
   useEffect(() => {
-    // Drop an effort level the newly selected provider does not accept.
-    setEffort((prev) =>
-      prev && (capabilities.effort as readonly string[] | null)?.includes(prev) ? prev : ''
-    );
-  }, [capabilities]);
-
-  const handleSave = async () => {
-    if (isMaxTokensInvalid) {
+    if (endpointError) {
+      setAvailableModels([]);
       return;
     }
-    setIsEncrypting(true);
+    const timer = setTimeout(() => {
+      void loadModels(customEndpoint, apiKey);
+    }, 300);
 
-    localStorage.setItem('aiProvider', provider);
-    localStorage.setItem('aiModel', model);
+    return () => {
+      clearTimeout(timer);
+      fetchAbortRef.current?.abort();
+    };
+  }, [customEndpoint, apiKey, endpointError, loadModels]);
 
-    if (provider === 'openai-compatible') {
-      localStorage.setItem('aiCustomEndpoint', customEndpoint);
-    } else {
-      localStorage.removeItem('aiCustomEndpoint');
+  const handleSave = () => {
+    let validatedEndpoint: string;
+    try {
+      validatedEndpoint = validateCustomEndpoint(customEndpoint);
+    } catch (err) {
+      void message.error(err instanceof Error ? err.message : 'Invalid base URL.');
+      return;
     }
 
-    if (parsedMaxTokens !== undefined) {
-      localStorage.setItem('aiResMaxTokens', String(parsedMaxTokens));
+    const trimmedModel = model.trim();
+    if (!trimmedModel) {
+      void message.error('Please enter or select a model name.');
+      return;
+    }
+
+    const trimmedKey = apiKey.trim();
+
+    localStorage.setItem('aiCustomEndpoint', validatedEndpoint);
+    localStorage.setItem('aiModel', trimmedModel);
+    if (maxTokens && maxTokens > 0) {
+      localStorage.setItem('aiResMaxTokens', String(maxTokens));
     } else {
       localStorage.removeItem('aiResMaxTokens');
     }
 
-    // Execution tuning — only persisted for the providers that honour it, so a
-    // stale value can't leak across a provider switch.
-    if (capabilities.effort && effort) {
-      localStorage.setItem('aiEffort', effort);
-    } else {
-      localStorage.removeItem('aiEffort');
-    }
+    setAIConfig({
+      provider: 'openai-compatible',
+      customEndpoint: validatedEndpoint,
+      model: trimmedModel,
+      apiKey: trimmedKey,
+      maxTokens: maxTokens && maxTokens > 0 ? maxTokens : undefined,
+      includeTemplateMarkContent: false,
+      includeConcertoModelContent: false,
+      includeDataContent: false,
+    });
 
-    if (capabilities.temperature) {
-      localStorage.setItem('aiTemperature', String(temperature));
-    } else {
-      localStorage.removeItem('aiTemperature');
-    }
-
-    if (capabilities.thinking) {
-      localStorage.setItem('aiThinking', String(thinking));
-    } else {
-      localStorage.removeItem('aiThinking');
-    }
-
-    localStorage.setItem('aiShowFullPrompt', showFullPrompt.toString());
-    localStorage.setItem('aiEnableCodeSelectionMenu', enableCodeSelectionMenu.toString());
-    localStorage.setItem('aiEnableInlineSuggestions', enableInlineSuggestions.toString());
-
-    // Securely store the API key
-    let protectionLevel: KeyProtectionLevel = 'memory-only';
-
-    if (apiKey && provider !== 'ollama') {
-      if (webauthnAvailable) {
-        try {
-          const success = await encryptAndStoreApiKey(apiKey);
-          if (success) {
-            protectionLevel = 'webauthn';
-            // Only remove legacy plaintext key when encryption succeeds
-            localStorage.removeItem('aiApiKey');
-          }
-        } catch {
-          // Encryption failed — fall through to memory-only
-        }
-      }
-    }
-
-    // Build the config from the current form values and set it directly
-    // in the Zustand store. This avoids calling loadConfigFromLocalStorage()
-    // which would re-trigger a WebAuthn prompt to decrypt the key we just saved.
-    const config: AIConfig = {
-      provider,
-      model,
-      apiKey: provider === 'ollama' ? '' : apiKey,
-      includeTemplateMarkContent: localStorage.getItem('aiIncludeTemplateMark') === 'true',
-      includeConcertoModelContent: localStorage.getItem('aiIncludeConcertoModel') === 'true',
-      includeDataContent: localStorage.getItem('aiIncludeData') === 'true',
-      showFullPrompt,
-      enableCodeSelectionMenu,
-      enableInlineSuggestions,
-    };
-
-    if (provider === 'openai-compatible' && customEndpoint) {
-      config.customEndpoint = customEndpoint;
-    }
-
-    if (parsedMaxTokens) {
-      config.maxTokens = parsedMaxTokens;
-    }
-
-    if (capabilities.effort && effort) {
-      config.effort = effort;
-    }
-
-    if (capabilities.temperature) {
-      config.temperature = temperature;
-    }
-
-    if (capabilities.thinking) {
-      config.thinking = thinking;
-    }
-
-    const { setAIConfig } = useAppStore.getState();
-    setAIConfig(config);
-    setKeyProtectionLevel(protectionLevel);
-    setIsEncrypting(false);
+    void message.success('AI configuration saved.');
     onSaveSuccess?.();
   };
 
   const handleReset = () => {
-    const confirmed = window.confirm(
-      'Are you sure you want to reset all AI configuration? This will clear your API key and all settings.'
-    );
+    fetchAbortRef.current?.abort();
+    localStorage.removeItem('aiCustomEndpoint');
+    localStorage.removeItem('aiModel');
+    localStorage.removeItem('aiResMaxTokens');
 
-    if (confirmed) {
-      // Clear all AI-related localStorage items (including encrypted key data)
-      clearStoredKey();
-      const keysToRemove = [
-        'aiProvider',
-        'aiModel',
-        'aiCustomEndpoint',
-        'aiResMaxTokens',
-        'aiEffort',
-        'aiTemperature',
-        'aiThinking',
-        'aiShowFullPrompt',
-        'aiEnableCodeSelectionMenu',
-        'aiEnableInlineSuggestions',
-        'aiIncludeTemplateMark',
-        'aiIncludeConcertoModel',
-        'aiIncludeData',
-      ];
-      keysToRemove.forEach(key => localStorage.removeItem(key));
+    setCustomEndpoint(DEFAULT_LLM_ENDPOINT);
+    setModel('');
+    setApiKey('');
+    setMaxTokens(undefined);
+    setAvailableModels([]);
+    setAIConfig(null);
 
-      // Reset all state variables to default
-      setProvider('');
-      setModel('');
-      setApiKey('');
-      setCustomEndpoint('');
-      setMaxTokens('');
-      setEffort('');
-      setTemperature(DEFAULT_TEMPERATURE);
-      setThinking(true);
-      setShowFullPrompt(false);
-      setEnableCodeSelectionMenu(true);
-      setEnableInlineSuggestions(true);
-      setKeyProtectionLevel(null);
-      setSecurityMessage('');
-
-      // Clear the in-memory AI config in Zustand so stale keys don't persist
-      const { setAIConfig } = useAppStore.getState();
-      setAIConfig(null);
-    }
-  };
-  const parsedMaxTokens = maxTokens.trim() ? Number(maxTokens) : undefined;
-  const isMaxTokensInvalid =
-    parsedMaxTokens !== undefined &&
-    !(Number.isInteger(parsedMaxTokens) && parsedMaxTokens >= 1 && parsedMaxTokens <= 32000);
-
-  const isSaveDisabled = isEncrypting || !provider || !model ||
-    (availableModels.length > 0 && !availableModels.includes(model)) ||
-    (provider !== 'ollama' && !apiKey) ||
-    (provider === 'openai-compatible' && !customEndpoint) ||
-    isMaxTokensInvalid;
-
-  const providerOptions = [
-    { value: 'anthropic', label: 'Anthropic' },
-    { value: 'google', label: 'Google' },
-    { value: 'groq', label: 'Groq' },
-    { value: 'mistral', label: 'Mistral' },
-    { value: 'ollama', label: 'Ollama (Local)' },
-    { value: 'openai', label: 'OpenAI' },
-    { value: 'openrouter', label: 'OpenRouter' },
-    { value: 'openai-compatible', label: 'OpenAI Compatible API' },
-  ];
-
-  const modelOptions = availableModels.map(m => ({ value: m, label: m }));
-
-  const providerHint: Record<string, React.ReactNode> = {
-    openai: 'Example: gpt-5, gpt-5-mini',
-    anthropic: 'Example: claude-opus-4-1-20250805, claude-sonnet-4-5-20250929',
-    google: 'Example: gemini-3-pro, gemini-2.5-flash',
-    groq: 'Example: llama-3.3-70b-versatile, openai/gpt-oss-120b',
-    mistral: 'Example: mistral-large-latest, mistral-medium-latest',
-    openrouter: 'Example: openai/gpt-5, meta-llama/llama-3.3-70b-instruct',
-    ollama: (
-      <Text type="warning">
-        ⚠️ For browser access, configure <code>OLLAMA_ORIGINS</code> to this site&apos;s origin
-        (for example, <code>https://template-playground.accordproject.org</code>), not{' '}
-        <code>&quot;*&quot;</code>. Using <code>&quot;*&quot;</code> allows any website to send
-        requests to your local Ollama server.
-        <br />Example models: tinyllama, qwen2.5:0.5b, llama3
-      </Text>
-    ),
+    void message.info('AI configuration reset.');
   };
 
-  const advancedItems = [
-    {
-      key: 'advanced',
-      label: 'Advanced Settings',
-      children: (
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Form.Item
-            label="Max Tokens"
-            extra="Maximum number of tokens the model can generate in response"
-            style={{ marginBottom: 8 }}
-          >
-            <Input
-              id="ai-max-tokens"
-              type="number"
-              value={maxTokens}
-              onChange={(e) => setMaxTokens(e.target.value)}
-              placeholder="Leave empty for default"
-              min={1}
-              max={32000}
-            />
-            {isMaxTokensInvalid && (
-              <Text type="danger" style={{ display: 'block', marginTop: 4 }}>
-                Max Tokens must be an integer between 1 and 32,000.
-              </Text>
-            )}
-          </Form.Item>
+  const currentOrigin =
+    typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+  const ollamaCorsCommand = `OLLAMA_ORIGINS=${currentOrigin} ollama serve`;
 
-          {capabilities.effort && (
-            <Form.Item
-              label="Reasoning Effort"
-              extra="How much reasoning the model spends on contract execution"
-              style={{ marginBottom: 8 }}
-            >
-              <Select
-                id="ai-effort-select"
-                value={effort || undefined}
-                onChange={setEffort}
-                placeholder="Provider default"
-                allowClear
-                onClear={() => setEffort('')}
-                options={capabilities.effort.map((level) => ({ value: level, label: level }))}
-                style={{ width: '100%' }}
-              />
-            </Form.Item>
-          )}
-
-          {capabilities.temperature && (
-            <Form.Item
-              label={`Temperature (${temperature.toFixed(1)})`}
-              extra="Lower values make contract execution more deterministic"
-              style={{ marginBottom: 8 }}
-            >
-              <Slider
-                id="ai-temperature"
-                min={0}
-                max={1}
-                step={0.1}
-                value={temperature}
-                onChange={setTemperature}
-              />
-            </Form.Item>
-          )}
-
-          {capabilities.thinking && (
-            <>
-              <Checkbox
-                id="ai-extended-thinking"
-                checked={thinking}
-                onChange={(e) => setThinking(e.target.checked)}
-              >
-                Extended Thinking
-              </Checkbox>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                Improves accuracy on the arithmetic contract logic tends to do. Thinking tokens
-                count towards Max Tokens, so keep that generous.
-              </Text>
-            </>
-          )}
-
-          <Divider style={{ margin: '4px 0' }} />
-
-          <Checkbox
-            id="showFullPrompt"
-            checked={showFullPrompt}
-            onChange={(e) => setShowFullPrompt(e.target.checked)}
-          >
-            Show Full Prompts in Chat History
-          </Checkbox>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            When enabled, you&apos;ll see the complete prompt sent to the AI (including any context), not just your input
-          </Text>
-
-          <Checkbox
-            id="enableCodeSelectionMenu"
-            checked={enableCodeSelectionMenu}
-            onChange={(e) => setEnableCodeSelectionMenu(e.target.checked)}
-          >
-            Enable Code Selection Menu
-          </Checkbox>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            When enabled, selecting code in editors will show a menu with &quot;Explain&quot; and &quot;Chat&quot; options
-          </Text>
-
-          <Checkbox
-            id="enableInlineSuggestions"
-            checked={enableInlineSuggestions}
-            onChange={(e) => setEnableInlineSuggestions(e.target.checked)}
-          >
-            Enable Inline AI Suggestions
-          </Checkbox>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            When enabled, AI will provide ghost text suggestions as you type in the editors
-          </Text>
-        </Space>
-      ),
-    },
-  ];
+  const canSave = !endpointError && Boolean(model.trim());
 
   return (
-    <Form layout="vertical" style={{ width: '100%' }}>
-      <Form.Item label="Provider">
-        <Select
-          id="ai-provider-select"
-          value={provider || undefined}
-          onChange={setProvider}
-          placeholder="Select a provider"
-          options={providerOptions}
-          style={{ width: '100%' }}
-        />
-      </Form.Item>
+    <Form layout="vertical" onFinish={handleSave}>
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        message="Memory-only API key"
+        description="Your base URL and model are saved locally for convenience, while any API key is kept strictly in memory for this tab session and never written to localStorage. Requests are sent directly from your browser, so only connect to endpoints you trust."
+      />
 
-      {provider === 'openai-compatible' && (
-        <Form.Item
-          label="API Endpoint"
-          extra="Enter the full base URL of the OpenAI-compatible API"
-        >
-          <Input
-            id="ai-api-endpoint"
-            value={customEndpoint}
-            onChange={(e) => setCustomEndpoint(e.target.value)}
-            placeholder="https://your-api-endpoint/v1"
-          />
-        </Form.Item>
-      )}
-
-      <Form.Item label="API Key">
-        <Input.Password
-          id="ai-api-key"
-          value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
-          placeholder="Enter API key"
+      <Form.Item
+        label="Base URL"
+        required
+        validateStatus={endpointError ? 'error' : undefined}
+        help={
+          endpointError ??
+          'OpenAI-compatible /v1 endpoint (HTTPS required for remote hosts; HTTP allowed for localhost).'
+        }
+      >
+        <Input
+          placeholder={DEFAULT_LLM_ENDPOINT}
+          value={customEndpoint}
+          onChange={(e) => setCustomEndpoint(e.target.value)}
         />
-        {keyProtectionLevel === 'webauthn' && (
-          <Space size={4} style={{ marginTop: 4 }}>
-            <LockOutlined style={{ color: '#52c41a', fontSize: 12 }} />
-            <Text style={{ color: '#52c41a', fontSize: 12 }}>
-              Protected with Passkey (WebAuthn)
-            </Text>
-          </Space>
-        )}
-        {keyProtectionLevel === 'memory-only' && (
-          <Space size={4} style={{ marginTop: 4 }}>
-            <WarningOutlined style={{ color: '#faad14', fontSize: 12 }} />
-            <Text style={{ color: '#faad14', fontSize: 12 }}>
-              Stored in memory only (cleared on refresh)
-            </Text>
-          </Space>
-        )}
-        {!webauthnAvailable && apiKey && provider !== 'ollama' && !keyProtectionLevel && (
-          <Text style={{ color: '#faad14', fontSize: 12, display: 'block', marginTop: 4 }}>
-            ⚠️ WebAuthn not available. Key will be stored in memory only.
-          </Text>
-        )}
-        {securityMessage && (
-          <Text style={{ color: '#fa8c16', fontSize: 12, display: 'block', marginTop: 4 }}>
-            {securityMessage}
-          </Text>
-        )}
       </Form.Item>
 
       <Form.Item
-        label="Model Name"
-        extra={provider ? providerHint[provider] : undefined}
+        label="Model"
+        required
+        help={
+          availableModels.length > 0
+            ? `Found ${availableModels.length} model(s) from endpoint. Pick one or type a model ID.`
+            : 'Enter a model ID or click Refresh once your endpoint is running.'
+        }
       >
-        <Select
-          id="ai-model-select"
-          value={model || undefined}
-          onChange={setModel}
-          placeholder="Select a model"
-          options={modelOptions}
-          notFoundContent="No models available"
-          style={{ width: '100%' }}
+        <Space.Compact style={{ width: '100%' }}>
+          <AutoComplete
+            style={{ width: '100%' }}
+            value={model}
+            onChange={(value) => setModel(value)}
+            options={availableModels.map((m) => ({ value: m, label: m }))}
+            placeholder="e.g. llama3.2 or gpt-4o"
+            filterOption={(inputValue, option) =>
+              String(option?.value ?? '')
+                .toLowerCase()
+                .includes(inputValue.toLowerCase())
+            }
+          />
+          <Button
+            icon={<ReloadOutlined />}
+            loading={isFetchingModels}
+            disabled={Boolean(endpointError)}
+            onClick={() => void loadModels(customEndpoint, apiKey)}
+            aria-label="Refresh models"
+          >
+            Refresh
+          </Button>
+        </Space.Compact>
+      </Form.Item>
+
+      <Form.Item
+        label="API Key (Optional)"
+        help="Leave blank for local servers like Ollama or LM Studio."
+      >
+        <Input.Password
+          placeholder="Optional — held in memory only"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
         />
       </Form.Item>
 
-      <Collapse
-        items={advancedItems}
-        activeKey={showAdvancedSettings ? ['advanced'] : []}
-        onChange={(keys) =>
-          setShowAdvancedSettings(Array.isArray(keys) ? keys.includes('advanced') : keys === 'advanced')
-        }
-        bordered
+      <Form.Item
+        label="Max Tokens (Optional)"
+        help="Leave empty to use the server default."
+      >
+        <InputNumber
+          min={1}
+          style={{ width: '100%' }}
+          placeholder="e.g. 2048"
+          value={maxTokens}
+          onChange={(val) => setMaxTokens(typeof val === 'number' ? val : undefined)}
+        />
+      </Form.Item>
+
+      <Alert
+        type="warning"
+        showIcon
         style={{ marginBottom: 16 }}
+        message="Using local Ollama?"
+        description={
+          <Space direction="vertical" size={4} style={{ width: '100%' }}>
+            <Text type="secondary">
+              Allow this origin in Ollama before starting the server:
+            </Text>
+            <Paragraph copyable code style={{ marginBottom: 0 }}>
+              {ollamaCorsCommand}
+            </Paragraph>
+          </Space>
+        }
       />
 
-      <Button
-        type="primary"
-        block
-        disabled={isSaveDisabled}
-        onClick={() => { handleSave().catch(console.warn); }}
-      >
-        {isEncrypting ? 'Encrypting & Saving...' : 'Save Configuration'}
-      </Button>
-
-      <Button
-        danger
-        block
-        onClick={handleReset}
-        style={{ marginTop: 8 }}
-      >
-        Reset Configuration
-      </Button>
+      <Space>
+        <Button type="primary" htmlType="submit" disabled={!canSave}>
+          Save Configuration
+        </Button>
+        <Button danger onClick={handleReset}>
+          Reset Configuration
+        </Button>
+      </Space>
     </Form>
   );
 };

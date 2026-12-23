@@ -7,7 +7,8 @@ import {
   ExecutionEngineTags,
   ExecutionModeSwitch,
 } from "./ExecutionEngineControls";
-import { isLLMConfigured } from "@accordproject/template-engine/lib/llm";
+import { isLLMExecutorConfigured } from "../ai-assistant/llmProviders";
+import { isLLMExecutorEnabled } from "../utils/llmExecutorFlag";
 import "../styles/components/ContractRunnerPanel.css";
 
 /**
@@ -64,10 +65,11 @@ const ContractRequestEditor: React.FC = () => {
    * `compiledLogicJs` can be null and `executionState` can be an empty string.
    * Coercing with `!!` normalizes these values to booleans for UI enable/disable logic.
    */
-  const forceLLM = llmExecutionMode === "force";
-  const usesLLM = forceLLM || (llmExecutionMode !== "disabled" && !compiledLogicJs);
+  const llmEnabled = isLLMExecutorEnabled();
+  const forceLLM = llmEnabled && llmExecutionMode === "force";
+  const usesLLM = llmEnabled && (forceLLM || (llmExecutionMode !== "disabled" && !compiledLogicJs));
   const usesTypeScript = !forceLLM && !!compiledLogicJs;
-  const llmReady = isLLMConfigured(aiConfig);
+  const llmReady = llmEnabled && isLLMExecutorConfigured(aiConfig);
 
   const canInit = usesTypeScript || (usesLLM && llmReady);
   /*
@@ -89,11 +91,12 @@ const ContractRequestEditor: React.FC = () => {
 
   let engineTooltip = "";
   if (!usesTypeScript && !usesLLM) {
-    engineTooltip =
-      "No compiled logic and AI execution is disabled — compile the logic or switch the mode to Fallback";
+    engineTooltip = llmEnabled
+      ? "No compiled logic and AI execution is disabled — compile the logic or switch the mode to Fallback"
+      : "No compiled logic — compile the logic first";
   } else if (usesLLM && !llmReady) {
     engineTooltip =
-      "Configure a provider, model and API key in Settings → AI Configuration first";
+      "Configure an OpenAI-compatible base URL and model in Settings → AI Configuration first";
   }
 
   const initTooltip = engineTooltip;

@@ -15,19 +15,12 @@
 import type { SdkLoaders } from '@accordproject/template-engine/lib/llm';
 
 /**
- * Loads each LLM provider SDK on demand, for template-engine's `LLMExecutor`.
- * The import specifiers are literals so Vite can resolve them and split each
- * SDK into its own lazy chunk (see `manualChunks` in vite.config.ts); the
- * engine's own fallback, `import(specifier)`, cannot be followed by bundlers.
- * See https://github.com/accordproject/template-engine/pull/189
+ * Loads the OpenAI SDK on demand for template-engine's `LLMExecutor`.
+ * The import specifier is a string literal so Vite can resolve and split
+ * it into its own lazy chunk (see `manualChunks` in vite.config.ts).
  */
 export const sdkLoaders: SdkLoaders = {
-  groq: () => import('groq-sdk'),
   openai: () => import('openai'),
-  anthropic: () => import('@anthropic-ai/sdk'),
-  google: () => import('@google/genai'),
-  mistral: () => import('@mistralai/mistralai'),
-  openrouter: () => import('@openrouter/sdk'),
   // Ollama and custom OpenAI-compatible endpoints use the OpenAI SDK.
   ollama: () => import('openai'),
   'openai-compatible': () => import('openai'),

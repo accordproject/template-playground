@@ -16,7 +16,6 @@ const monacoStub = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../ai-assistant/autocompletion', () => ({ registerAutocompletion: vi.fn() }));
 // Runs beforeMount as the real Editor does; useMonaco is still loading, so no
 // editor can rely on it (or on a sibling editor) to register its theme.
 vi.mock('@monaco-editor/react', () => ({
