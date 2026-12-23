@@ -54,6 +54,32 @@ describe("saveToFolder", () => {
     await expect(freshFolderName(failing("NotAllowedError"), "nda")).rejects.toMatchObject({ name: "NotAllowedError" });
   });
 
+  it("uses the last available copy and refuses to overwrite an existing save at the limit", async () => {
+    const parent = memoryFolder("Docs");
+    await parent.getDirectoryHandle("nda", { create: true });
+    for (let n = 2; n < 99; n++) {
+      await parent.getDirectoryHandle(`nda-${n}`, { create: true });
+    }
+
+    const saved = await writeTemplateFiles(files({ "sample.json": "original" }), parent, "nda");
+    expect(saved).toBe("Docs/nda-99");
+    const before = new Map(parent.tree);
+    await expect(writeTemplateFiles(files({ "sample.json": "replacement" }), parent, "nda"))
+      .rejects.toThrow("99 copies");
+    expect(parent.tree).toEqual(before);
+  });
+
+  it("reuses a gap before a later save without changing its files", async () => {
+    const parent = memoryFolder("Docs");
+    await writeTemplateFiles(files({ "sample.json": "first" }), parent, "nda");
+    await writeTemplateFiles(files({ "sample.json": "third" }), parent, "nda-3");
+
+    const saved = await writeTemplateFiles(files({ "sample.json": "second" }), parent, "nda");
+    expect(saved).toBe("Docs/nda-2");
+    expect(parent.tree.get("Docs/nda/sample.json")).toBe("first");
+    expect(parent.tree.get("Docs/nda-3/sample.json")).toBe("third");
+  });
+
   it("writes a template laid out as Cicero lays out its archives", async () => {
     const parent = memoryFolder("Docs");
     const template = await exportTemplateFiles(
