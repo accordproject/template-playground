@@ -193,9 +193,17 @@ const exportTemplate = async (content: TemplateContent, name: string): Promise<C
   return template;
 };
 
-/** The archive the Deploy step hands out, written by Template.toArchive. */
-export const buildExportArchive = async (content: TemplateContent, name: string): Promise<Uint8Array> =>
-  new Uint8Array(await (await exportTemplate(content, name)).toArchive("typescript"));
+/** The archive the Deploy step hands out, written by Template.toArchive with editor/agent context files. */
+export const buildExportArchive = async (content: TemplateContent, name: string): Promise<Uint8Array> => {
+  const [{ default: JSZip }, archiveBytes] = await Promise.all([
+    import("jszip"),
+    (await exportTemplate(content, name)).toArchive("typescript"),
+  ]);
+  const zip = await JSZip.loadAsync(archiveBytes);
+  if (!zip.file("AGENTS.md")) zip.file("AGENTS.md", AGENT_INSTRUCTIONS);
+  if (!zip.file(".vscode/extensions.json")) zip.file(".vscode/extensions.json", EDITOR_EXTENSIONS);
+  return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+};
 
 /** A file of an exported template: its path in the template folder, and its contents. */
 export interface TemplateFile {

@@ -609,25 +609,28 @@ export const DEPLOY = {
             {
               value: "vscode-web",
               label: "VS Code for the Web",
-              instructions: "In vscode.dev, choose File > Open Folder.",
+              instructions:
+                "Save the template as a folder first. In vscode.dev, choose File > Open Folder to inspect text/grammar.tem.md, model/, and AGENTS.md.",
               fallbackInstructions:
-                "Firefox and Safari cannot open local folders in VS Code Web. Extract the .cta and use desktop VS Code or Claude Code.",
+                "Firefox and Safari cannot open local folders in VS Code Web. Save the .cta file (a ZIP archive), unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code or Claude Code.",
             },
             {
               value: "vscode-desktop",
               label: "Desktop VS Code",
-              instructions: "Open the saved folder in VS Code (File > Open Folder).",
+              instructions:
+                "Save the template as a folder first, then open it in VS Code (File > Open Folder) to work with text/grammar.tem.md, model/, and AGENTS.md.",
               fallbackInstructions:
-                "Extract the downloaded .cta, then open its folder in VS Code.",
+                "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code (File > Open Folder).",
               macOSInstructions:
-                "The code command may not be available by default. In the Command Palette, run Shell Command: Install 'code' command in PATH; otherwise choose File > Open Folder.",
+                "The code command may not be available by default. Open the Command Palette (Cmd+Shift+P), run Shell Command: Install 'code' command in PATH; otherwise choose File > Open Folder.",
             },
             {
               value: "claude-code",
               label: "Claude Code",
-              instructions: "In a terminal in the saved folder, run `claude`.",
+              instructions:
+                "Save the template as a folder first. Run `claude` from a terminal inside the saved folder, or use the copyable command below from its parent folder.",
               fallbackInstructions:
-                "Extract the .cta, then run `claude` in its folder.",
+                "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), open a terminal inside the extracted folder, and run `claude`.",
             },
           ],
         },
@@ -667,7 +670,7 @@ export const DEPLOY = {
   folderSaved: (folder: string) =>
     `Saved the template to “${folder}”. Choose an editor below to continue.`,
   noFolderSupport:
-    "This browser can’t save folders, so the template was downloaded as a .cta archive. Extract it, then use desktop VS Code or Claude Code.",
+    "This browser can’t save folders, so the template was downloaded as a .cta (a ZIP archive). Unzip it (or rename .cta to .zip and extract), then open the folder in Desktop VS Code or Claude Code.",
   renderError: "The agreement doesn’t render with the current text, model and data — fix the error and try again.",
 } as const;
 

@@ -64,17 +64,30 @@ const copyWhenReady = async (text: Promise<string>) => {
   await copy(await text);
 };
 
+const renderInlineCode = (text: string) =>
+  text.split(/(`[^`]+`)/g).map((part, index) =>
+    part.startsWith("`") && part.endsWith("`") ? (
+      <code key={index} className="nd-editor-inline-code">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      part
+    ),
+  );
+
 export const buildSavedFolderCommands = (folderName: string) => {
-  const powershellFolder = `'${folderName.replace(/'/g, "''")}'`;
+  // PowerShell treats ASCII apostrophes and U+2018/U+2019 curly single quotes as delimiters.
+  const powershellFolder = `'${folderName.replace(/['\u2018\u2019]/g, "$&$&")}'`;
   const posixFolder = `'${folderName.replace(/'/g, "'\\''")}'`;
+  const optionBreak = folderName.startsWith("-") ? "-- " : "";
   return {
     powershell: {
-      vscode: `code ${powershellFolder}`,
+      vscode: `code ${optionBreak}${powershellFolder}`,
       claude: `cd -LiteralPath ${powershellFolder}; if ($?) { claude }`,
     },
     bashZsh: {
-      vscode: `code ${posixFolder}`,
-      claude: `cd ${posixFolder} && claude`,
+      vscode: `code ${optionBreak}${posixFolder}`,
+      claude: `cd ${optionBreak}${posixFolder} && claude`,
     },
   };
 };
@@ -225,6 +238,14 @@ export const DeployView = () => {
             {ICONS[card.icon]}
           </span>
           <h3 className="nd-deploy-title">{card.title}</h3>
+          {card.editorTargets && savedFolder && (
+            <span
+              className="nd-editor-saved-badge"
+              title={`Saved to ${savedFolder.parent}/${savedFolder.name}`}
+            >
+              Saved
+            </span>
+          )}
         </div>
         <p className="nd-deploy-desc">{card.description}</p>
         {card.details.length > 0 && (
@@ -269,12 +290,6 @@ export const DeployView = () => {
                 style={{ width: "100%" }}
               />
 
-              {!folderSaveSupported && editorTarget && (
-                <p className="nd-editor-instructions" role="status">
-                  {editorTarget.fallbackInstructions ?? editorTarget.instructions}
-                </p>
-              )}
-
               <Button block onClick={() => setInstructionsOpen(true)}>
                 View editor instructions
               </Button>
@@ -289,83 +304,95 @@ export const DeployView = () => {
                   </Button>,
                 ]}
               >
-                {editorTarget && (
-                  <>
-                    <p className="nd-editor-instructions" role="status">
-                      {!folderSaveSupported
-                        ? editorTarget.fallbackInstructions ?? editorTarget.instructions
-                        : editorTarget.instructions}
-                    </p>
+                <div className="nd-editor-modal-body">
+                  {editorTarget && (
+                    <>
+                      <p className="nd-editor-instructions" role="status">
+                        {renderInlineCode(
+                          !folderSaveSupported
+                            ? editorTarget.fallbackInstructions ?? editorTarget.instructions
+                            : editorTarget.instructions,
+                        )}
+                      </p>
 
-                    {editorTarget.value === "vscode-web" && (
-                      <Typography.Link
-                        href="https://vscode.dev"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Open VS Code for the Web
-                      </Typography.Link>
-                    )}
-
-                    {editorTarget.macOSInstructions && (
-                      <details className="nd-editor-macos-guidance">
-                        <summary>macOS: code command may need setup</summary>
-                        <p>{editorTarget.macOSInstructions}</p>
-                      </details>
-                    )}
-                  </>
-                )}
-
-                {savedFolder && savedCommands && (
-                  <div className="nd-saved-folder" role="group" aria-label="Saved folder commands">
-                    <p className="nd-saved-folder-name">
-                      Saved folder: <strong>{savedFolder.name}</strong> in {savedFolder.parent}
-                    </p>
-
-                    <p className="nd-saved-folder-name">
-                      Open a terminal in <strong>{savedFolder.parent}</strong> before running either command.
-                    </p>
-
-                    {[
-                      { name: "Windows PowerShell", commands: savedCommands.powershell },
-                      { name: "Bash/Zsh", commands: savedCommands.bashZsh },
-                    ].map(({ name, commands }) => (
-                      <div key={name} role="group" aria-label={`${name} commands`}>
-                        <p className="nd-saved-folder-name">
-                          <strong>{name}</strong>
-                        </p>
-
-                        <div className="nd-saved-command">
-                          <code>{commands.vscode}</code>
-                          <Button
-                            size="small"
-                            icon={<CopyOutlined />}
-                            aria-label={`Copy VS Code command (${name})`}
-                            onClick={() =>
-                              void copySavedCommand(`VS Code (${name})`, commands.vscode)
-                            }
+                      {folderSaveSupported && editorTarget.value === "vscode-web" && (
+                        <div>
+                          <Typography.Link
+                            href="https://vscode.dev"
+                            target="_blank"
+                            rel="noopener noreferrer"
                           >
-                            Copy
-                          </Button>
+                            Open VS Code for the Web
+                          </Typography.Link>
                         </div>
+                      )}
 
-                        <div className="nd-saved-command">
-                          <code>{commands.claude}</code>
-                          <Button
-                            size="small"
-                            icon={<CopyOutlined />}
-                            aria-label={`Copy Claude Code command (${name})`}
-                            onClick={() =>
-                              void copySavedCommand(`Claude Code (${name})`, commands.claude)
-                            }
-                          >
-                            Copy
-                          </Button>
+                      {editorTarget.macOSInstructions && (
+                        <details className="nd-editor-macos-guidance">
+                          <summary>macOS: code command may need setup</summary>
+                          <p>{editorTarget.macOSInstructions}</p>
+                        </details>
+                      )}
+                    </>
+                  )}
+
+                  {savedFolder && savedCommands && (
+                    <div className="nd-saved-folder" role="group" aria-label="Saved folder commands">
+                      <p className="nd-saved-folder-name">
+                        Saved folder: <strong>{savedFolder.name}</strong> in {savedFolder.parent}
+                      </p>
+
+                      <p className="nd-saved-folder-hint">
+                        Open a terminal in <strong>{savedFolder.parent}</strong> (browsers only share the parent folder name, not its full path) before running either command.
+                      </p>
+
+                      {[
+                        { name: "Windows PowerShell", commands: savedCommands.powershell },
+                        { name: "Bash/Zsh", commands: savedCommands.bashZsh },
+                      ].map(({ name, commands }) => (
+                        <div key={name} className="nd-saved-shell-group" role="group" aria-label={`${name} commands`}>
+                          <p className="nd-saved-shell-title">
+                            <strong>{name}</strong>
+                          </p>
+
+                          <div className="nd-saved-command-row">
+                            <span className="nd-saved-command-label">VS Code</span>
+                            <div className="nd-saved-command">
+                              <code>{commands.vscode}</code>
+                              <Button
+                                size="small"
+                                icon={<CopyOutlined />}
+                                aria-label={`Copy VS Code command (${name})`}
+                                onClick={() =>
+                                  void copySavedCommand(`VS Code (${name})`, commands.vscode)
+                                }
+                              >
+                                Copy
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className="nd-saved-command-row">
+                            <span className="nd-saved-command-label">Claude Code</span>
+                            <div className="nd-saved-command">
+                              <code>{commands.claude}</code>
+                              <Button
+                                size="small"
+                                icon={<CopyOutlined />}
+                                aria-label={`Copy Claude Code command (${name})`}
+                                onClick={() =>
+                                  void copySavedCommand(`Claude Code (${name})`, commands.claude)
+                                }
+                              >
+                                Copy
+                              </Button>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </Modal>
             </div>
           )}

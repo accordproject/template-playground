@@ -81,9 +81,19 @@ describe("template archive", () => {
       "Counter",
     );
     const zip = await JSZip.loadAsync(bytes);
-    // Cicero's own layout (Template.toArchive): sample data in sample.json, the request in request.json.
+    // Cicero's own layout (Template.toArchive): sample data in sample.json, the request in request.json,
+    // plus editor/agent context files so extracted .cta archives match saved folders.
     expect(Object.keys(zip.files)).toEqual(
-      expect.arrayContaining(["package.json", "text/grammar.tem.md", "model/model.cto", "logic/logic.ts", "sample.json", "request.json"]),
+      expect.arrayContaining([
+        "package.json",
+        "text/grammar.tem.md",
+        "model/model.cto",
+        "logic/logic.ts",
+        "sample.json",
+        "request.json",
+        "AGENTS.md",
+        ".vscode/extensions.json",
+      ]),
     );
     expect(zip.file("data.json")).toBeNull();
 

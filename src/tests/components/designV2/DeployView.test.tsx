@@ -347,6 +347,52 @@ describe('DeployView', () => {
       });
     });
 
+    it('handles ASCII and curly apostrophes and leading hyphens in shell commands', () => {
+      // ASCII apostrophe is doubled in PowerShell and escaped in Bash/Zsh.
+      expect(buildSavedFolderCommands("alice's template")).toEqual({
+        powershell: {
+          vscode: "code 'alice''s template'",
+          claude: "cd -LiteralPath 'alice''s template'; if ($?) { claude }",
+        },
+        bashZsh: {
+          vscode: "code 'alice'\\''s template'",
+          claude: "cd 'alice'\\''s template' && claude",
+        },
+      });
+      // Curly apostrophes (U+2018/U+2019) are doubled in PowerShell and left unchanged in Bash/Zsh.
+      expect(buildSavedFolderCommands("alice\u2019s \u2018template\u2019")).toEqual({
+        powershell: {
+          vscode: "code 'alice\u2019\u2019s \u2018\u2018template\u2019\u2019'",
+          claude: "cd -LiteralPath 'alice\u2019\u2019s \u2018\u2018template\u2019\u2019'; if ($?) { claude }",
+        },
+        bashZsh: {
+          vscode: "code 'alice\u2019s \u2018template\u2019'",
+          claude: "cd 'alice\u2019s \u2018template\u2019' && claude",
+        },
+      });
+      // Both ASCII and curly apostrophes in the same folder name.
+      expect(buildSavedFolderCommands("alice's \u2018bob\u2019s\u2019 template")).toEqual({
+        powershell: {
+          vscode: "code 'alice''s \u2018\u2018bob\u2019\u2019s\u2019\u2019 template'",
+          claude: "cd -LiteralPath 'alice''s \u2018\u2018bob\u2019\u2019s\u2019\u2019 template'; if ($?) { claude }",
+        },
+        bashZsh: {
+          vscode: "code 'alice'\\''s \u2018bob\u2019s\u2019 template'",
+          claude: "cd 'alice'\\''s \u2018bob\u2019s\u2019 template' && claude",
+        },
+      });
+      expect(buildSavedFolderCommands('-leading-hyphen')).toEqual({
+        powershell: {
+          vscode: "code -- '-leading-hyphen'",
+          claude: "cd -LiteralPath '-leading-hyphen'; if ($?) { claude }",
+        },
+        bashZsh: {
+          vscode: "code -- '-leading-hyphen'",
+          claude: "cd -- '-leading-hyphen' && claude",
+        },
+      });
+    });
+
     it('opens the folder picker inside the click, then saves the template there', async () => {
       const picker = vi.fn().mockResolvedValue(dir('Documents'));
       Object.assign(window, { showDirectoryPicker: picker });
@@ -390,12 +436,21 @@ describe('DeployView', () => {
       URL.revokeObjectURL = vi.fn();
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
       render(<DeployView />);
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Firefox and Safari cannot open local folders in VS Code Web',
-      );
-      expect(screen.getByRole('status')).toHaveTextContent('Extract the .cta');
       expect(screen.getByText(/Save as folder works in Chrome or Edge/)).toBeInTheDocument();
       expect(screen.getByText(/Firefox and Safari download a \.cta/)).toBeInTheDocument();
+      // Keep the card compact and avoid duplicate role="status" outside the modal.
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'View editor instructions' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(screen.getAllByRole('status')).toHaveLength(1);
+      expect(dialog.getByRole('status')).toHaveTextContent(
+        'Firefox and Safari cannot open local folders in VS Code Web',
+      );
+      expect(dialog.getByRole('status')).toHaveTextContent('ZIP archive');
+      expect(dialog.queryByRole('link', { name: 'Open VS Code for the Web' })).not.toBeInTheDocument();
+      fireEvent.click(dialog.getAllByRole('button', { name: 'Close' })[0]);
+
       fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
       expect(await screen.findByText(DEPLOY.noFolderSupport, undefined, SLOW)).toBeInTheDocument();
       expect(click).toHaveBeenCalled();
@@ -468,31 +523,35 @@ describe('DeployView', () => {
       };
 
       expect(dialog.getByRole('status')).toHaveTextContent(
-        'In vscode.dev, choose File > Open Folder.',
+        'In vscode.dev, choose File > Open Folder',
       );
       chooseEditor('Desktop VS Code');
-      expect(dialog.getByRole('status')).toHaveTextContent('Open the saved folder in VS Code');
+      expect(dialog.getByRole('status')).toHaveTextContent('open it in VS Code');
       expect(dialog.getByRole('status')).toHaveTextContent('File > Open Folder');
       const macOSSummary = dialog.getByText('macOS: code command may need setup');
       expect(macOSSummary).toBeInTheDocument();
       fireEvent.click(macOSSummary);
-      expect(dialog.getByText(/In the Command Palette/)).toHaveTextContent(
+      expect(dialog.getByText(/Command Palette/)).toHaveTextContent(
         "Shell Command: Install 'code' command in PATH",
       );
-      expect(dialog.getByText(/In the Command Palette/)).toHaveTextContent('File > Open Folder');
+      expect(dialog.getByText(/Command Palette/)).toHaveTextContent('Cmd+Shift+P');
+      expect(dialog.getByText(/Command Palette/)).toHaveTextContent('File > Open Folder');
       chooseEditor('Claude Code');
-      expect(dialog.getByRole('status')).toHaveTextContent('In a terminal in the saved folder, run `claude`');
+      expect(dialog.getByRole('status')).toHaveTextContent('Run claude from a terminal inside the saved folder');
+      expect(dialog.getByRole('status').textContent).not.toContain('`');
+      expect(dialog.getByRole('status').querySelector('code')?.textContent).toBe('claude');
       expect(dialog.queryByText('macOS: `code` may not be available by default')).not.toBeInTheDocument();
       chooseEditor('VS Code for the Web');
       expect(dialog.getByRole('status')).toHaveTextContent(
-        'In vscode.dev, choose File > Open Folder.',
+        'In vscode.dev, choose File > Open Folder',
       );
 
       fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
       const commands = await dialog.findByRole('group', { name: 'Saved folder commands' });
+      expect(card.getByText('Saved')).toBeInTheDocument();
       expect(commands).toHaveTextContent('Saved folder: my-template-2 in Documents');
       expect(commands).toHaveTextContent(
-        'Open a terminal in Documents before running either command.',
+        'Open a terminal in Documents (browsers only share the parent folder name, not its full path) before running either command.',
       );
       const powershell = within(commands).getByRole('group', { name: 'Windows PowerShell commands' });
       const bashZsh = within(commands).getByRole('group', { name: 'Bash/Zsh commands' });
@@ -514,7 +573,7 @@ describe('DeployView', () => {
       expect(success).toHaveBeenCalledWith('VS Code (Bash/Zsh) command copied');
 
       chooseEditor('Claude Code');
-      expect(dialog.getByRole('status')).toHaveTextContent('run `claude`');
+      expect(dialog.getByRole('status')).toHaveTextContent('Run claude');
       fireEvent.click(dialog.getByRole('button', { name: 'Copy Claude Code command (Windows PowerShell)' }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellClaudeCommand.textContent));
       expect(success).toHaveBeenCalledWith('Claude Code (Windows PowerShell) command copied');

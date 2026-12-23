@@ -61,7 +61,7 @@ test.describe("Design v2 editor targets", () => {
 
     // Verify the default VS Code Web instructions.
     await expect(dialog.getByRole("status")).toContainText(
-      "In vscode.dev, choose File > Open Folder.",
+      "In vscode.dev, choose File > Open Folder",
     );
     const vscodeWebLink = dialog.getByRole("link", {
       name: "Open VS Code for the Web",
@@ -90,7 +90,7 @@ test.describe("Design v2 editor targets", () => {
       .click();
 
     await expect(dialog.getByRole("status")).toContainText(
-      "Open the saved folder in VS Code (File > Open Folder).",
+      "open it in VS Code (File > Open Folder)",
     );
     await expect(
       dialog.getByRole("link", { name: "Open VS Code for the Web" }),
@@ -127,8 +127,9 @@ test.describe("Design v2 editor targets", () => {
       .click();
 
     await expect(dialog.getByRole("status")).toContainText(
-      "In a terminal in the saved folder, run `claude`.",
+      "Run claude from a terminal inside the saved folder",
     );
+    await expect(dialog.getByRole("status")).not.toContainText("`");
     await expect(
       dialog.getByRole("link", { name: "Open VS Code for the Web" }),
     ).toHaveCount(0);
