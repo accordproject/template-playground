@@ -112,7 +112,7 @@ const RunDetail = ({ run, busy, isTemplateStateful, onRerun, onOpenLogic }: RunD
             {run.stage === "parse" ? SIMULATE.notSent : SIMULATE.thrownIn(run.method)}
           </span>
           <Button type="link" size="small" className="nd-sim-error-link" onClick={onOpenLogic}>
-            {SIMULATE.openTrigger}
+            {SIMULATE.openMethod(run.method)}
           </Button>
         </div>
       ) : (
