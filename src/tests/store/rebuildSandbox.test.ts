@@ -385,6 +385,27 @@ describe("rebuildSandbox bridge", () => {
       expect(pendingRebuildCount()).toBe(0);
     });
 
+    it("does not let unknown results reset the stall watchdog", async () => {
+      vi.useFakeTimers();
+      const { postMessage } = readySandbox();
+
+      const promise = rebuildInSandbox(PLAIN, "m", "{}");
+      const rejection = expect(promise).rejects.toThrow(
+        `Rendering stopped responding for ${REBUILD_STALL_TIMEOUT_MS / 1000}s`,
+      );
+
+      // Keep sending results for an unknown requestId without answering pings.
+      const totalTicks = Math.ceil(REBUILD_STALL_TIMEOUT_MS / REBUILD_HEARTBEAT_INTERVAL_MS) + 2;
+      for (let tick = 0; tick < totalTicks; tick += 1) {
+        await vi.advanceTimersByTimeAsync(REBUILD_HEARTBEAT_INTERVAL_MS);
+        result(99, "stale");
+      }
+
+      await rejection;
+      expect(posted(postMessage).slice(-1)[0]).toEqual({ type: REBUILD_RESTART, generation: 1 });
+      expect(pendingRebuildCount()).toBe(0);
+    });
+
     it("does not mistake throttled timers in a background tab for a stall", async () => {
       vi.useFakeTimers();
       responsiveWorker();

@@ -193,9 +193,9 @@ export function handleRebuildSandboxMessage(message: unknown): void {
 
     case REBUILD_RESULT: {
       if (typeof msg.requestId !== "number") return;
-      outstandingPingSince = null;
       const entry = pending.get(msg.requestId);
       if (!entry) return;
+      outstandingPingSince = null;
       pending.delete(msg.requestId);
       clearTimeout(entry.ceiling);
       if (msg.success) {
