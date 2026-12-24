@@ -475,7 +475,8 @@ export const SIMULATE = {
   thrownIn: (method: string) => `thrown in ${method}() — state was left unchanged`,
   /** Second line of the error pane when the message never reached the logic. */
   notSent: "the message was not sent — fix the JSON and send again",
-  openTrigger: "open trigger() ↗",
+  /** "open trigger() ↗" */
+  openMethod: (method: string) => `open ${method}() ↗`,
   stateUnchanged: "This run failed, so the state is the same as before it.",
   noState: "No state — init() did not return one.",
   noStateStateless: "This template is stateless, so runs don't keep a state.",
