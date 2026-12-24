@@ -1,0 +1,1 @@
+export { useWebMcpTools } from "./register";
