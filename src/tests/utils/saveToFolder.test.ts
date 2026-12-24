@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { freshFolderName, writeTemplateFiles, type DirectoryHandle } from "../../utils/saveToFolder";
 import { exportTemplateFiles } from "../../utils/templateArchive";
 import * as counter from "../../samples/counterLogic";
@@ -27,7 +27,31 @@ const memoryFolder = (name: string, tree: Map<string, string> = new Map()): Dire
 
 const files = (entries: Record<string, string>) => Object.entries(entries).map(([path, contents]) => ({ path, contents }));
 
+const serialLocks = () => {
+  let tail = Promise.resolve();
+  return {
+    request: async <T>(_name: string, callback: () => Promise<T>): Promise<T> => {
+      const previous = tail;
+      let release!: () => void;
+      tail = new Promise<void>((resolve) => { release = resolve; });
+      await previous;
+      try {
+        return await callback();
+      } finally {
+        release();
+      }
+    },
+  };
+};
+
 describe("saveToFolder", () => {
+  beforeEach(() => {
+    vi.stubGlobal("navigator", { locks: serialLocks() });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("writes the template's files, folders included", async () => {
     const parent = memoryFolder("Docs");
     const saved = await writeTemplateFiles(files({ "package.json": "{}", "logic/logic.ts": "x" }), parent, "nda");
@@ -42,6 +66,17 @@ describe("saveToFolder", () => {
     expect(second).toBe("Docs/nda-2");
     expect([...parent.tree.keys()].filter((k) => k.startsWith("Docs/nda-2/") && !k.endsWith("/"))).toEqual(["Docs/nda-2/package.json"]);
     expect(await freshFolderName(parent, "nda")).toBe("nda-3");
+  });
+
+  it("claims different folders when two exports race for the same name", async () => {
+    const parent = memoryFolder("Docs");
+    const [first, second] = await Promise.all([
+      writeTemplateFiles(files({ "package.json": "first" }), parent, "same-name"),
+      writeTemplateFiles(files({ "package.json": "second" }), parent, "same-name"),
+    ]);
+
+    expect(new Set([first, second]).size).toBe(2);
+    expect(parent.tree.get(`${first}/package.json`)).not.toBe(parent.tree.get(`${second}/package.json`));
   });
 
   it("skips a name a file already has, but reports a permission error rather than trying every name", async () => {
