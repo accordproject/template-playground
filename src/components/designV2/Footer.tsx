@@ -4,6 +4,13 @@ import { FIRST_STEP, LAST_STEP, STEP_ID, type DesignV2View } from "../../types/d
 import { FOOTER } from "./constants";
 import { runStats } from "./simulateRuns";
 
+/*
+ * The store keeps compiler diagnostics and run failures in one list,
+ * compilationErrors, and marks run failures with this prefix (#1200).
+ * Mirrors RUN_ERROR_PREFIX in src/webmcp/tools.ts.
+ */
+const RUN_ERROR_PREFIX = "Execution Error: ";
+
 interface FooterProps {
   view: DesignV2View;
   onBack: () => void;
@@ -18,7 +25,7 @@ interface FooterProps {
  * first compilation error on the Logic and Simulate steps (the logic is
  * compiled when Simulate opens; there is no compile button). On Simulate
  * the pill counts the failed runs instead ("✕ 1 failed run · run #3") when
- * there is no rebuild error.
+ * there is no rebuild error or logic compile error.
  */
 const Footer = ({ view, onBack, onNext }: FooterProps) => {
   const rebuildError = useAppStore((s) => s.error);
@@ -29,13 +36,17 @@ const Footer = ({ view, onBack, onNext }: FooterProps) => {
   const canNext = view !== LAST_STEP;
   const isLogic = view === STEP_ID.logic;
   const isSimulate = view === STEP_ID.simulate;
-  const compilationError = isLogic || isSimulate ? compilationErrors[0]?.message : undefined;
+  const showCompilation = isLogic || isSimulate;
+  const compileError = showCompilation
+    ? compilationErrors.find((e) => !e.message.startsWith(RUN_ERROR_PREFIX))?.message
+    : undefined;
+  const fallbackCompilationError = showCompilation ? compilationErrors[0]?.message : undefined;
   const runs = runStats(executionHistory);
   const failedRuns = isSimulate && runs.lastFailedId ? FOOTER.failedRuns(runs.failed, runs.lastFailedId) : undefined;
-  // Rebuild errors outrank Simulate's failed-run pill so active model/data/text
-  // errors are never hidden; compilationErrors stays behind failedRuns because
-  // store.ts also writes "Execution Error: ..." there (#1200).
-  const error = rebuildError ?? (failedRuns ? undefined : compilationError);
+  // Rebuild errors and real logic compile errors outrank Simulate's failed-run
+  // pill so they are never hidden; "Execution Error: ..." entries stay behind
+  // failedRuns so the concise run summary is preserved (#1200).
+  const error = rebuildError ?? compileError ?? (failedRuns ? undefined : fallbackCompilationError);
 
   return (
     <footer className="nd-footer">

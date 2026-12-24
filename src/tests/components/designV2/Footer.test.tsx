@@ -44,7 +44,21 @@ describe('Design v2 Footer', () => {
     expect(screen.queryByText(FOOTER.failedRuns(1, '#2'))).not.toBeInTheDocument();
   });
 
-  it('on Simulate: still shows the failed-run count when compilationErrors holds a run error and there is no rebuild error', () => {
+  it('on Simulate: shows a real logic compile error instead of the failed-run count', () => {
+    useAppStore.setState({
+      compilationErrors: [
+        { message: `Execution Error: ${failedRun.error ?? ''}` },
+        { message: "Property 'foo' does not exist on type 'LatePaymentState'." },
+      ],
+      executionHistory: [initRun, okRun, failedRun],
+    });
+    render(<Footer view={STEP_ID.simulate} onBack={noop} onNext={noop} />);
+    expect(screen.getByText(FOOTER.problem)).toBeInTheDocument();
+    expect(screen.getByText("Property 'foo' does not exist on type 'LatePaymentState'.")).toBeInTheDocument();
+    expect(screen.queryByText(FOOTER.failedRuns(1, '#2'))).not.toBeInTheDocument();
+  });
+
+  it('on Simulate: still shows the failed-run count when compilationErrors holds only a run error and there is no rebuild error', () => {
     useAppStore.setState({
       compilationErrors: [{ message: `Execution Error: ${failedRun.error ?? ''}` }],
       executionHistory: [initRun, okRun, failedRun],
@@ -52,6 +66,15 @@ describe('Design v2 Footer', () => {
     render(<Footer view={STEP_ID.simulate} onBack={noop} onNext={noop} />);
     expect(screen.getByText(FOOTER.failedRuns(1, '#2'))).toHaveClass('nd-problem-pill-err');
     expect(screen.queryByText(FOOTER.problem)).not.toBeInTheDocument();
+  });
+
+  it('on Simulate: shows an Execution Error from compilationErrors when there are no failed runs', () => {
+    useAppStore.setState({
+      compilationErrors: [{ message: 'Execution Error: Contract must be initialized before triggering.' }],
+    });
+    render(<Footer view={STEP_ID.simulate} onBack={noop} onNext={noop} />);
+    expect(screen.getByText(FOOTER.problem)).toBeInTheDocument();
+    expect(screen.getByText('Execution Error: Contract must be initialized before triggering.')).toBeInTheDocument();
   });
 
   it('shows "no problems" while the store has no error', () => {
