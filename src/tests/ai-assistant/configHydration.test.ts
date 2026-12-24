@@ -117,6 +117,19 @@ describe('persisted LLM execution configuration', () => {
     expect(useAppStore.getState().keyProtectionLevel).toBe('webauthn');
   });
 
+  it('restores Ollama without attempting to unlock an API key', async () => {
+    persist('ollama');
+    await loadConfigFromLocalStorage();
+
+    expect(useAppStore.getState().aiConfig).toMatchObject({
+      provider: 'ollama',
+      model: 'fixture-model',
+      apiKey: '',
+    });
+    expect(loadAndDecryptApiKey).not.toHaveBeenCalled();
+    expect(useAppStore.getState().keyProtectionLevel).toBeNull();
+  });
+
   it('does not activate configuration when credentials could not be unlocked', async () => {
     persist('anthropic', { aiThinking: 'false', aiEffort: 'high' });
     vi.mocked(loadAndDecryptApiKey).mockResolvedValue(null);

@@ -26,24 +26,31 @@ export const loadConfigFromLocalStorage = async () => {
   const savedEnableCodeSelectionMenu = localStorage.getItem('aiEnableCodeSelectionMenu') !== 'false';
   const savedEnableInlineSuggestions = localStorage.getItem('aiEnableInlineSuggestions') !== 'false';
 
-  // Load API key via secure decryption (WebAuthn) or legacy fallback
+  // Ollama runs locally and does not use an API key. In particular, do not
+  // try to unlock a key left by a previously selected hosted provider.
+  const requiresApiKey = savedProvider !== 'ollama';
   let savedApiKey: string | null = null;
-  try {
-    const result = await loadAndDecryptApiKey();
-    if (result) {
-      savedApiKey = result.apiKey;
-      setKeyProtectionLevel(result.protectionLevel);
+
+  if (requiresApiKey) {
+    try {
+      const result = await loadAndDecryptApiKey();
+      if (result) {
+        savedApiKey = result.apiKey;
+        setKeyProtectionLevel(result.protectionLevel);
+      }
+    } catch {
+      // WebAuthn decryption failed or was cancelled — key stays null
+      console.warn('Could not load encrypted API key. User will need to re-enter it.');
     }
-  } catch {
-    // WebAuthn decryption failed or was cancelled — key stays null
-    console.warn('Could not load encrypted API key. User will need to re-enter it.');
+  } else {
+    setKeyProtectionLevel(null);
   }
 
-  if (savedProvider && savedModel && savedApiKey) {
+  if (savedProvider && savedModel && (!requiresApiKey || savedApiKey)) {
     const config: AIConfig = {
       provider: savedProvider,
       model: savedModel,
-      apiKey: savedApiKey,
+      apiKey: savedApiKey ?? '',
       includeTemplateMarkContent: savedIncludeTemplateMark,
       includeConcertoModelContent: savedIncludeConcertoModel,
       includeDataContent: savedIncludeData,
