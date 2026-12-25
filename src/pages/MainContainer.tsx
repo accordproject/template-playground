@@ -9,6 +9,7 @@ import ProblemPanel from "../components/ProblemPanel";
 import SandboxFrame from "../components/SandboxFrame";
 import ContractRunnerPanel from "../components/ContractRunnerPanel";
 import ConcertoFormatButton from "../components/ConcertoFormatButton";
+import JsonFormatButton from "../components/JsonFormatButton";
 import { useState, useRef } from "react";
 import { TemplateMarkdownToolbar } from "../components/TemplateMarkdownToolbar";
 import { MarkdownEditorProvider } from "../contexts/MarkdownEditorContext";
@@ -16,7 +17,7 @@ import "../styles/pages/MainContainer.css";
 import html2pdf from "html2pdf.js";
 import { Button, message } from "antd";
 import * as monaco from "monaco-editor";
-import { MdFormatAlignLeft, MdChevronRight, MdExpandMore } from "react-icons/md";
+import { MdChevronRight, MdExpandMore } from "react-icons/md";
 import DOMPurify from "dompurify";
 
 const MainContainer = () => {
@@ -221,14 +222,10 @@ const MainContainer = () => {
                           </button>
                           <span>Data <span className="main-container-subtitle">(JSON)</span></span>
                         </div>
-                        <button
-                          onClick={handleJsonFormat}
-                          className="px-1 pt-1 border-gray-300 bg-white hover:bg-gray-200 rounded shadow-md"
+                        <JsonFormatButton
+                          onFormat={handleJsonFormat}
                           disabled={!jsonEditorRef.current || isDataCollapsed}
-                          title="Format JSON"
-                        >
-                          <MdFormatAlignLeft size={16} />
-                        </button>
+                        />
                       </div>
                       {!isDataCollapsed && (
                         <div className="main-container-editor-content" style={{ backgroundColor }}>
