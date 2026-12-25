@@ -31,6 +31,50 @@ const SettingsModal: React.FC = () => {
   const isDarkMode = backgroundColor === '#121212';
   const [activeKey, setActiveKey] = useState<string | string[]>(['general']);
 
+  const generalSettings = [
+    {
+      key: 'dark-mode',
+      title: 'Dark Mode',
+      description: 'Toggle between light and dark theme',
+      switchElement: (
+        <Switch
+          data-testid="dark-mode-toggle"
+          checked={isDarkMode}
+          onChange={toggleDarkMode}
+          checkedChildren={<MoonOutlined />}
+          unCheckedChildren={<BulbOutlined />}
+          aria-label="Toggle dark mode"
+        />
+      ),
+    },
+    {
+      key: 'line-numbers',
+      title: 'Show Line Numbers',
+      description: 'Display line numbers in code editors',
+      switchElement: (
+        <Switch
+          checked={showLineNumbers}
+          onChange={setShowLineNumbers}
+          aria-label="Toggle line numbers"
+        />
+      ),
+    },
+    {
+      key: 'classic-playground',
+      title: 'Use classic playground',
+      description:
+        'Switch back to the previous single-screen layout. Turn this off to use the new step-by-step design.',
+      switchElement: (
+        <Switch
+          data-testid="classic-playground-toggle"
+          checked={!isDesignV2Enabled}
+          onChange={(useClassic) => setDesignV2Enabled(!useClassic)}
+          aria-label="Use classic playground"
+        />
+      ),
+    },
+  ];
+
   const collapseItems = [
     {
       key: 'general',
@@ -42,64 +86,22 @@ const SettingsModal: React.FC = () => {
       ),
       children: (
         <Space direction="vertical" size={16} style={{ width: '100%', paddingTop: 4, paddingBottom: 4 }}>
-          {/* Dark Mode Toggle */}
-          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-            <Col flex="auto">
-              <Text strong style={{ display: 'block' }}>Dark Mode</Text>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                Toggle between light and dark theme
-              </Text>
-            </Col>
-            <Col>
-              <Switch
-                data-testid="dark-mode-toggle"
-                checked={isDarkMode}
-                onChange={toggleDarkMode}
-                checkedChildren={<MoonOutlined />}
-                unCheckedChildren={<BulbOutlined />}
-                aria-label="Toggle dark mode"
-              />
-            </Col>
-          </Row>
-
-          <Divider style={{ margin: 0 }} />
-
-          {/* Line Numbers Toggle */}
-          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-            <Col flex="auto">
-              <Text strong style={{ display: 'block' }}>Show Line Numbers</Text>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                Display line numbers in code editors
-              </Text>
-            </Col>
-            <Col>
-              <Switch
-                checked={showLineNumbers}
-                onChange={setShowLineNumbers}
-                aria-label="Toggle line numbers"
-              />
-            </Col>
-          </Row>
-
-          <Divider style={{ margin: 0 }} />
-
-          {/* Opt-out of the default (design v2) layout */}
-          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-            <Col flex="auto">
-              <Text strong style={{ display: 'block' }}>Use classic playground</Text>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                Switch back to the previous single-screen layout. Turn this off to use the new step-by-step design.
-              </Text>
-            </Col>
-            <Col>
-              <Switch
-                data-testid="classic-playground-toggle"
-                checked={!isDesignV2Enabled}
-                onChange={(useClassic) => setDesignV2Enabled(!useClassic)}
-                aria-label="Use classic playground"
-              />
-            </Col>
-          </Row>
+          {generalSettings.map((setting, index) => (
+            <React.Fragment key={setting.key}>
+              {index > 0 && <Divider style={{ margin: 0 }} />}
+              <Row wrap={false} gutter={16} justify="space-between" align="middle" style={{ width: '100%' }}>
+                <Col flex="1" style={{ minWidth: 0 }}>
+                  <Text strong style={{ display: 'block' }}>{setting.title}</Text>
+                  <Text type="secondary" style={{ fontSize: 13 }}>
+                    {setting.description}
+                  </Text>
+                </Col>
+                <Col flex="none">
+                  {setting.switchElement}
+                </Col>
+              </Row>
+            </React.Fragment>
+          ))}
         </Space>
       ),
     },
