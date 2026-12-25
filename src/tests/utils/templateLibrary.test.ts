@@ -290,5 +290,84 @@ describe("template library", () => {
 
       await expect(fetchArchive("https://example.com/missing.cta")).rejects.toThrow("The server answered 404.");
     });
+
+    it("rejects URLs containing embedded credentials before fetching", async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(fetchArchive("https://user:pass@example.com/a.cta")).rejects.toThrow(
+        /embedded credentials/i,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("rejects an HTTPS-to-HTTP redirect downgrade and cancels the response body", async () => {
+      const cancel = vi.fn().mockResolvedValue(undefined);
+      const read = vi.fn();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          url: "http://insecure.example/redirected.cta",
+          headers: new Headers(),
+          body: { getReader: () => ({ read }), cancel },
+        }),
+      );
+
+      await expect(fetchArchive("https://example.com/start.cta")).rejects.toThrow(
+        /redirected to a non-HTTPS URL/i,
+      );
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it("rejects a redirect to a URL with embedded credentials", async () => {
+      const cancel = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          url: "https://user:secret@cdn.example/redirected.cta",
+          headers: new Headers(),
+          body: { getReader: () => ({ read: vi.fn() }), cancel },
+        }),
+      );
+
+      await expect(fetchArchive("https://example.com/start.cta")).rejects.toThrow(
+        /embedded credentials/i,
+      );
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects opaque redirects", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          type: "opaqueredirect",
+          headers: new Headers(),
+        }),
+      );
+
+      await expect(fetchArchive("https://example.com/opaque.cta")).rejects.toThrow(
+        /unverifiable destination/i,
+      );
+    });
+
+    it("allows valid HTTPS-to-HTTPS redirects", async () => {
+      const bytes = new Uint8Array([9, 8, 7]);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          url: "https://cdn.example.com/final.cta",
+          headers: new Headers(),
+          arrayBuffer: () => Promise.resolve(bytes.buffer),
+        }),
+      );
+
+      const result = await fetchArchive("https://example.com/redirect.cta");
+      expect(result).toEqual(bytes);
+    });
   });
 });
