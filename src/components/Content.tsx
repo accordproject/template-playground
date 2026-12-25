@@ -32,21 +32,31 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const loadContent = async () => {
       try {
         setLoading(true);
-        const contentData = await fetchContent(file);
+        const contentData = await fetchContent(file, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         setContent(contentData);
         setError(null);
       } catch (err) {
+        if (controller.signal.aborted) return;
         setError("Failed to load content");
         console.error(err);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
     void loadContent();
+
+    return () => {
+      controller.abort();
+    };
   }, [file]);
 
   const currentIndex = steps.findIndex((step) =>
