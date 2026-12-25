@@ -59,6 +59,16 @@ export const freshFolderName = async (parent: DirectoryHandle, name: string): Pr
 };
 
 /**
+ * Chooses and creates the destination while holding an origin-wide lock.
+ * Folder existence checks and creation are separate File System Access API
+ * calls, so two tabs could otherwise both choose the same free name.
+ */
+const createFreshFolder = async (parent: DirectoryHandle, name: string): Promise<DirectoryHandle> => {
+  const create = async () => parent.getDirectoryHandle(await freshFolderName(parent, name), { create: true });
+  return navigator.locks.request("accord-template-folder-export", create);
+};
+
+/**
  * Writes a template's files (exportTemplateFiles: the cicero Template's
  * package.json, grammar, models, logic and samples) into a new folder under
  * `parent` (see freshFolderName), creating sub-folders as needed. Returns
@@ -69,7 +79,7 @@ export const writeTemplateFiles = async (
   parent: DirectoryHandle,
   folderName: string,
 ): Promise<string> => {
-  const root = await parent.getDirectoryHandle(await freshFolderName(parent, folderName), { create: true });
+  const root = await createFreshFolder(parent, folderName);
   for (const { path, contents } of files) {
     const parts = path.split("/").filter(Boolean);
     const fileName = parts.pop();
