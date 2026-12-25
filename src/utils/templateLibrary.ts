@@ -218,22 +218,43 @@ export interface FetchArchiveOptions {
 }
 
 /**
- * Downloads a `.cta` from a URL with timeout and byte-limit defenses.
+ * Validates that a URL string is a well-formed HTTPS URL without embedded
+ * credentials. Used for both the initial request URL and the final
+ * post-redirect `response.url`.
+ */
+const assertSafeHttpsUrl = (
+  rawUrl: string,
+  invalidMessage: string,
+  protocolMessage: string,
+): URL => {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(invalidMessage);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(protocolMessage);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Archive URL must not contain embedded credentials.");
+  }
+  return parsed;
+};
+
+/**
+ * Downloads a `.cta` from a URL with timeout, redirect-downgrade, and byte-limit defenses.
  * Accepts https URLs only.
  */
 export const fetchArchive = async (
   url: string,
   options: FetchArchiveOptions = {},
 ): Promise<Uint8Array> => {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error("That is not a valid URL.");
-  }
-  if (parsed.protocol !== "https:") {
-    throw new Error("Only https URLs can be imported.");
-  }
+  const parsed = assertSafeHttpsUrl(
+    url,
+    "That is not a valid URL.",
+    "Only https URLs can be imported.",
+  );
 
   const timeoutMs = options.timeoutMs ?? ARCHIVE_DOWNLOAD_TIMEOUT_MS;
   const maxBytes = options.maxBytes ?? MAX_ARCHIVE_DOWNLOAD_BYTES;
@@ -273,6 +294,23 @@ export const fetchArchive = async (
 
     if (!response.ok) {
       throw new Error(`The server answered ${response.status}.`);
+    }
+
+    if (response.type === "opaqueredirect") {
+      throw new Error("Archive download redirected to an unverifiable destination.");
+    }
+
+    if (response.url) {
+      try {
+        assertSafeHttpsUrl(
+          response.url,
+          "Archive download redirected to an invalid URL.",
+          "Archive download redirected to a non-HTTPS URL.",
+        );
+      } catch (err) {
+        void response.body?.cancel?.();
+        throw err;
+      }
     }
 
     const contentLengthHeader = response.headers?.get("content-length");
