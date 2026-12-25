@@ -18,7 +18,8 @@ import {
   CopyOutlined,
   CheckOutlined,
 } from "@ant-design/icons";
-import { Spin, message, Button } from "antd";
+import { Spin, message, Button, Result, Space, ConfigProvider, theme } from "antd";
+import useAppStore from "../store/store";
 import fetchContent from "../utils/fetchContent";
 import { steps } from "../constants/learningSteps/steps";
 import { LearnContentProps } from "../types/components/Content.types";
@@ -29,6 +30,8 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const isDarkMode = useAppStore((state) => state.backgroundColor === "#121212");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -47,7 +50,7 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
     };
 
     void loadContent();
-  }, [file]);
+  }, [file, retryCount]);
 
   const currentIndex = steps.findIndex((step) =>
     step.link.includes(file.split(".")[0])
@@ -67,6 +70,10 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
 
   const handleExitLearning = () => {
     navigate("/");
+  };
+
+  const handleRetry = () => {
+    setRetryCount((count) => count + 1);
   };
 
   const copyToClipboard = (code: string) => {
@@ -96,7 +103,34 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
   }
 
   if (error) {
-    return <div>Error: {error}</div>;
+    return (
+      <ContentContainer>
+        <ConfigProvider
+          theme={{
+            algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+            token: { colorPrimary: colors.primary },
+          }}
+        >
+          <div role="alert">
+            <Result
+              status="error"
+              title="Failed to load lesson"
+              subTitle={error}
+              extra={
+                <Space>
+                  <Button type="primary" onClick={handleRetry}>
+                    Retry
+                  </Button>
+                  <Button onClick={handleExitLearning}>
+                    Exit learning
+                  </Button>
+                </Space>
+              }
+            />
+          </div>
+        </ConfigProvider>
+      </ContentContainer>
+    );
   }
 
   return (
