@@ -146,6 +146,69 @@ describe("ProblemPanel", () => {
     expect(screen.getByText("Concerto Model")).toBeInTheDocument();
   });
 
+  it("should classify TemplateMark formula compilation errors mentioning 'data' or 'model' as TemplateMark", () => {
+    useAppStore.setState({
+      error: "TemplateCompilationError: Compilation error in 'formula_abc123': Cannot find name 'data'. (line 10, col 5)",
+      backgroundColor: '#ffffff',
+      textColor: '#000000'
+    });
+
+    const { unmount } = render(<ProblemPanel />);
+
+    expect(screen.getByText("TemplateMark")).toBeInTheDocument();
+    expect(screen.queryByText("JSON Data")).not.toBeInTheDocument();
+    unmount();
+
+    useAppStore.setState({
+      error: "TemplateCompilationError: Compilation error in 'formula_abc123': Cannot find name 'model'. (line 10, col 5)",
+      backgroundColor: '#ffffff',
+      textColor: '#000000'
+    });
+
+    render(<ProblemPanel />);
+
+    expect(screen.getByText("TemplateMark")).toBeInTheDocument();
+    expect(screen.queryByText("Concerto Model")).not.toBeInTheDocument();
+  });
+
+  it("should classify TemplateMark formula compilation errors mentioning 'CTO' or '.cto' as TemplateMark", () => {
+    useAppStore.setState({
+      error: "TemplateCompilationError: Compilation error in 'formula_abc123': Cannot find name 'CTO'. (line 140, col 10)",
+      backgroundColor: '#ffffff',
+      textColor: '#000000'
+    });
+
+    const { unmount } = render(<ProblemPanel />);
+
+    expect(screen.getByText("TemplateMark")).toBeInTheDocument();
+    expect(screen.queryByText("Concerto Model")).not.toBeInTheDocument();
+    unmount();
+
+    useAppStore.setState({
+      error: "TemplateCompilationError: Compilation error in 'formula_abc123': Cannot find module 'model.cto'. (line 10, col 5)",
+      backgroundColor: '#ffffff',
+      textColor: '#000000'
+    });
+
+    render(<ProblemPanel />);
+
+    expect(screen.getByText("TemplateMark")).toBeInTheDocument();
+    expect(screen.queryByText("Concerto Model")).not.toBeInTheDocument();
+  });
+
+  it("should not classify a JSON data error mentioning 'TemplateCompilationError' as TemplateMark", () => {
+    useAppStore.setState({
+      error: 'Invalid JSON data: Unexpected property "TemplateCompilationError"',
+      backgroundColor: '#ffffff',
+      textColor: '#000000'
+    });
+
+    render(<ProblemPanel />);
+
+    expect(screen.getByText("JSON Data")).toBeInTheDocument();
+    expect(screen.queryByText("TemplateMark")).not.toBeInTheDocument();
+  });
+
   it("should render clickable problems with correct role and tabIndex", () => {
     useAppStore.setState({ 
       error: "Error: Test error\nLine 10",

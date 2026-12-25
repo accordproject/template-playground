@@ -45,7 +45,11 @@ const ProblemPanel: React.FC = () => {
 
       // Detect source based on error content
       // c: prefix indicates Concerto/CTO errors
-      if (part.startsWith('c:') || part.includes('CTO') || part.includes('.cto') ||
+      if (part.startsWith('c:') || /Invalid CTO model|@template decorator/i.test(part)) {
+        source = 'Concerto Model';
+      } else if (/text\/grammar\.tem\.md|grammar\.tem\.md|^TemplateCompilationError:|^Compilation error in ['"]formula_/im.test(part)) {
+        source = 'TemplateMark';
+      } else if (part.includes('CTO') || part.includes('.cto') ||
         (part.includes('model') && !part.includes('grammar'))) {
         source = 'Concerto Model';
       } else if (part.includes('JSON') || part.includes('json') || part.includes('data')) {
