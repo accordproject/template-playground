@@ -14,8 +14,10 @@ import App from '../App';
 // not be recreated on every render.
 const state = vi.hoisted(() => ({
   isDesignV2Enabled: false,
+  isSettingsOpen: false,
   init: vi.fn().mockResolvedValue(undefined),
   loadFromLink: vi.fn().mockResolvedValue(undefined),
+  startTour: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../store/store', () => ({
@@ -26,11 +28,12 @@ vi.mock('../store/store', () => ({
       backgroundColor: '#ffffff',
       textColor: '#121212',
       isDesignV2Enabled: state.isDesignV2Enabled,
+      isSettingsOpen: state.isSettingsOpen,
     })
   ),
 }));
 
-vi.mock('../components/Tour', () => ({ default: { start: vi.fn().mockResolvedValue(undefined) } }));
+vi.mock('../components/Tour', () => ({ default: { start: state.startTour } }));
 vi.mock('../components/Navbar', () => ({ default: () => <nav data-testid="legacy-navbar" /> }));
 vi.mock('../components/PlaygroundSidebar', () => ({ default: () => <aside data-testid="legacy-sidebar" /> }));
 vi.mock('../components/Content', () => ({ default: () => <div data-testid="learn-content" /> }));
@@ -47,8 +50,10 @@ const renderAt = (path: string) =>
 
 describe('App - Design v2 feature flag routing', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     localStorage.setItem('hasVisited', 'true');
     state.isDesignV2Enabled = false;
+    state.isSettingsOpen = false;
   });
 
   it('renders the legacy layout on "/" when the flag is off', async () => {
@@ -77,5 +82,24 @@ describe('App - Design v2 feature flag routing', () => {
     expect(await screen.findByTestId('learn-page')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('legacy-navbar')).toBeInTheDocument());
     expect(screen.queryByTestId('design-v2-shell')).not.toBeInTheDocument();
+  });
+
+  it('defers starting the guided tour while Settings is open and starts it once Settings closes', async () => {
+    localStorage.removeItem('hasVisited');
+    state.isDesignV2Enabled = false;
+    state.isSettingsOpen = true;
+
+    const { rerender } = renderAt('/');
+    await screen.findByTestId('legacy-main');
+    expect(state.startTour).not.toHaveBeenCalled();
+
+    state.isSettingsOpen = false;
+    rerender(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(state.startTour).toHaveBeenCalledTimes(1));
   });
 });

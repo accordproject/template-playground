@@ -24,6 +24,7 @@ const App = () => {
   const backgroundColor = useAppStore((state) => state.backgroundColor);
   const textColor = useAppStore((state) => state.textColor);
   const isDesignV2Enabled = useAppStore((state) => state.isDesignV2Enabled);
+  const isSettingsOpen = useAppStore((state) => state.isSettingsOpen);
   const location = useLocation();
   // Design v2 ships its own header, so the legacy navbar is hidden on the playground route.
   const hideNavbar = isDesignV2Enabled && location.pathname === "/";
@@ -90,13 +91,14 @@ const App = () => {
     };
 
     // Design v2 has its own onboarding flow; the legacy tour targets elements that don't exist there.
-    if (isDesignV2Enabled) return;
+    // Also defer while Settings is open (e.g. toggling "Use classic playground") so the tour doesn't cover the modal.
+    if (isDesignV2Enabled || isSettingsOpen) return;
 
     const showTour = searchParams.get("showTour") === "true";
     if (showTour || !localStorage.getItem("hasVisited")) {
       void startTour();
     }
-  }, [searchParams, isDesignV2Enabled]);
+  }, [searchParams, isDesignV2Enabled, isSettingsOpen]);
 
   // Set data-theme attribute on initial load and when theme changes
   useEffect(() => {
