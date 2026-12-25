@@ -1,6 +1,6 @@
 <h1 align="center">Accord Project Template Playground</h1>
 <p align="center">
-  <a href="https://github.com/accordproject/models/blob/master/LICENSE"><img src="https://img.shields.io/github/license/accordproject/models" alt="GitHub license"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/accordproject/template-playground" alt="GitHub license"></a>
   <a href="https://www.accordproject.org/">
     <img src="https://img.shields.io/badge/powered%20by-accord%20project-19C6C8.svg" alt="Accord Project" />
   </a>
@@ -29,6 +29,8 @@ The Accord Project Template-Playground is a web-based platform designed to empow
 - Real-time preview of code execution results.
 - Share your edited templates with other users through generated shareable links.
 - A newly introduced learning pathway allows users to engage in guided learning experiences. Users can explore creating, navigating, and using templates through structured modules.
+- Built-in AI Assistant supporting multiple LLM providers (OpenAI, Anthropic, Google Gemini, Groq, Mistral, and OpenRouter) to help write and iterate on templates.
+- Step-based Design v2 playground flow guiding users from template selection through text, data, logic, simulation, and deployment.
 **Getting Involved**
 
 The Accord Project Playground is an open-source project, welcoming contributions from the developer community. Here are some ways to participate:
@@ -45,11 +47,15 @@ dependencies (`@accordproject/template-engine` 5.x, `@accordproject/cicero-core`
 `@accordproject/concerto-*` 5.x and `@accordproject/markdown-*` 2.x).
 
 ```bash
-npm install        # install dependencies
-npm run dev        # start the dev server (http://localhost:5173)
-npm run test:unit  # unit tests (vitest)
-npm run test:e2e   # browser end-to-end tests (Playwright)
-npm run build      # type-check + production build
+npm install          # install dependencies
+npm run dev          # start the dev server (http://localhost:5173)
+npm run preview      # preview the production build locally
+npm run lint         # run ESLint with zero-warning enforcement
+npm run test:unit    # unit tests (vitest)
+npm run test:scripts # Node script tests
+npm run test:e2e     # browser end-to-end tests (Playwright)
+npm run test:e2e:ui  # Playwright interactive UI mode
+npm run build        # type-check + production build
 ```
 
 The playground runs the [Template-Engine](https://github.com/accordproject/template-engine)
@@ -70,7 +76,7 @@ The Template Playground is deployed at: [https://playground.accordproject.org](h
 
 <p align="center">
   <a href="./LICENSE">
-    <img src="https://img.shields.io/github/license/accordproject/cicero?color=bright-green" alt="GitHub license">
+    <img src="https://img.shields.io/github/license/accordproject/template-playground?color=bright-green" alt="GitHub license">
   </a>
   <a href="https://discord.gg/Zm99SKhhtA">
     <img src="https://img.shields.io/badge/Accord%20Project-Join%20Discord-blue" alt="Join the Accord Project Discord"/>
@@ -116,7 +122,7 @@ Copyright 2018-2019 Clause, Inc. All trademarks are the property of their respec
 [apblog]: https://accordproject.org/news
 [apdoc]: https://docs.accordproject.org/
 [apdiscord]: https://discord.gg/Zm99SKhhtA
-[contributing]: https://github.com/accordproject/models/blob/master/CONTRIBUTING.md
-[developers]: https://github.com/accordproject/models/blob/master/DEVELOPERS.md
-[apache]: https://github.com/accordproject/models/blob/master/LICENSE
+[contributing]: ./CONTRIBUTING.md
+[developers]: ./DEVELOPERS.md
+[apache]: ./LICENSE
 [creativecommons]: http://creativecommons.org/licenses/by/4.0/
