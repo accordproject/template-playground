@@ -829,32 +829,50 @@ const useAppStore = create<AppState>()(
           syncChainDisplay(step);
         },
         editChainStepState: (stateJson: string) => {
-          const { executionChain, selectedChainIndex } = get();
+          const { executionChain, executionHistory, selectedChainIndex } = get();
           const step = executionChain[selectedChainIndex];
           if (!step) return "No step selected.";
 
-          let parsed: object;
+          let parsed: unknown;
           try {
-            parsed = JSON.parse(stateJson) as object;
+            parsed = JSON.parse(stateJson) as unknown;
           } catch {
             return "Enter valid JSON before saving.";
+          }
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+            return "Enter a JSON object before saving.";
           }
 
           const chain = executionChain.map((s, i) =>
             i === selectedChainIndex ? { ...s, state: parsed, edited: true } : s,
           );
-          set({ executionChain: chain });
+          const history = syncHistoryWithEditedStep(
+            executionHistory,
+            executionChain.length,
+            selectedChainIndex,
+            parsed,
+          );
+          set({ executionChain: chain, executionHistory: history });
           syncChainDisplay(chain[selectedChainIndex]);
           persistChain(chain);
           return null;
         },
         discardChainAfter: (index: number) => {
-          const { executionChain, selectedChainIndex } = get();
-          if (index >= executionChain.length - 1) return;
+          const { executionChain, executionHistory, selectedChainIndex } = get();
+          if (index < 0 || index >= executionChain.length - 1) return;
 
           const chain = executionChain.slice(0, index + 1);
+          const history = truncateHistoryAfterChainStep(
+            executionHistory,
+            executionChain.length,
+            index,
+          );
           const newSelected = Math.min(selectedChainIndex, index);
-          set({ executionChain: chain, selectedChainIndex: newSelected });
+          set({
+            executionChain: chain,
+            executionHistory: history,
+            selectedChainIndex: newSelected,
+          });
           syncChainDisplay(chain[newSelected] ?? null);
           persistChain(chain);
         },
@@ -1909,6 +1927,62 @@ useAppStore.subscribe((state, previous) => {
 });
 
 export default useAppStore;
+
+/**
+ * Maps `executionChain` steps onto `executionHistory` entries.
+ *
+ * `executionChain` records only successful stateful runs (`Init` at index 0,
+ * followed by each successful `trigger`), whereas `executionHistory` is not
+ * persisted across reloads and also retains failed runs (`error !== null`).
+ * When `M` successful runs exist in `executionHistory` (`0 <= M <= chainLength`),
+ * they correspond to the trailing `M` steps of `executionChain` starting at
+ * `offset = chainLength - M`.
+ */
+function syncHistoryWithEditedStep(
+  history: readonly LogicExecutionResult[],
+  chainLength: number,
+  chainIndex: number,
+  newState: object,
+): LogicExecutionResult[] {
+  const successfulIndices: number[] = [];
+  for (let i = 0; i < history.length; i++) {
+    if (history[i].error === null) successfulIndices.push(i);
+  }
+  const offset = chainLength - successfulIndices.length;
+  if (offset < 0 || chainIndex < offset) return [...history];
+  const targetHistoryIndex = successfulIndices[chainIndex - offset];
+  if (targetHistoryIndex === undefined) return [...history];
+
+  return history.map((entry, idx) => {
+    if (idx !== targetHistoryIndex) return entry;
+    const updatedResponse =
+      entry.method === "init" && entry.response !== null
+        ? { ...(entry.response as Record<string, unknown>), state: newState }
+        : entry.response;
+    return {
+      ...entry,
+      stateAfter: newState,
+      response: updatedResponse,
+    };
+  });
+}
+
+function truncateHistoryAfterChainStep(
+  history: readonly LogicExecutionResult[],
+  chainLength: number,
+  keepThroughChainIndex: number,
+): LogicExecutionResult[] {
+  const successfulIndices: number[] = [];
+  for (let i = 0; i < history.length; i++) {
+    if (history[i].error === null) successfulIndices.push(i);
+  }
+  const offset = chainLength - successfulIndices.length;
+  if (offset < 0) return [...history];
+  if (keepThroughChainIndex < offset) return [];
+  const cutoffHistoryIndex = successfulIndices[keepThroughChainIndex - offset];
+  if (cutoffHistoryIndex === undefined) return [...history];
+  return history.slice(0, cutoffHistoryIndex + 1);
+}
 
 /**
  * Whether template logic defines an `init` method, mirroring the check the
