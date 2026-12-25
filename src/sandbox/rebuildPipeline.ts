@@ -2,6 +2,7 @@ import { ModelManager } from "@accordproject/concerto-core";
 import { TemplateMarkInterpreter } from "@accordproject/template-engine";
 import { TemplateMarkTransformer } from "@accordproject/markdown-template";
 import { loadBundledModels } from "../utils/modelCache";
+import { assertTemplateSyntax } from "../utils/validators/templateMarkSyntax";
 import type { SerializedRebuildError } from "../constants/rebuildSandbox";
 
 /**
@@ -19,13 +20,22 @@ import type { SerializedRebuildError } from "../constants/rebuildSandbox";
  * @param model - Concerto CTO model source
  * @param dataString - JSON data, as a string
  * @returns the CiceroMark document as JSON
- * @throws whatever the transformer or engine throws
+ * @throws a template exception for a malformed variable, then whatever the
+ * transformer or engine throws
  */
 export async function generateCiceroMark(
   template: string,
   model: string,
   dataString: string,
 ): Promise<unknown> {
+  /*
+   * The transformer only recognises a construct when the text at a `{{`
+   * matches its patterns; anything else it leaves as prose, so a malformed
+   * variable renders its braces instead of failing. Check first, and throw
+   * the transformer's own exception, so a malformed variable is reported
+   * exactly as an unknown property is.
+   */
+  assertTemplateSyntax(template);
   const modelManager = new ModelManager({ offline: true });
   /*
    * Preload the bundled Accord Project models so imports like
