@@ -51,6 +51,14 @@ describe("findMalformedTemplateSyntax", () => {
     );
   });
 
+  it("reports a standalone variable opener", () => {
+    const found = findMalformedTemplateSyntax("Signed by {{");
+    expect(found?.message).toBe(
+      'Malformed variable: {{ (expected {{name}} or {{name as "format"}})',
+    );
+    expect(found).toMatchObject({ line: 1, column: 11, endColumn: 13 });
+  });
+
   it("reports a closing brace pair with no opening", () => {
     const found = findMalformedTemplateSyntax("Signed by {exampleField}} today.");
     expect(found?.message).toBe("Malformed variable: }} closes a variable that was never opened");
