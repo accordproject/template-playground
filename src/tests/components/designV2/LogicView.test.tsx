@@ -329,64 +329,6 @@ describe('LogicView', () => {
       expect(useAppStore.getState().editorLogicTs).toBe('\n\n');
     });
   });
-
-  describe('when logic.ts is emptied', () => {
-    const error = "Type 'string' is not assignable to type 'number'.";
-    const noop = vi.fn();
-
-    const renderStep = () =>
-      render(
-        <>
-          <LogicView />
-          <Footer view={STEP_ID.logic} onBack={noop} onNext={noop} />
-        </>,
-      );
-
-    const expectNothingLeft = () => {
-      expect(useAppStore.getState()).toMatchObject({ logicTs: '', compiledLogicJs: null, compilationErrors: [] });
-      expect(screen.getByText(FOOTER.noProblems)).toBeInTheDocument();
-      expect(screen.queryByText(error)).not.toBeInTheDocument();
-    };
-
-    it('drops the failed compile, so the footer shows no problems', () => {
-      useAppStore.setState({ compilationErrors: [{ message: error }] });
-      renderStep();
-      expect(screen.getByText(error)).toBeInTheDocument();
-
-      act(() => useAppStore.getState().setEditorLogicTs(''));
-
-      expectNothingLeft();
-      expect(pane().getByText(LOGIC.status.empty)).toBeInTheDocument();
-    });
-
-    it('drops it on arrival too, if the editor was emptied while the step was closed', () => {
-      useAppStore.setState({ editorLogicTs: '', compilationErrors: [{ message: error }] });
-      renderStep();
-
-      expectNothingLeft();
-      expect(pane().getByText(LOGIC.empty.title)).toBeInTheDocument();
-      expect(setLogicTs).not.toHaveBeenCalled();
-    });
-
-    it('drops the compiled JavaScript of logic that compiled', () => {
-      useAppStore.setState({ compiledLogicJs: 'js' });
-      renderStep();
-
-      act(() => useAppStore.getState().setEditorLogicTs(''));
-
-      expectNothingLeft();
-    });
-
-    it('keeps the blank lines left in the editor', () => {
-      useAppStore.setState({ compilationErrors: [{ message: error }] });
-      renderStep();
-
-      act(() => useAppStore.getState().setEditorLogicTs('\n\n'));
-
-      expectNothingLeft();
-      expect(useAppStore.getState().editorLogicTs).toBe('\n\n');
-    });
-  });
 });
 
 describe('Footer on the Logic step', () => {

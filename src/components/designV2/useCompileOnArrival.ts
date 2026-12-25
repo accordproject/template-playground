@@ -32,10 +32,6 @@ const isStale = (pending: string, s: LogicState) =>
   s.modelCto !== s.compiledModelCto ||
   (!s.compiledLogicJs && s.compilationErrors.length === 0);
 
-/** True when committed logic, compiled output, or errors remain from earlier code. */
-const hasStaleLogicState = (s: Pick<LogicState, "logicTs" | "compiledLogicJs" | "compilationErrors">) =>
-  s.logicTs !== "" || s.compiledLogicJs !== null || s.compilationErrors.length > 0;
-
 /** Compiles the logic once when the step opens, if it is written and stale. */
 export const useCompileOnArrival = () => {
   const pending = usePendingLogic();
@@ -48,23 +44,12 @@ export const useCompileOnArrival = () => {
   const setLogicTs = useAppStore((s) => s.setLogicTs);
   const attempted = useRef(false);
   useEffect(() => {
+    if (attempted.current) return;
     // A compile still running (started before leaving and coming back) may be
     // for sources edited since: wait for it, then check staleness.
     if (isCompiling) return;
-    if (pending === null) {
-      attempted.current = true;
-      if (hasStaleLogicState({ logicTs, compiledLogicJs, compilationErrors })) {
-        useAppStore.setState({
-          logicTs: "",
-          compiledLogicJs: null,
-          compiledModelCto: null,
-          compilationErrors: [],
-        });
-      }
-      return;
-    }
-    if (attempted.current) return;
     attempted.current = true;
+    if (pending === null) return;
     if (isStale(pending, { logicTs, modelCto, compiledModelCto, compiledLogicJs, compilationErrors })) void setLogicTs(pending);
   }, [pending, logicTs, modelCto, compiledModelCto, compiledLogicJs, compilationErrors, isCompiling, setLogicTs]);
 
