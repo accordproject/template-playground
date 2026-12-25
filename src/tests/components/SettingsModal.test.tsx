@@ -87,6 +87,27 @@ describe('SettingsModal', () => {
     expect(screen.getByRole('switch', { name: 'Use classic playground' })).toBeChecked();
   });
 
+  it('keeps all General setting switches on the same row without wrapping', () => {
+    render(<SettingsModal />);
+
+    const switchNames = [
+      'Toggle dark mode',
+      'Toggle line numbers',
+      'Use classic playground',
+    ];
+
+    for (const name of switchNames) {
+      const toggle = screen.getByRole('switch', { name });
+      const row = toggle.closest('.ant-row');
+      const switchCol = toggle.closest('.ant-col');
+      const textCol = row?.querySelector('.ant-col');
+
+      expect(row).toHaveClass('ant-row-no-wrap');
+      expect(textCol).toHaveStyle({ minWidth: '0' });
+      expect(switchCol).toHaveStyle({ flex: '0 0 auto' });
+    }
+  });
+
   it('turning the classic opt-out off switches to design v2', () => {
     render(<SettingsModal />);
 
