@@ -266,3 +266,23 @@ export const nextLogicSource = (editorLogicTs: string, logicTs: string, modelCto
  */
 export const pendingLogic = (editorLogicTs: string): string | null =>
   editorLogicTs.trim() === "" ? null : editorLogicTs;
+
+/**
+ * Whether template logic defines an `init` method: a class in it has a method,
+ * or a property holding a function, of that name. Read from the syntax tree, so
+ * comments, strings and calls that mention `init(` do not count. TypeScript is
+ * loaded only when the source mentions init at all.
+ */
+export const logicDefinesInit = async (source: string): Promise<boolean> => {
+  if (!/\binit\b/.test(source)) return false;
+  const ts = (await import("typescript")).default;
+  const isInit = (member: import("typescript").ClassElement): boolean => {
+    if (!member.name || !ts.isIdentifier(member.name) || member.name.text !== "init") return false;
+    if (ts.isMethodDeclaration(member)) return member.body !== undefined;
+    const value = ts.isPropertyDeclaration(member) ? member.initializer : undefined;
+    return value !== undefined && (ts.isArrowFunction(value) || ts.isFunctionExpression(value));
+  };
+  const hasInit = (node: import("typescript").Node): boolean =>
+    (ts.isClassLike(node) && node.members.some(isInit)) || (ts.forEachChild(node, hasInit) ?? false);
+  return hasInit(ts.createSourceFile("logic.ts", source, ts.ScriptTarget.ES2020));
+};

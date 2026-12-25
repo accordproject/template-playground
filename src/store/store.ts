@@ -21,6 +21,7 @@ import type {
 } from "../ai-assistant/llmProviders";
 import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
+import { logicDefinesInit } from "../editors/logicSource";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox } from "./rebuildSandbox";
 import tour from "../components/Tour";
@@ -1291,12 +1292,9 @@ const useAppStore = create<AppState>()(
              * extend the runtime base is malformed, but its sandboxed logic
              * still has state to seed, and hiding Init would strand it.
              */
+            const isTemplateStateful = template.isStateful() || (await logicDefinesInit(logicTs));
             if (build === latestTemplateBuild) {
-              set({
-                templateObject: template,
-                isTemplateStateful:
-                  template.isStateful() || logicDefinesInit(logicTs),
-              });
+              set({ templateObject: template, isTemplateStateful });
             }
             if (import.meta.env.DEV)
               console.log(
@@ -1909,17 +1907,6 @@ useAppStore.subscribe((state, previous) => {
 });
 
 export default useAppStore;
-
-/**
- * Whether template logic defines an `init` method, mirroring the check the
- * engine makes before calling one. Used to decide whether the runner shows the
- * Init step for a template whose model does not declare a State type.
- * @param source - the template's TypeScript logic
- * @returns true when the logic declares an init method
- */
-function logicDefinesInit(source: string): boolean {
-  return /(^|[\s;}])init\s*\(/.test(source);
-}
 
 function formatError(error: unknown): string {
   console.error(error);
