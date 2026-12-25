@@ -249,6 +249,12 @@ interface AppState {
   setLogicTs: (ts: string) => Promise<void>;
 
   /**
+   * Drops the committed logic, its compiled JavaScript and its errors, and any
+   * compile still running. The editor content is left as it is.
+   */
+  discardCompiledLogic: () => void;
+
+  /**
    * Orchestrates the compilation of the currently committed `logicTs` via the
    * TemplateArchiveProcessor. Updates state with the resulting JS code or
    * extracts and surfaces compilation diagnostic markers if it fails.
@@ -1270,6 +1276,20 @@ const useAppStore = create<AppState>()(
         setLogicTs: async (ts: string) => {
           set(() => ({ logicTs: ts, editorLogicTs: ts }));
           await get().compileLogic();
+        },
+
+        discardCompiledLogic: () => {
+          // A compile or template build still running must not publish the discarded logic.
+          latestCompileRun++;
+          latestTemplateBuild++;
+          set({
+            ...TEMPLATE_CACHE_RESET,
+            logicTs: "",
+            compiledLogicJs: null,
+            compiledModelCto: null,
+            compilationErrors: [],
+            isCompiling: false,
+          });
         },
 
         buildTemplateFromMemory: async (sources) => {
