@@ -345,6 +345,22 @@ describe("playground_apply_draft", () => {
     expect(committed()).toEqual({ text: "The user's text.", model, data: DATA });
   });
 
+  it("keeps the change when the call is cancelled during the compile but the user is typing in it", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    const controller = new AbortController();
+    const model = MODEL.replace("String name", "String fullName");
+    compile.ensureLogicCompiles.mockImplementationOnce(() => {
+      useAppStore.setState({ editorModelCto: `${model}\n// typing` });
+      controller.abort();
+      return Promise.resolve("ok");
+    });
+    const pending = run("playground_apply_draft", { model }, controller.signal);
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(useAppStore.getState().editorModelCto).toBe(`${model}\n// typing`);
+    expect(committed().model).toBe(model);
+  });
+
   it("refuses a revision read before the page was reloaded", async () => {
     // currentRenderRevision() restarts on reload; the page id in the revision does not repeat.
     const [, counter] = draftRevision().split(".");
@@ -405,6 +421,33 @@ describe("playground_apply_draft", () => {
       error: { code: "DRAFT_CHANGED", details: { pendingEdits: ["model"] } },
     });
     expect(sandbox.calls).toEqual([]);
+  });
+
+  it("refuses, and keeps the typing, when the user starts typing in the field while it renders", async () => {
+    const render = deferredRender();
+    const pending = run("playground_apply_draft", { text: "Agent's text." });
+    await render.started;
+    // Only the editor changes: typing is committed after a pause, so the revision has not moved.
+    useAppStore.setState({ editorValue: "Hello {{name}}, typing" });
+    render.release();
+
+    await expect(pending).resolves.toMatchObject({
+      isError: true,
+      error: { code: "DRAFT_CHANGED", details: { pendingEdits: ["text"] } },
+    });
+    expect(useAppStore.getState().editorValue).toBe("Hello {{name}}, typing");
+    expect(committed().text).toBe(TEXT);
+  });
+
+  it("applies, and keeps the typing, when the user types in a field the change leaves alone", async () => {
+    const render = deferredRender();
+    const pending = run("playground_apply_draft", { text: "Agent's text." });
+    await render.started;
+    useAppStore.setState({ editorAgreementData: `${DATA} ` });
+    render.release();
+
+    await expect(pending).resolves.toMatchObject({ changed: ["text"] });
+    expect(useAppStore.getState().editorAgreementData).toBe(`${DATA} `);
   });
 
   it("runs one apply at a time, and refuses a second made on the draft the first replaced", async () => {

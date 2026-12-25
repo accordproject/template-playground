@@ -175,6 +175,17 @@ function fieldsWithPendingEdits(): DraftField[] {
   return pending;
 }
 
+/** The error for an apply that would replace typing not committed yet, if it would. */
+function typingInFields(edit: DraftEdit): DraftError | undefined {
+  const typing = fieldsWithPendingEdits().filter((field) => edit[field] !== undefined);
+  if (typing.length === 0) return undefined;
+  return draftError(
+    "DRAFT_CHANGED",
+    `The user has unsaved typing in ${typing.join(", ")}. Read the draft again once they stop, and redo the change on top of it.`,
+    { pendingEdits: typing },
+  );
+}
+
 export interface RenderErrorClass {
   code: DraftErrorCode;
   /** The field at fault, when it is known. */
@@ -325,14 +336,8 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
   const revision = currentRenderRevision();
   if (parsed.revision !== draftRevision(revision)) return draftChanged({ revision: draftRevision(revision) });
 
-  const typing = fieldsWithPendingEdits().filter((field) => edit[field] !== undefined);
-  if (typing.length > 0) {
-    return draftError(
-      "DRAFT_CHANGED",
-      `The user has unsaved typing in ${typing.join(", ")}. Read the draft again once they stop, and redo the change on top of it.`,
-      { pendingEdits: typing },
-    );
-  }
+  const typing = typingInFields(edit);
+  if (typing) return typing;
 
   const base = committedDraft();
   const changed = changedFields(edit, base);
@@ -347,6 +352,9 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
    * the draft rendered.
    */
   if (currentRenderRevision() !== revision) return draftChanged({ revision: draftRevision() });
+  // Typing does not move the revision until it is committed, so look again: the user may have started while it rendered.
+  const typingSince = typingInFields(edit);
+  if (typingSince) return typingSince;
   if (changed.length === 0) {
     return { markdown: rendered.markdown, changed, undoable: false, revision: draftRevision(revision) };
   }
@@ -386,12 +394,12 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
       /*
        * Cancelled while the logic compiled: the call has not answered, so
        * the change is taken back, as if it had been cancelled before the
-       * commit. If the user has edited on top of it meanwhile, it is theirs
-       * now and stays.
+       * commit. If the user has edited on top of it meanwhile, or is typing
+       * in it, it is theirs now and stays.
        */
-      if (currentRenderRevision() === committedRevision) {
-        const own: DraftEdit = {};
-        for (const field of changed) own[field] = base[field];
+      const own: DraftEdit = {};
+      for (const field of changed) own[field] = base[field];
+      if (currentRenderRevision() === committedRevision && !typingInFields(own)) {
         commitDraft(own);
         recordAgentChange(earlier && earlier.revision === revision ? { ...earlier, revision: currentRenderRevision() } : null);
         void useAppStore.getState().rebuild();
