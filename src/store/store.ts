@@ -1279,9 +1279,11 @@ const useAppStore = create<AppState>()(
         },
 
         discardCompiledLogic: () => {
-          // A compile still running must not publish the discarded logic.
+          // A compile or template build still running must not publish the discarded logic.
           latestCompileRun++;
+          latestTemplateBuild++;
           set({
+            ...TEMPLATE_CACHE_RESET,
             logicTs: "",
             compiledLogicJs: null,
             compiledModelCto: null,
