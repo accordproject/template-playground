@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Typography, message } from "antd";
+import { Button, Modal, Select, Typography, message } from "antd";
 import {
   CloudServerOutlined,
   CodeOutlined,
@@ -12,10 +12,11 @@ import {
   RobotOutlined,
 } from "@ant-design/icons";
 import useAppStore, { SourcesChangedError, currentExportRevision, currentLogicEditRevision } from "../../store/store";
+import useDesignV2Store from "../../store/designV2Store";
 import { saveAgreementPdf } from "../../utils/agreementPdf";
 import { pendingLogic } from "../../editors/logicSource";
 import { archiveFileName, buildExportArchive, checkExportJson, exportTemplateFiles } from "../../utils/templateArchive";
-import { canSaveToFolder, pickFolder, writeTemplateFiles } from "../../utils/saveToFolder";
+import { buildSavedFolderCommands, canSaveToFolder, pickFolder, writeTemplateFiles } from "../../utils/saveToFolder";
 import { downloadBlob, downloadMarkdown } from "../../utils/download";
 import { DEPLOY, type DeployCard } from "./constants";
 
@@ -64,9 +65,36 @@ const copyWhenReady = async (text: Promise<string>) => {
   await copy(await text);
 };
 
+const renderInlineCode = (text: string) =>
+  text.split(/(`[^`]+`)/g).map((part, index) =>
+    part.startsWith("`") && part.endsWith("`") ? (
+      <code key={index} className="nd-editor-inline-code">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      part
+    ),
+  );
+
 /** Step 7: Deploy — what to do with the agreement and the template, one card per option. */
 export const DeployView = () => {
   const [working, setWorking] = useState<string | null>(null);
+  const [selectedEditor, setSelectedEditor] = useState("vscode-web");
+  const savedFolder = useDesignV2Store((s) => s.savedFolder);
+  const setSavedFolder = useDesignV2Store((s) => s.setSavedFolder);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const [messageApi, messageContext] = message.useMessage();
+  const folderSaveSupported = canSaveToFolder();
+  const savedCommands = savedFolder ? buildSavedFolderCommands(savedFolder.name) : null;
+
+  const copySavedCommand = async (editor: string, command: string) => {
+    try {
+      await copy(command);
+      void messageApi.success(DEPLOY.commandCopied(editor));
+    } catch {
+      void messageApi.error(DEPLOY.commandCopyFailed);
+    }
+  };
 
   const runAction = async (card: DeployCard): Promise<Outcome | void> => {
     const { renderAgreement, generateShareableLink, requestJson, templateMarkdown, modelCto, data, editorLogicTs, sampleName } =
@@ -141,8 +169,7 @@ export const DeployView = () => {
         /*
          * The picker needs the click's user activation, so it opens before
          * anything is awaited; the template's files are built once a folder is chosen.
-         * vscode.dev is not opened from here — after that work the browser
-         * would block the pop-up — the card's own link opens it.
+         * The selected editor's guidance and copyable commands remain in the card.
          */
         let parent;
         try {
@@ -153,7 +180,8 @@ export const DeployView = () => {
           throw error;
         }
         const saved = await writeTemplateFiles(unchanged(await exportTemplateFiles(content, sampleName)), parent, folderName);
-        return { success: DEPLOY.folderSaved(`${parent.name}/${saved.split("/").pop() ?? saved}`) };
+        setSavedFolder({ name: saved, parent: parent.name });
+        return { success: DEPLOY.folderSaved(`${parent.name}/${saved}`) };
       }
       case "archive": {
         const bytes = unchanged(await buildExportArchive({ templateMarkdown, modelCto, data, logicTs, requestJson }, sampleName));
@@ -173,70 +201,205 @@ export const DeployView = () => {
     try {
       const outcome = await runAction(card);
       if (outcome?.cancelled) return;
-      if (outcome?.warning) void message.warning(outcome.warning, 10);
-      else if (outcome?.success) void message.success(outcome.success, 8);
-      else if (card.done) void message.success(card.done);
+      if (outcome?.warning) void messageApi.warning(outcome.warning, 10);
+      else if (outcome?.success) void messageApi.success(outcome.success, 8);
+      else if (card.done) void messageApi.success(card.done);
     } catch (error) {
-      void message.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
+      void messageApi.error(`${DEPLOY.failed(card.title)}${error instanceof Error ? ` — ${error.message}` : ""}`);
     } finally {
       setWorking(null);
     }
   };
 
-  const renderCard = (card: DeployCard) => (
-    <article key={card.title} className="nd-deploy-card" aria-label={card.title}>
-      <div className="nd-deploy-card-head">
-        <span className="nd-deploy-icon" aria-hidden="true">
-          {ICONS[card.icon]}
-        </span>
-        <h3 className="nd-deploy-title">{card.title}</h3>
-      </div>
-      <p className="nd-deploy-desc">{card.description}</p>
-      <ul className="nd-deploy-details">
-        {card.details.map((point) => (
-          <li key={point}>{point}</li>
-        ))}
-      </ul>
-      <div className="nd-deploy-action">
-        {card.href ? (
-          <Button
-            block
-            href={card.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${card.button} ↗ (opens in a new tab)`}
-          >
-            {card.button} ↗
-          </Button>
-        ) : (
-          <Button
-            block
-            type="primary"
-            loading={working === card.title}
-            disabled={working !== null}
-            onClick={() => void run(card)}
-          >
-            {card.button}
-          </Button>
+  const renderCard = (card: DeployCard) => {
+    const editorTarget = card.editorTargets?.find((target) => target.value === selectedEditor);
+    return (
+      <article
+        key={card.title}
+        className={`nd-deploy-card${card.editorTargets ? " nd-deploy-card-editor" : ""}`}
+        aria-label={card.title}
+      >
+        <div className="nd-deploy-card-head">
+          <span className="nd-deploy-icon" aria-hidden="true">
+            {ICONS[card.icon]}
+          </span>
+          <h3 className="nd-deploy-title">{card.title}</h3>
+          {card.editorTargets && savedFolder && (
+            <span
+              className="nd-editor-saved-badge"
+              title={`Saved to ${savedFolder.parent}/${savedFolder.name}`}
+            >
+              Saved
+            </span>
+          )}
+        </div>
+        <p className="nd-deploy-desc">{card.description}</p>
+        {card.details.length > 0 && (
+          <ul className="nd-deploy-details">
+            {card.details.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
         )}
-        {card.secondary && (
-          <Button
-            block
-            style={{ marginTop: 8 }}
-            href={card.secondary.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${card.secondary.label} ↗ (opens in a new tab)`}
-          >
-            {card.secondary.label} ↗
-          </Button>
-        )}
-      </div>
-    </article>
-  );
+        <div className="nd-deploy-action">
+          {card.href ? (
+            <Button
+              block
+              href={card.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${card.button} ↗ (opens in a new tab)`}
+            >
+              {card.button} ↗
+            </Button>
+          ) : (
+            <Button
+              block
+              type="primary"
+              loading={working === card.title}
+              disabled={working !== null}
+              onClick={() => void run(card)}
+            >
+              {card.button}
+            </Button>
+          )}
+          {card.editorTargets && (
+            <div className="nd-editor-picker">
+              <Select
+                aria-label="Choose an editor"
+                value={selectedEditor}
+                onChange={setSelectedEditor}
+                options={card.editorTargets.map((target) => ({
+                  value: target.value,
+                  label: target.label,
+                }))}
+                style={{ width: "100%" }}
+              />
+
+              <Button block onClick={() => setInstructionsOpen(true)}>
+                View editor instructions
+              </Button>
+
+              <Modal
+                title={`${editorTarget?.label ?? "Editor"} instructions`}
+                open={instructionsOpen}
+                onCancel={() => setInstructionsOpen(false)}
+                footer={[
+                  <Button key="close" onClick={() => setInstructionsOpen(false)}>
+                    Close
+                  </Button>,
+                ]}
+              >
+                <div className="nd-editor-modal-body">
+                  {editorTarget && (
+                    <>
+                      <p className="nd-editor-instructions" role="status">
+                        {renderInlineCode(
+                          !folderSaveSupported
+                            ? editorTarget.fallbackInstructions ?? editorTarget.instructions
+                            : savedFolder
+                              ? editorTarget.savedInstructions ?? editorTarget.instructions
+                              : editorTarget.instructions,
+                        )}
+                      </p>
+
+                      {folderSaveSupported && editorTarget.value === "vscode-web" && (
+                        <div>
+                          <Typography.Link
+                            href="https://vscode.dev"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open VS Code for the Web
+                          </Typography.Link>
+                        </div>
+                      )}
+
+                      {editorTarget.macOSInstructions && (
+                        <details className="nd-editor-macos-guidance">
+                          <summary>macOS: code command may need setup</summary>
+                          <p>{editorTarget.macOSInstructions}</p>
+                        </details>
+                      )}
+                    </>
+                  )}
+
+                  {savedFolder && savedCommands && (
+                    <div
+                      className="nd-saved-folder"
+                      role="group"
+                      aria-label={editorTarget?.value === "vscode-web" ? "Saved folder" : "Saved folder commands"}
+                    >
+                      <p className="nd-saved-folder-name">
+                        Saved folder: <strong>{savedFolder.name}</strong> in {savedFolder.parent}
+                      </p>
+
+                      {editorTarget?.value !== "vscode-web" && (
+                        <>
+                          <p className="nd-saved-folder-hint">
+                            Open a terminal in <strong>{savedFolder.parent}</strong> (browsers only share the parent folder name, not its full path) before running the command.
+                          </p>
+
+                          {editorTarget?.value === "vscode-desktop" && (
+                            <div className="nd-saved-shell-group" role="group" aria-label="Desktop VS Code command">
+                              <div className="nd-saved-command-row">
+                                <span className="nd-saved-command-label">Desktop VS Code (PowerShell / Bash / Zsh)</span>
+                                <div className="nd-saved-command">
+                                  <code>{savedCommands.vscode}</code>
+                                  <Button
+                                    size="small"
+                                    icon={<CopyOutlined />}
+                                    aria-label="Copy Desktop VS Code command"
+                                    onClick={() => void copySavedCommand("Desktop VS Code", savedCommands.vscode)}
+                                  >
+                                    Copy
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {editorTarget?.value === "claude-code" && (
+                            <div className="nd-saved-shell-group" role="group" aria-label="Claude Code commands">
+                              {[
+                                { name: "Windows PowerShell", command: savedCommands.powershell.claude },
+                                { name: "Bash/Zsh", command: savedCommands.bashZsh.claude },
+                              ].map(({ name, command }) => (
+                                <div key={name} className="nd-saved-command-row">
+                                  <span className="nd-saved-command-label">{name}</span>
+                                  <div className="nd-saved-command">
+                                    <code>{command}</code>
+                                    <Button
+                                      size="small"
+                                      icon={<CopyOutlined />}
+                                      aria-label={`Copy Claude Code command (${name})`}
+                                      onClick={() =>
+                                        void copySavedCommand(`Claude Code (${name})`, command)
+                                      }
+                                    >
+                                      Copy
+                                    </Button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Modal>
+            </div>
+          )}
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="nd-view nd-view-export">
+      {messageContext}
       <div className="nd-export-head">
         <h1>{DEPLOY.title}</h1>
         <Typography.Text type="secondary">{DEPLOY.subtitle}</Typography.Text>

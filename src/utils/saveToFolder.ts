@@ -83,3 +83,18 @@ export const writeTemplateFiles = async (
   }
   return root.name;
 };
+
+/**
+ * Builds terminal commands for opening a saved template folder from its parent directory.
+ * Saved folder names come from `templateSlug` (`[a-z0-9-]`, plus optional `-N` suffix),
+ * so they contain no spaces, quotes, or leading hyphens.
+ */
+export const buildSavedFolderCommands = (folderName: string) => ({
+  vscode: `code ${folderName}`,
+  powershell: {
+    claude: `cd -LiteralPath ${folderName}; if ($?) { claude }`,
+  },
+  bashZsh: {
+    claude: `cd ${folderName} && claude`,
+  },
+});

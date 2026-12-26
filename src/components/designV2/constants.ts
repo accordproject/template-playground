@@ -21,7 +21,6 @@ export const URLS = {
   /** Docs site tutorial for developing templates in VS Code; the hero's note links to it. */
   vscodeTutorial: "https://docs.accordproject.org/docs/tutorial-vscode/",
   apapDeploy: "https://docs.accordproject.org/docs/ref-apap/#deploy-a-template",
-  vscodeDev: "https://vscode.dev/",
   apapMcp: "https://docs.accordproject.org/docs/ref-apap/#mcp-support-experimental",
   templateLibrary: "https://templates.accordproject.org/",
   /** Where the "new design" banner sends people to report problems: the design v2 bug bash. */
@@ -515,8 +514,15 @@ export interface DeployCard {
   href?: string;
   /** Which in-app action the button runs when there is no `href`. */
   action?: "pdf" | "markdown" | "share" | "copy" | "archive" | "vscode";
-  /** A second, link-only button under the main one. */
-  secondary?: { label: string; href: string };
+  /** Compact editor selector and instructions shown below it. */
+  editorTargets?: readonly {
+    value: string;
+    label: string;
+    instructions: string;
+    savedInstructions?: string;
+    fallbackInstructions?: string;
+    macOSInstructions?: string;
+  }[];
   /** Toast shown when the action succeeds. */
   done?: string;
 }
@@ -593,18 +599,47 @@ export const DEPLOY = {
           done: "Template archive downloaded",
         },
         {
-          title: "Open in vscode.dev",
+          title: "Open in an editor",
           icon: "vscode",
           description:
-            "Save the template as a folder on your computer and open it in VS Code for the Web to keep editing it there.",
-          details: [
-            "First save the folder, then open vscode.dev",
-            "There, choose File › Open Folder and pick the saved folder",
-            "Chrome or Edge — they can save folders",
-          ],
-          button: "1. Save as folder",
+            "Save as folder works in Chrome or Edge; Firefox and Safari download a .cta.",
+          details: [],
+          button: "Save as folder",
           action: "vscode",
-          secondary: { label: "2. Open vscode.dev", href: URLS.vscodeDev },
+          editorTargets: [
+            {
+              value: "vscode-web",
+              label: "VS Code for the Web",
+              instructions:
+                "Save the template as a folder first. In vscode.dev, choose File > Open Folder to inspect text/grammar.tem.md, model/, and AGENTS.md.",
+              savedInstructions:
+                "In vscode.dev, choose File > Open Folder and select the saved folder to inspect text/grammar.tem.md, model/, and AGENTS.md.",
+              fallbackInstructions:
+                "Firefox and Safari cannot open local folders in VS Code Web. Save the .cta file (a ZIP archive), unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code or Claude Code.",
+            },
+            {
+              value: "vscode-desktop",
+              label: "Desktop VS Code",
+              instructions:
+                "Save the template as a folder first, then open it in VS Code (File > Open Folder) to work with text/grammar.tem.md, model/, and AGENTS.md.",
+              savedInstructions:
+                "Open the saved folder in VS Code (File > Open Folder) to work with text/grammar.tem.md, model/, and AGENTS.md, or use the copyable command below from its parent folder.",
+              fallbackInstructions:
+                "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), then open the extracted folder in Desktop VS Code (File > Open Folder).",
+              macOSInstructions:
+                "The code command may not be available by default. Open the Command Palette (Cmd+Shift+P), run Shell Command: Install 'code' command in PATH; otherwise choose File > Open Folder.",
+            },
+            {
+              value: "claude-code",
+              label: "Claude Code",
+              instructions:
+                "Save the template as a folder first. Run `claude` from a terminal inside the saved folder, or use the copyable command below from its parent folder.",
+              savedInstructions:
+                "Run `claude` from a terminal inside the saved folder, or use the copyable command below from its parent folder.",
+              fallbackInstructions:
+                "The downloaded .cta is a ZIP archive. Unzip it (or rename .cta to .zip and extract), open a terminal inside the extracted folder, and run `claude`.",
+            },
+          ],
         },
         {
           title: "Deploy to an APAP server",
@@ -636,11 +671,13 @@ export const DEPLOY = {
     },
   ] satisfies readonly DeployGroup[],
   failed: (title: string) => `${title} failed`,
-  /** Toasts for the vscode.dev card. */
+  commandCopied: (editor: string) => `${editor} command copied`,
+  commandCopyFailed: "Couldn't copy — the clipboard is not available here",
+  /** Toast shown after saving a folder. */
   folderSaved: (folder: string) =>
-    `Saved the template to “${folder}”. Now open vscode.dev, choose File › Open Folder and pick it.`,
+    `Saved the template to “${folder}”. Choose an editor below to continue.`,
   noFolderSupport:
-    "This browser can’t save folders, so the template was downloaded as a .cta (a zip). Unzip it, then open the folder in vscode.dev from Chrome or Edge, or in desktop VS Code.",
+    "This browser can’t save folders, so the template was downloaded as a .cta (a ZIP archive). Unzip it (or rename .cta to .zip and extract), then open the folder in Desktop VS Code or Claude Code.",
   renderError: "The agreement doesn’t render with the current text, model and data — fix the error and try again.",
 } as const;
 

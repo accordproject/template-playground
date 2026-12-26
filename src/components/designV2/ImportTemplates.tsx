@@ -98,6 +98,7 @@ const useImportTemplate = () => {
          * doesn't close a dialog that has been reopened since.
          */
         const loading = loadImportedTemplate(imported);
+        useDesignV2Store.getState().setSavedFolder(null);
         selectTemplate(useAppStore.getState().sampleName);
         await loading;
         if (mine !== generation.current) return false;
