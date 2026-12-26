@@ -167,7 +167,8 @@ describe('useAppStore - execution engine selection', () => {
       await useAppStore.getState().triggerContract();
 
       expect(executeInSandbox).not.toHaveBeenCalled();
-      expect(useAppStore.getState().compilationErrors[0].message).toContain(
+      expect(useAppStore.getState().compilationErrors).toEqual([]);
+      expect(useAppStore.getState().executionError).toContain(
         'Select the latest step in the chain before sending a new request.',
       );
     });
