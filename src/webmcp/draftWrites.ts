@@ -65,7 +65,7 @@ export type DraftErrorCode =
   | "DATA_INVALID"
   /** Any other render failure: a formula that throws when it runs, or the sandbox failing. */
   | "RENDER_FAILED"
-  /** The draft is not the revision the agent read (the user or an earlier apply changed it), or the user changed it while the change was checked. */
+  /** The draft is not the revision the agent read (the user or an earlier apply changed it), the user changed it while the change was checked, or the user undid the change before the call answered. */
   | "DRAFT_CHANGED";
 
 export interface DraftError {
@@ -406,6 +406,19 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
         void ensureLogicCompiles();
       }
       signal.throwIfAborted();
+    }
+    // The user clicked Undo while the logic compiled, so the change is not there to report as applied.
+    const now = committedDraft();
+    if (
+      currentRenderRevision() !== committedRevision &&
+      changed.every((field) => now[field] === previous[field]) &&
+      changed.some((field) => now[field] !== edit[field])
+    ) {
+      return draftError(
+        "DRAFT_CHANGED",
+        "The change was applied, but the user undid it. Ask the user before trying it again, and call playground_get_draft first.",
+        { undone: true, revision: draftRevision() },
+      );
     }
     result.logicErrors = compileErrors(useAppStore.getState().compilationErrors);
   }

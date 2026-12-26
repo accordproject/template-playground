@@ -151,7 +151,7 @@ With Design V2 on, the playground exposes the open draft to the user's own brows
 | Tool | What it does | What it returns |
 | --- | --- | --- |
 | `playground_get_draft` | Reads the open draft | The template's name, text, model, data, logic, request and state, the current step, the render, compile and run errors, and the `revision` to pass to `playground_apply_draft` |
-| `playground_get_guide` | Reads the authoring guide | The guide to TemplateMark, Concerto and logic, and which draft field holds which template file |
+| `playground_get_guide` | Reads the authoring guide | The `AGENTS.md` the playground writes into saved templates (the folder layout and how to install the Accord Project agent skills, which teach the TemplateMark and Concerto syntax), and which draft field holds which template file |
 | `playground_check_draft` | Tries a change to the text, model or data without applying it | The agreement as Markdown, or an error with a code, the panel at fault and, when known, the line and column |
 | `playground_apply_draft` | Applies a change if it renders and the draft is still at that `revision` | The agreement as Markdown, the fields that changed and the new `revision`, or an error. The user can undo the change |
 

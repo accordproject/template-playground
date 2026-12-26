@@ -345,6 +345,32 @@ describe("playground_apply_draft", () => {
     expect(committed()).toEqual({ text: "The user's text.", model, data: DATA });
   });
 
+  it("says the change was undone when the user clicks Undo while the logic compiles", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    compile.ensureLogicCompiles.mockImplementationOnce(() => {
+      expect(undoAgentChange()).toBe(true);
+      return Promise.resolve("ok");
+    });
+    const model = MODEL.replace("String name", "String fullName");
+    const result = await run("playground_apply_draft", { model });
+
+    expect(result).toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED", details: { undone: true, revision: draftRevision() } } });
+    expect(committed()).toEqual({ text: TEXT, model: MODEL, data: DATA });
+  });
+
+  it("still succeeds when the user edits on top of the change while the logic compiles", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    compile.ensureLogicCompiles.mockImplementationOnce(() => {
+      useAppStore.setState({ templateMarkdown: "The user's text." });
+      return Promise.resolve("ok");
+    });
+    const model = MODEL.replace("String name", "String fullName");
+    const result = await run("playground_apply_draft", { model });
+
+    expect(result).toMatchObject({ changed: ["model"], logicErrors: [] });
+    expect(result.revision).not.toBe(draftRevision());
+  });
+
   it("keeps the change when the call is cancelled during the compile but the user is typing in it", async () => {
     useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
     const controller = new AbortController();
