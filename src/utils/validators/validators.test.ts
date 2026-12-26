@@ -26,6 +26,29 @@ concept Person {
     ).rejects.toThrow('Invalid JSON data');
   });
 
+  it('reports a data error when a renamed model field leaves the data using the old name', async () => {
+    // Issue #1280: renaming a field in the model leaves data.json with the old
+    // name. The template engine only reports that after it has parsed the
+    // template, so the fast path has to catch it here; otherwise the "data
+    // matches model" checklist item stays green.
+    const renamedModel = `namespace test@1.0.0
+
+@template
+concept Person {
+  o String fullName
+}`;
+    await expect(
+      validateBeforeRebuild(validTemplate, renamedModel, validData)
+    ).rejects.toThrow(/Invalid data: Unexpected properties.*name/);
+  });
+
+  it('reports a data error when the data is missing a required field', async () => {
+    const dataMissingField = JSON.stringify({ $class: 'test@1.0.0.Person' });
+    await expect(
+      validateBeforeRebuild(validTemplate, validModel, dataMissingField)
+    ).rejects.toThrow(/Invalid data:.*missing the required field "name"/);
+  });
+
   it('should throw error for invalid CTO model', async () => {
     const invalidModel = 'namespace invalid syntax here';
     await expect(
