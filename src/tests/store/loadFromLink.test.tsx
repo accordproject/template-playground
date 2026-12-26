@@ -75,6 +75,27 @@ describe("useAppStore loadFromLink", () => {
     expect(state.error).toContain("Invalid share link data");
   });
 
+  it.each(["templateMarkdown", "modelCto", "data"] as const)(
+    "should load a valid link whose %s field is empty",
+    async (field) => {
+      const mockData: DecompressedData = {
+        templateMarkdown: field === "templateMarkdown" ? "" : "Sample Template",
+        modelCto: field === "modelCto" ? "" : "namespace test@1.0.0",
+        data: field === "data" ? "" : '{"key": "value"}',
+        agreementHtml: "<p>Sample</p>",
+      };
+      vi.mocked(decompress).mockReturnValue(mockData);
+      useAppStore.setState({ rebuild: vi.fn() });
+
+      await useAppStore.getState().loadFromLink("some-compressed-data");
+
+      const state = useAppStore.getState();
+      expect(state.error).toBeUndefined();
+      expect(state.isProblemPanelVisible).toBe(false);
+      expect(state[field]).toBe("");
+    },
+  );
+
   it("marks the template as shared and drops the previous template's request", async () => {
     vi.mocked(decompress).mockReturnValue({
       templateMarkdown: "Sample Template",
