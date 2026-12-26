@@ -583,6 +583,24 @@ const getInitialLLMExecutionMode = (): LLMMode => {
 
 const CHAIN_STORAGE_KEY = "contractRunnerChain";
 
+const isObjectValue = (value: unknown): value is object =>
+  typeof value === "object" && value !== null;
+
+const isValidChainStep = (value: unknown): value is ChainStep => {
+  if (!isObjectValue(value)) return false;
+  const step = value as Record<string, unknown>;
+  return (
+    typeof step.label === "string" &&
+    (step.request === null || isObjectValue(step.request)) &&
+    (step.priorState === null || isObjectValue(step.priorState)) &&
+    (step.result === null || isObjectValue(step.result)) &&
+    isObjectValue(step.state) &&
+    Array.isArray(step.events) &&
+    step.events.every(isObjectValue) &&
+    typeof step.edited === "boolean"
+  );
+};
+
 /**
  * Reads the persisted execution chain. Storage is a single flat key, the
  * same pattern `llmExecutionMode` uses above — it holds whatever chain the
@@ -593,8 +611,14 @@ const getInitialChain = (): ChainStep[] => {
   if (typeof window !== "undefined") {
     try {
       const saved = localStorage.getItem(CHAIN_STORAGE_KEY);
-      if (saved) return JSON.parse(saved) as ChainStep[];
-    } catch (e) {
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.every(isValidChainStep)) {
+          return parsed;
+        }
+        localStorage.removeItem(CHAIN_STORAGE_KEY);
+      }
+    } catch {
       // ignore malformed/stale data
     }
   }
