@@ -1,5 +1,5 @@
 import { defineConfig as defineViteConfig, mergeConfig, type Plugin } from "vite";
-import { defineConfig as defineVitestConfig, configDefaults } from "vitest/config";
+import { defineConfig as defineVitestConfig, configDefaults, coverageConfigDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import nodePolyfills from "vite-plugin-node-stdlib-browser";
 import { visualizer } from "rollup-plugin-visualizer";
@@ -180,6 +180,12 @@ const vitestConfig = defineVitestConfig({  test: {
     environment: "jsdom",
     setupFiles: "./src/utils/testing/setup.ts",
     exclude: [...configDefaults.exclude, "**/e2e/**"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html", "lcovonly"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [...coverageConfigDefaults.exclude, "src/tests/**", "src/utils/testing/**"],
+    },
     server: {
       deps: {
         inline: ["monaco-editor"],
