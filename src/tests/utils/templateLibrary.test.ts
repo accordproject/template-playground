@@ -270,6 +270,27 @@ describe("template library", () => {
       );
     });
 
+    it.each(["timeout", "cancel"])("reports %s during a non-streaming archive read", async (reason) => {
+      vi.useFakeTimers();
+      const controller = new AbortController();
+      const arrayBuffer = vi.fn((signal: AbortSignal) => new Promise<ArrayBuffer>((_, reject) => {
+        signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      }));
+      vi.stubGlobal("fetch", (_url: string, { signal }: { signal: AbortSignal }) =>
+        Promise.resolve({ ok: true, body: null, arrayBuffer: () => arrayBuffer(signal) })
+      );
+
+      const download = fetchArchive("https://example.com/slow.cta", { timeoutMs: 2000, signal: controller.signal });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(arrayBuffer).toHaveBeenCalledOnce();
+      const expected = reason === "timeout" ? "The archive download timed out after 2 seconds." : "The download was cancelled.";
+      const check = expect(download).rejects.toThrow(expected);
+      if (reason === "cancel") controller.abort();
+      else vi.advanceTimersByTime(2000);
+      await check;
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it("rejects when cancelled via external signal", async () => {
       const controller = new AbortController();
       controller.abort();
