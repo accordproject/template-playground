@@ -38,6 +38,16 @@ export const NOTICE = {
   switched: "Switched to the classic playground. You can turn the new design back on in Settings.",
 } as const;
 
+export const AGENT_CHANGE = {
+  label: "Change made by your agent",
+  title: "Your agent changed this template",
+  fields: { text: "the text", model: "the model", data: "the data" },
+  undo: "Undo",
+  dismiss: "Keep",
+  undone: "Undid your agent's change.",
+  undoUnavailable: "The template has changed since, so your agent's change can no longer be undone.",
+} as const;
+
 export const RAIL = {
   navLabel: "Playground navigation",
   menuButton: "Playground menu",

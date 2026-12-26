@@ -26,7 +26,7 @@ import {
   type RebuildWorkerMessage,
   type SerializedRebuildError,
 } from "../constants/rebuildSandbox";
-import { generateCiceroMark, serializeRebuildError } from "./rebuildPipeline";
+import { RebuildStageError, generateCiceroMark, serializeRebuildError } from "./rebuildPipeline";
 
 /**
  * The worker global, typed minimally so this file compiles under the app's
@@ -64,7 +64,16 @@ async function handleRequest(
     const ciceroMark = await generateCiceroMark(template, model, data);
     reply = { type: REBUILD_RESULT, requestId, success: true, ciceroMark };
   } catch (error: unknown) {
-    reply = { type: REBUILD_RESULT, requestId, success: false, error: serializeSafely(error) };
+    reply =
+      error instanceof RebuildStageError
+        ? {
+            type: REBUILD_RESULT,
+            requestId,
+            success: false,
+            error: serializeSafely(error.cause),
+            ...(error.stage ? { errorStage: error.stage } : {}),
+          }
+        : { type: REBUILD_RESULT, requestId, success: false, error: serializeSafely(error) };
   }
   try {
     scope.postMessage(reply);

@@ -22,7 +22,7 @@ import type {
 import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
-import { rebuildInSandbox } from "./rebuildSandbox";
+import { rebuildInSandbox, type RebuildOptions } from "./rebuildSandbox";
 import tour from "../components/Tour";
 import {
   readDesignV2Preference,
@@ -464,6 +464,28 @@ async function rebuild(
   dataString: string,
   format: AgreementFormat = "html",
 ): Promise<string> {
+  // markdown-transform is several MB, so it is loaded on first use rather than
+  // imported statically; that lets the UI render before it arrives. The
+  // download starts here so it overlaps with rendering in the sandbox.
+  const markdownTransform = import("@accordproject/markdown-transform");
+  const ciceroMarkJson = await renderCiceroMark(template, model, dataString);
+  return convertCiceroMark(ciceroMarkJson, format, markdownTransform);
+}
+
+/**
+ * Validates the sources and renders them to CiceroMark JSON, without
+ * touching the store. `rebuild` converts the result for the preview; the
+ * WebMCP draft tools call this directly with `isolated` to render a draft
+ * that is not the user's (see RebuildOptions), then convert it to each
+ * format they need. Throws what the validators or the sandbox throw; pass
+ * it to formatError for a message.
+ */
+export async function renderCiceroMark(
+  template: string,
+  model: string,
+  dataString: string,
+  options: RebuildOptions = {},
+): Promise<unknown> {
   /*
    * Validate inputs before expensive operations
    * This fails fast on invalid JSON or CTO syntax without running network calls
@@ -476,12 +498,7 @@ async function rebuild(
    * iframe hosting a worker, see `RebuildSandboxFrame.tsx`) rather than in
    * the page. Only the resulting CiceroMark JSON comes back.
    */
-  // markdown-transform is several MB, so it is loaded on first use rather than
-  // imported statically; that lets the UI render before it arrives. The
-  // download starts here so it overlaps with rendering in the sandbox.
-  const markdownTransform = import("@accordproject/markdown-transform");
-  const ciceroMarkJson = await rebuildInSandbox(template, model, dataString);
-  return convertCiceroMark(ciceroMarkJson, format, markdownTransform);
+  return rebuildInSandbox(template, model, dataString, options);
 }
 
 /**
@@ -626,6 +643,30 @@ export type TemplateSources = Pick<AppState, "templateMarkdown" | "modelCto" | "
  */
 let renderSourceRevision = 0;
 export const currentRenderRevision = () => renderSourceRevision;
+
+/**
+ * Renders the committed sources for the preview and publishes the outcome,
+ * unless the sources changed while it was in flight. That outcome, HTML or
+ * error, belongs to sources that are gone, and whatever changed them has
+ * started a render of its own (or, for an agent's change, already published
+ * the one it checked), so publishing it could only put a stale preview over
+ * a current one.
+ */
+async function refreshPreview(
+  get: () => AppState,
+  set: (partial: Partial<AppState>) => void,
+): Promise<void> {
+  const { templateMarkdown, modelCto, data } = get();
+  const revision = renderSourceRevision;
+  let outcome: Partial<AppState>;
+  try {
+    const agreementHtml = await rebuildDeBounce(templateMarkdown, modelCto, data);
+    outcome = { agreementHtml, agreementRevision: revision, error: undefined };
+  } catch (error: unknown) {
+    outcome = { error: formatError(error), isProblemPanelVisible: true };
+  }
+  if (renderSourceRevision === revision) set(outcome);
+}
 /**
  * Revision of the logic as edited (editorLogicTs), bumped the same way. Kept
  * apart from renderSourceRevision because the logic doesn't change the
@@ -1048,73 +1089,24 @@ const useAppStore = create<AppState>()(
           }
           return html;
         },
-        rebuild: async () => {
-          const { templateMarkdown, modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              templateMarkdown,
-              modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
-        },
+        rebuild: () => refreshPreview(get, set),
         setTemplateMarkdown: async (template: string) => {
           set(() => ({ templateMarkdown: template }));
-          const { modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(template, modelCto, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorValue: (value: string) => {
           set(() => ({ editorValue: value }));
         },
         setModelCto: async (model: string) => {
           set(() => ({ modelCto: model }));
-          const { templateMarkdown, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(templateMarkdown, model, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorModelCto: (value: string) => {
           set(() => ({ editorModelCto: value }));
         },
         setData: async (data: string) => {
           set(() => ({ data }));
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              get().templateMarkdown,
-              get().modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorAgreementData: (value: string) => {
           set(() => ({ editorAgreementData: value }));
@@ -1921,7 +1913,7 @@ function logicDefinesInit(source: string): boolean {
   return /(^|[\s;}])init\s*\(/.test(source);
 }
 
-function formatError(error: unknown): string {
+export function formatError(error: unknown): string {
   console.error(error);
   switch (true) {
     case typeof error === "string":
