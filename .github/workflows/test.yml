@@ -43,5 +43,15 @@ jobs:
       - name: Run script tests
         run: npm run test:scripts
 
-      - name: Unit Tests
-        run: npm run test
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Check coverage reports
+        run: |
+          test -s coverage/index.html
+          grep -q '^SF:src/' coverage/lcov.info
+
+      - name: Upload coverage to Coveralls
+        uses: coverallsapp/github-action@v2
+        with:
+          file: coverage/lcov.info
