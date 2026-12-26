@@ -26,8 +26,8 @@ export async function validateBeforeRebuild(
   // 2. Validate CTO model syntax using ModelManager. The bundled Accord
   // Project models are preloaded so imports targeting them resolve without
   // any network call.
+  const modelManager = new ModelManager();
   try {
-    const modelManager = new ModelManager();
     loadBundledModels(modelManager);
     // Validate the model against the preloaded bundle. With offline:true and
     // validation enabled, an unbundled external import surfaces here as a
@@ -35,5 +35,15 @@ export async function validateBeforeRebuild(
     modelManager.addCTOModel(model, undefined, false);
   } catch (error) {
     throw new Error(`Invalid CTO model: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  // 3. Validate the data against the model. The template engine only checks
+  // this after it has parsed the template, so a grammar error there would
+  // otherwise mask a data/model mismatch and "data matches model" would show
+  // green unearned (issue #1280).
+  try {
+    modelManager.getSerializer().fromJSON(JSON.parse(data));
+  } catch (error) {
+    throw new Error(`Invalid data: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
