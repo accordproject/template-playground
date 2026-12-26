@@ -708,6 +708,33 @@ const useAppStore = create<AppState>()(
           executionEvents: step ? JSON.stringify(step.events, null, 2) : '[]',
         });
 
+      /**
+       * Runs the debounced preview rebuild and commits its result or error only
+       * if no source edit happened while it was debouncing or in flight.
+       */
+      const runRebuild = async (
+        template: string,
+        model: string,
+        data: string,
+      ) => {
+        const revision = renderSourceRevision;
+        try {
+          const result = await rebuildDeBounce(template, model, data);
+          if (renderSourceRevision !== revision) return;
+          set(() => ({
+            agreementHtml: result,
+            agreementRevision: revision,
+            error: undefined,
+          }));
+        } catch (error: unknown) {
+          if (renderSourceRevision !== revision) return;
+          set(() => ({
+            error: formatError(error),
+            isProblemPanelVisible: true,
+          }));
+        }
+      };
+
       return {
         activeTab: "build",
         setActiveTab: (tab: "build" | "simulate") => set({ activeTab: tab }),
@@ -1050,34 +1077,12 @@ const useAppStore = create<AppState>()(
         },
         rebuild: async () => {
           const { templateMarkdown, modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              templateMarkdown,
-              modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await runRebuild(templateMarkdown, modelCto, data);
         },
         setTemplateMarkdown: async (template: string) => {
           set(() => ({ templateMarkdown: template }));
           const { modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(template, modelCto, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await runRebuild(template, modelCto, data);
         },
         setEditorValue: (value: string) => {
           set(() => ({ editorValue: value }));
@@ -1085,36 +1090,15 @@ const useAppStore = create<AppState>()(
         setModelCto: async (model: string) => {
           set(() => ({ modelCto: model }));
           const { templateMarkdown, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(templateMarkdown, model, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await runRebuild(templateMarkdown, model, data);
         },
         setEditorModelCto: (value: string) => {
           set(() => ({ editorModelCto: value }));
         },
         setData: async (data: string) => {
           set(() => ({ data }));
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              get().templateMarkdown,
-              get().modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          const { templateMarkdown, modelCto } = get();
+          await runRebuild(templateMarkdown, modelCto, data);
         },
         setEditorAgreementData: (value: string) => {
           set(() => ({ editorAgreementData: value }));
