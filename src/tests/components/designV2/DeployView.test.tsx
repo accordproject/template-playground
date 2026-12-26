@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { DirectoryHandle } from '../../../utils/saveToFolder';
+import { buildSavedFolderCommands } from '../../../utils/saveToFolder';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { message } from 'antd';
-import { buildSavedFolderCommands, DeployView } from '../../../components/designV2/DeployView';
+import { DeployView } from '../../../components/designV2/DeployView';
 import { DEPLOY, DEPLOY_CARDS } from '../../../components/designV2/constants';
 import useAppStore, { SourcesChangedError } from '../../../store/store';
+import useDesignV2Store from '../../../store/designV2Store';
 import { decompress } from '../../../utils/compression/compression';
 import * as latePayment from '../../../samples/latePaymentPenalty';
 
@@ -57,6 +59,7 @@ const spyOnMessage = () => {
 
 describe('DeployView', () => {
   beforeEach(() => {
+    useDesignV2Store.setState({ savedFolder: null });
     useAppStore.setState({
       agreementHtml: '<p>Stale</p>',
       renderAgreement: vi.fn((format?: string) => Promise.resolve(format === 'text' ? 'Hello Ana' : '<p>Hello <b>Ana</b></p>')),
@@ -229,7 +232,7 @@ describe('DeployView', () => {
     render(<DeployView />);
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
     await waitFor(() => expect(msg.error).toHaveBeenCalled(), SLOW);
-    expect(String(msg.error.mock.calls[0][0])).toContain('bad data');
+    expect(String((msg.error.mock.calls as unknown[][])[0][0])).toContain('bad data');
     expect(pdf.calls.saved).toBe(0);
     msg.restore();
   });
@@ -285,7 +288,7 @@ describe('DeployView', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
       await waitFor(() => expect(msg.error).toHaveBeenCalled(), SLOW);
       expect(writeText).not.toHaveBeenCalled();
-      expect(String(msg.error.mock.calls[0][0])).toMatch(/changed while it was being rendered/);
+      expect(String((msg.error.mock.calls as unknown[][])[0][0])).toMatch(/changed while it was being rendered/);
       msg.restore();
     }, 30_000);
 
@@ -364,62 +367,14 @@ describe('DeployView', () => {
       delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
     });
 
-    it('quotes saved folder names for Windows PowerShell and Bash/Zsh', () => {
-      const folderName = "my folder \"double\" 'single' $HOME \\path " + "`tick`";
-      expect(buildSavedFolderCommands(folderName)).toEqual({
+    it('builds unquoted commands for slug folder names', () => {
+      expect(buildSavedFolderCommands('my-template-2')).toEqual({
+        vscode: 'code my-template-2',
         powershell: {
-          vscode: "code 'my folder \"double\" ''single'' $HOME \\path `tick`'",
-          claude: "cd -LiteralPath 'my folder \"double\" ''single'' $HOME \\path `tick`'; if ($?) { claude }",
+          claude: 'cd -LiteralPath my-template-2; if ($?) { claude }',
         },
         bashZsh: {
-          vscode: "code 'my folder \"double\" '\\''single'\\'' $HOME \\path `tick`'",
-          claude: "cd 'my folder \"double\" '\\''single'\\'' $HOME \\path `tick`' && claude",
-        },
-      });
-    });
-
-    it('handles ASCII and curly apostrophes and leading hyphens in shell commands', () => {
-      // ASCII apostrophe is doubled in PowerShell and escaped in Bash/Zsh.
-      expect(buildSavedFolderCommands("alice's template")).toEqual({
-        powershell: {
-          vscode: "code 'alice''s template'",
-          claude: "cd -LiteralPath 'alice''s template'; if ($?) { claude }",
-        },
-        bashZsh: {
-          vscode: "code 'alice'\\''s template'",
-          claude: "cd 'alice'\\''s template' && claude",
-        },
-      });
-      // Curly apostrophes (U+2018/U+2019) are doubled in PowerShell and left unchanged in Bash/Zsh.
-      expect(buildSavedFolderCommands("alice\u2019s \u2018template\u2019")).toEqual({
-        powershell: {
-          vscode: "code 'alice\u2019\u2019s \u2018\u2018template\u2019\u2019'",
-          claude: "cd -LiteralPath 'alice\u2019\u2019s \u2018\u2018template\u2019\u2019'; if ($?) { claude }",
-        },
-        bashZsh: {
-          vscode: "code 'alice\u2019s \u2018template\u2019'",
-          claude: "cd 'alice\u2019s \u2018template\u2019' && claude",
-        },
-      });
-      // Both ASCII and curly apostrophes in the same folder name.
-      expect(buildSavedFolderCommands("alice's \u2018bob\u2019s\u2019 template")).toEqual({
-        powershell: {
-          vscode: "code 'alice''s \u2018\u2018bob\u2019\u2019s\u2019\u2019 template'",
-          claude: "cd -LiteralPath 'alice''s \u2018\u2018bob\u2019\u2019s\u2019\u2019 template'; if ($?) { claude }",
-        },
-        bashZsh: {
-          vscode: "code 'alice'\\''s \u2018bob\u2019s\u2019 template'",
-          claude: "cd 'alice'\\''s \u2018bob\u2019s\u2019 template' && claude",
-        },
-      });
-      expect(buildSavedFolderCommands('-leading-hyphen')).toEqual({
-        powershell: {
-          vscode: "code -- '-leading-hyphen'",
-          claude: "cd -LiteralPath '-leading-hyphen'; if ($?) { claude }",
-        },
-        bashZsh: {
-          vscode: "code -- '-leading-hyphen'",
-          claude: "cd -- '-leading-hyphen' && claude",
+          claude: 'cd my-template-2 && claude',
         },
       });
     });
@@ -579,46 +534,81 @@ describe('DeployView', () => {
       );
 
       fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
-      const commands = await dialog.findByRole('group', { name: 'Saved folder commands' });
+      const savedGroup = await dialog.findByRole('group', { name: 'Saved folder' });
       expect(card.getByText('Saved')).toBeInTheDocument();
       expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
       expect(dialog.getByRole('status')).toHaveTextContent(
         'In vscode.dev, choose File > Open Folder and select the saved folder',
       );
-      expect(commands).toHaveTextContent('Saved folder: my-template-2 in Documents');
-      expect(commands).toHaveTextContent(
-        'Open a terminal in Documents (browsers only share the parent folder name, not its full path) before running either command.',
-      );
-      const powershell = within(commands).getByRole('group', { name: 'Windows PowerShell commands' });
-      const bashZsh = within(commands).getByRole('group', { name: 'Bash/Zsh commands' });
-      const [powershellVscodeCommand, powershellClaudeCommand] = powershell.querySelectorAll('code');
-      const [bashZshVscodeCommand, bashZshClaudeCommand] = bashZsh.querySelectorAll('code');
-      expect(powershellVscodeCommand.textContent).toBe("code 'my-template-2'");
-      expect(powershellClaudeCommand.textContent).toBe(
-        "cd -LiteralPath 'my-template-2'; if ($?) { claude }",
-      );
-      expect(bashZshVscodeCommand.textContent).toBe("code 'my-template-2'");
-      expect(bashZshClaudeCommand.textContent).toBe("cd 'my-template-2' && claude");
+      expect(savedGroup).toHaveTextContent('Saved folder: my-template-2 in Documents');
+      // VS Code for the Web needs neither a terminal hint nor shell commands.
+      expect(savedGroup).not.toHaveTextContent('Open a terminal in');
+      expect(savedGroup.querySelectorAll('code')).toHaveLength(0);
 
       chooseEditor('Desktop VS Code');
       expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
       expect(dialog.getByRole('status')).toHaveTextContent('Open the saved folder in VS Code (File > Open Folder)');
-      fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
-      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellVscodeCommand.textContent));
-      expect(msg.success).toHaveBeenCalledWith('VS Code (Windows PowerShell) command copied');
-      fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Bash/Zsh)' }));
-      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshVscodeCommand.textContent));
-      expect(msg.success).toHaveBeenCalledWith('VS Code (Bash/Zsh) command copied');
+      const desktopCommands = dialog.getByRole('group', { name: 'Saved folder commands' });
+      expect(desktopCommands).toHaveTextContent(
+        'Open a terminal in Documents (browsers only share the parent folder name, not its full path) before running the command.',
+      );
+      expect(within(desktopCommands).queryByRole('group', { name: 'Claude Code commands' })).not.toBeInTheDocument();
+      const vscodeGroup = within(desktopCommands).getByRole('group', { name: 'Desktop VS Code command' });
+      const vscodeCodes = vscodeGroup.querySelectorAll('code');
+      expect(vscodeCodes).toHaveLength(1);
+      expect(vscodeCodes[0].textContent).toBe('code my-template-2');
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy Desktop VS Code command' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('code my-template-2'));
+      expect(msg.success).toHaveBeenCalledWith('Desktop VS Code command copied');
 
       chooseEditor('Claude Code');
       expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
       expect(dialog.getByRole('status')).toHaveTextContent('Run claude from a terminal inside the saved folder');
+      const claudeCommands = dialog.getByRole('group', { name: 'Saved folder commands' });
+      expect(within(claudeCommands).queryByRole('group', { name: 'Desktop VS Code command' })).not.toBeInTheDocument();
+      const claudeGroup = within(claudeCommands).getByRole('group', { name: 'Claude Code commands' });
+      const claudeCodes = claudeGroup.querySelectorAll('code');
+      expect(claudeCodes).toHaveLength(2);
+      expect(claudeCodes[0].textContent).toBe('cd -LiteralPath my-template-2; if ($?) { claude }');
+      expect(claudeCodes[1].textContent).toBe('cd my-template-2 && claude');
       fireEvent.click(dialog.getByRole('button', { name: 'Copy Claude Code command (Windows PowerShell)' }));
-      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(powershellClaudeCommand.textContent));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(claudeCodes[0].textContent));
       expect(msg.success).toHaveBeenCalledWith('Claude Code (Windows PowerShell) command copied');
       fireEvent.click(dialog.getByRole('button', { name: 'Copy Claude Code command (Bash/Zsh)' }));
-      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(bashZshClaudeCommand.textContent));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(claudeCodes[1].textContent));
       expect(msg.success).toHaveBeenCalledWith('Claude Code (Bash/Zsh) command copied');
+      msg.restore();
+    }, 30_000);
+
+    it('keeps the saved folder state when leaving Deploy and coming back, and clears it on reset or template switch', async () => {
+      useDesignV2Store.setState({ selectedTemplate: 'Consulting Agreement', savedFolder: null });
+      Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
+      const msg = spyOnMessage();
+
+      const first = render(<DeployView />);
+      fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
+      await waitFor(() => expect(useDesignV2Store.getState().savedFolder).toEqual({ name: 'my-template', parent: 'Documents' }), SLOW);
+      expect(within(screen.getByRole('article', { name: 'Open in an editor' })).getByText('Saved')).toBeInTheDocument();
+      first.unmount();
+
+      // Re-mount DeployView (simulates leaving Deploy for another step and coming back).
+      render(<DeployView />);
+      const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
+      expect(card.getByText('Saved')).toBeInTheDocument();
+      fireEvent.click(card.getByRole('button', { name: 'View editor instructions' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
+      expect(dialog.getByRole('group', { name: 'Saved folder' })).toHaveTextContent('Saved folder: my-template in Documents');
+
+      // Switching templates clears saved state.
+      useDesignV2Store.getState().selectTemplate('Residential Lease');
+      expect(useDesignV2Store.getState().savedFolder).toBeNull();
+      // Selecting the same template preserves saved state; resetFlow clears it.
+      useDesignV2Store.getState().setSavedFolder({ name: 'lease', parent: 'Documents' });
+      useDesignV2Store.getState().selectTemplate('Residential Lease');
+      expect(useDesignV2Store.getState().savedFolder).toEqual({ name: 'lease', parent: 'Documents' });
+      useDesignV2Store.getState().resetFlow();
+      expect(useDesignV2Store.getState().savedFolder).toBeNull();
       msg.restore();
     }, 30_000);
 
@@ -629,12 +619,18 @@ describe('DeployView', () => {
       render(<DeployView />);
       const card = within(screen.getByRole('article', { name: 'Open in an editor' }));
       fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
-      fireEvent.click(card.getByRole('button', { name: 'View editor instructions' }));
+      await waitFor(() => expect(card.getByText('Saved')).toBeInTheDocument(), SLOW);
 
+      const selector = card.getByRole('combobox', { name: 'Choose an editor' });
+      fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+      fireEvent.keyDown(selector, { key: 'ArrowDown', keyCode: 40 });
+      fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+
+      fireEvent.click(card.getByRole('button', { name: 'View editor instructions' }));
       const dialog = within(screen.getByRole('dialog'));
       await dialog.findByRole('group', { name: 'Saved folder commands' });
 
-      fireEvent.click(dialog.getByRole('button', { name: 'Copy VS Code command (Windows PowerShell)' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy Desktop VS Code command' }));
       await waitFor(() => expect(msg.error).toHaveBeenCalledWith(DEPLOY.commandCopyFailed));
       msg.restore();
     }, 30_000);

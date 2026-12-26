@@ -97,6 +97,10 @@ describe("template archive", () => {
     );
     expect(zip.file("data.json")).toBeNull();
 
+    // Ensure the exported .cta archive is DEFLATE-compressed rather than stored uncompressed.
+    const storedBytes = await zip.generateAsync({ type: "uint8array", compression: "STORE" });
+    expect(bytes.byteLength).toBeLessThan(storedBytes.byteLength);
+
     const back = await readTemplateArchive(bytes, "fallback");
     expect(back.name).toBe("Counter");
     expect(back.templateMarkdown).toBe(counter.TEMPLATE);

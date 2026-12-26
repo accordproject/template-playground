@@ -202,7 +202,7 @@ export const buildExportArchive = async (content: TemplateContent, name: string)
   const zip = await JSZip.loadAsync(archiveBytes);
   if (!zip.file("AGENTS.md")) zip.file("AGENTS.md", AGENT_INSTRUCTIONS);
   if (!zip.file(".vscode/extensions.json")) zip.file(".vscode/extensions.json", EDITOR_EXTENSIONS);
-  return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+  return new Uint8Array(await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
 };
 
 /** A file of an exported template: its path in the template folder, and its contents. */

@@ -6,6 +6,12 @@ import { STEPS, FIRST_STEP, type DesignV2View } from "../types/designV2.types";
 export type ModelDataPane = "model" | "data";
 export type ModelDataPanes = Record<ModelDataPane, boolean>;
 
+/** Last folder saved from Deploy's "Open in an editor" card. */
+export interface SavedFolder {
+  name: string;
+  parent: string;
+}
+
 /**
  * State for the design-v2 (step-based) layout.
  *
@@ -24,6 +30,8 @@ export interface DesignV2State {
   modelDataPanes: ModelDataPanes;
   /** Whether the right-hand help rail is shown next to the editor steps. */
   helpRailOpen: boolean;
+  /** Last folder saved from Deploy's "Open in an editor" card; cleared when the template changes or resets. */
+  savedFolder: SavedFolder | null;
 
   setView: (view: DesignV2View) => void;
   /** Leave the welcome hero and open the first step. */
@@ -37,6 +45,7 @@ export interface DesignV2State {
   /** Open or close one pane of the Data step. Closing the last open pane is ignored. */
   setPaneOpen: (pane: ModelDataPane, open: boolean) => void;
   setHelpRailOpen: (open: boolean) => void;
+  setSavedFolder: (folder: SavedFolder | null) => void;
   /**
    * Id of the run opened in the Simulate step (see LogicExecutionResult.id).
    * Null means "follow the latest run", which is what happens after every Send.
@@ -60,6 +69,7 @@ const INITIAL_FLOW = {
   selectedTemplate: null,
   modelDataPanes: { model: true, data: true },
   selectedRunId: null,
+  savedFolder: null,
 } satisfies Partial<DesignV2State>;
 
 const useDesignV2Store = create<DesignV2State>()(
@@ -83,7 +93,12 @@ const useDesignV2Store = create<DesignV2State>()(
       setPreviewOpen: (open) => set({ previewOpen: open }, false, "designV2/setPreviewOpen"),
       togglePreview: () =>
         set((state) => ({ previewOpen: !state.previewOpen }), false, "designV2/togglePreview"),
-      selectTemplate: (name) => set({ selectedTemplate: name }, false, "designV2/selectTemplate"),
+      selectTemplate: (name) =>
+        set(
+          (state) => (name === state.selectedTemplate ? state : { selectedTemplate: name, savedFolder: null }),
+          false,
+          "designV2/selectTemplate"
+        ),
       setPaneOpen: (pane, open) =>
         set(
           (state) => {
@@ -95,6 +110,7 @@ const useDesignV2Store = create<DesignV2State>()(
           "designV2/setPaneOpen"
         ),
       setHelpRailOpen: (open) => set({ helpRailOpen: open }, false, "designV2/setHelpRailOpen"),
+      setSavedFolder: (savedFolder) => set({ savedFolder }, false, "designV2/setSavedFolder"),
       selectRun: (id) => set({ selectedRunId: id }, false, "designV2/selectRun"),
       resetFlow: () =>
         set({ ...INITIAL_FLOW, modelDataPanes: { ...INITIAL_FLOW.modelDataPanes } }, false, "designV2/resetFlow"),
