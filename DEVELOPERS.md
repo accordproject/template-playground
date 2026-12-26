@@ -116,7 +116,7 @@ The logic execution engine relies on a multi-layered security model to protect t
 Rendering the agreement preview is user-code execution too: the Template Engine compiles the template's `{{% ... %}}` formulas and runs them with `new Function`. A shared link carries the template verbatim, so a formula written by whoever made the link would otherwise run in the page of whoever opens it. The rebuild pipeline therefore runs inside its own sandbox, separate from the logic sandbox above.
 
 ### Pipeline
-1. `store.rebuild()` validates the inputs on the main thread (`validateBeforeRebuild`; CTO and JSON parsing only, no user code).
+1. `store.rebuild()` validates the inputs on the main thread (`validateBeforeRebuild`; JSON, CTO and data-against-model checks only, no user code).
 2. It calls `rebuildInSandbox()` (`src/store/rebuildSandbox.ts`), which posts the template, model and data strings to the rendering iframe and returns a Promise keyed by `requestId`.
 3. `RebuildSandboxFrame.tsx` hosts a hidden iframe loaded from `srcdoc` with `sandbox="allow-scripts"`. The document (`src/sandbox/rebuildSandboxDocument.ts`) contains only a small bootstrap script that spawns a classic `blob:` Worker, loads the worker bundle into it with `importScripts()`, and relays messages.
 4. The worker (`src/sandbox/rebuild.worker.ts`) first runs `workerEnvironment.ts`, which exposes the worker global as `window` with an empty `document` so the engine takes its browser code paths (without a `window` it assumes Node and fails to start). It then imports the engine bundle, rebuilds the `ModelManager` from the CTO source, runs `TemplateMarkTransformer` and `TemplateMarkInterpreter.generate()` (`src/sandbox/rebuildPipeline.ts`), and posts the resulting CiceroMark JSON back.
