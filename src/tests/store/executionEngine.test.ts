@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
 import useAppStore from '../../store/store';
 import { ExecutionEngine, LLMMode } from '../../ai-assistant/llmProviders';
 import type { TriggerResponse } from '../../ai-assistant/llmProviders';
@@ -18,6 +18,7 @@ describe('useAppStore - execution engine selection', () => {
   
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
     executeInSandbox = vi.fn<unknown[], Promise<unknown>>().mockResolvedValue(sandboxOutput);
     executeWithLLM = vi.fn<unknown[], Promise<TriggerResponse>>().mockResolvedValue(llmOutput);
 
@@ -40,6 +41,10 @@ describe('useAppStore - execution engine selection', () => {
       executeInSandbox,
       executeWithLLM,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('runs the compiled logic in the sandbox when the LLM is disabled', async () => {
@@ -333,5 +338,18 @@ describe('useAppStore - execution engine selection', () => {
 
     expect(useAppStore.getState().executionResponse).toBe('');
     expect(useAppStore.getState().isContractInitialized).toBe(true);
+  });
+
+  it('keeps LLM execution disabled when VITE_ENABLE_LLM_EXECUTOR is not set', async () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'false');
+    useAppStore.getState().setLLMExecutionMode(LLMMode.Force);
+
+    expect(useAppStore.getState().llmExecutionMode).toBe(LLMMode.Disabled);
+
+    useAppStore.setState({ llmExecutionMode: LLMMode.Force });
+    await useAppStore.getState().triggerContract();
+
+    expect(executeInSandbox).toHaveBeenCalledTimes(1);
+    expect(executeWithLLM).not.toHaveBeenCalled();
   });
 });

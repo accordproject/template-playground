@@ -15,13 +15,12 @@
 import { AIConfig } from '../types/components/AIAssistant.types';
 import type { Template } from '@accordproject/cicero-core';
 import { sdkLoaders } from './sdkLoaders';
+import { validateCustomEndpoint } from '../utils/fetchModels';
 import {
   LLMExecutor,
   LLMExecutorConfig,
-  ReasoningEffort,
   LLMProviderConfig,
   getProviderCapabilities,
-  isLLMConfigured,
 } from '@accordproject/template-engine/lib/llm';
 
 export { LLMExecutor } from '@accordproject/template-engine/lib/llm';
@@ -34,10 +33,7 @@ export enum ExecutionEngine {
 }
 
 /**
- * The provider ids the playground's AI settings form offers. Kept as a named alias
- * (rather than having every call site import `LLMProviderConfig` just to
- * reach into it) so an upstream provider add/remove is still a compile error
- * here instead of silent drift.
+ * The provider id used by the Option E generic OpenAI-compatible executor.
  */
 export type LLMProviderId = LLMProviderConfig['provider'];
 
@@ -53,41 +49,43 @@ export enum LLMMode {
 }
 
 /**
- * Maps the playground's AI settings onto the executor configuration, dropping
- * any tuning knob the chosen provider does not honour.
+ * Returns true when the playground's OpenAI-compatible endpoint config has a
+ * base URL and model name. An API key is optional (e.g. local Ollama / LM Studio).
+ */
+export function isLLMExecutorConfigured(aiConfig: AIConfig | null | undefined): boolean {
+  return Boolean(aiConfig?.customEndpoint?.trim() && aiConfig?.model?.trim());
+}
+
+/**
+ * Maps the playground's OpenAI-compatible AI settings onto the executor
+ * configuration, validating the endpoint URL and keeping API keys optional
+ * for local servers.
  * @param aiConfig - the AI configuration held in the global store
  * @param mode - the execution mode selected in the Contract Runner
  * @returns the executor configuration
- * @throws {Error} if the AI configuration is missing or incomplete
+ * @throws {Error} if the AI configuration is missing, incomplete, or has an invalid endpoint
  */
 export function buildLLMExecutorConfig(
   aiConfig: AIConfig | null | undefined,
   mode: LLMMode
 ): LLMExecutorConfig {
-  if (!isLLMConfigured(aiConfig)) {
+  if (!isLLMExecutorConfigured(aiConfig)) {
     throw new Error(
-      'AI execution requires a provider, model and API key. Open Settings → AI Configuration to set them up.'
+      'AI execution requires a base URL and model. Open Settings → AI Configuration to set them up.'
     );
   }
   const config = aiConfig!;
-  const provider = config.provider as LLMProviderId;
-  const capabilities = getProviderCapabilities(provider);
+  const validatedEndpoint = validateCustomEndpoint(config.customEndpoint!);
+  const capabilities = getProviderCapabilities('openai-compatible');
 
   return {
     mode,
     provider: {
-      provider,
-      model: config.model,
-      apiKey: config.apiKey,
-      customEndpoint: config.customEndpoint,
+      provider: 'openai-compatible',
+      model: config.model.trim(),
+      apiKey: config.apiKey?.trim() || 'ollama',
+      customEndpoint: validatedEndpoint,
       isStructuredOutputSupported: capabilities.structuredOutput,
-      ...(capabilities.effort && config.effort
-        ? { effort: config.effort as ReasoningEffort }
-        : {}),
-      ...(capabilities.thinking ? { thinking: config.thinking ?? true } : {}),
-      ...(capabilities.temperature && config.temperature !== undefined
-        ? { temperature: config.temperature }
-        : {}),
       ...(config.maxTokens ? { maxTokens: config.maxTokens } : {}),
       clientOptions: { dangerouslyAllowBrowser: true },
     } as LLMProviderConfig,
