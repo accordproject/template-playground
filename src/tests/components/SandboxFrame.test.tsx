@@ -75,11 +75,13 @@ describe("SandboxFrame", () => {
     expect(useAppStore.getState().isSandboxReady).toBe(false);
   });
   it("should ignore messages with unrecognized types", () => {
-    render(<SandboxFrame />);
+    const { container } = render(<SandboxFrame />);
+    const iframe = container.querySelector("iframe");
 
     const unknownEvent = new MessageEvent("message", {
       data: { type: "unknown-type" },
       origin: "null",
+      source: iframe?.contentWindow,
     });
     window.dispatchEvent(unknownEvent);
 
