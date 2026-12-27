@@ -111,4 +111,16 @@ describe('App - Design v2 feature flag routing', () => {
 
     expect(loadConfigFromLocalStorage).toHaveBeenCalledTimes(1);
   });
+
+  it('does not hydrate AI config on /learn until navigating to /', async () => {
+    renderAt('/learn');
+    await screen.findByTestId('learn-page');
+
+    expect(loadConfigFromLocalStorage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Home' }));
+    await screen.findByTestId('legacy-main');
+
+    expect(loadConfigFromLocalStorage).toHaveBeenCalledTimes(1);
+  });
 });

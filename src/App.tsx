@@ -1,4 +1,4 @@
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { App as AntdApp, Layout, Spin } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 import { Routes, Route, useSearchParams, useNavigate, useLocation } from "react-router-dom";
@@ -60,9 +60,12 @@ const App = () => {
     void initializeApp();
   }, [init, loadFromLink, searchParams, navigate]);
 
+  const isAIConfigHydrated = useRef(false);
   useEffect(() => {
+    if (isAIConfigHydrated.current || location.pathname !== "/") return;
+    isAIConfigHydrated.current = true;
     void loadConfigFromLocalStorage().catch(console.warn);
-  }, []);
+  }, [location.pathname]);
 
   useEffect(() => {
     const style = document.createElement("style");

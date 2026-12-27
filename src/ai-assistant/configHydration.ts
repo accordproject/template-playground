@@ -1,6 +1,6 @@
 import { AIConfig } from '../types/components/AIAssistant.types';
 import useAppStore from '../store/store';
-import { loadAndDecryptApiKey } from '../utils/secureKeyStorage';
+import { clearStoredKey, loadAndDecryptApiKey } from '../utils/secureKeyStorage';
 import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
 import { sdkLoaders } from './sdkLoaders';
 
@@ -14,7 +14,11 @@ export const loadConfigFromLocalStorage = async () => {
   const { setAIConfig, setKeyProtectionLevel } = storeState;
 
   const savedProvider = localStorage.getItem('aiProvider');
-  if (!savedProvider || !Object.prototype.hasOwnProperty.call(sdkLoaders, savedProvider)) {
+  if (!savedProvider) {
+    return;
+  }
+  if (!Object.prototype.hasOwnProperty.call(sdkLoaders, savedProvider)) {
+    clearStoredKey();
     return;
   }
   const savedModel = localStorage.getItem('aiModel');

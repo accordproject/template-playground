@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useAppStore from '../../store/store';
 import { loadConfigFromLocalStorage } from '../../ai-assistant/configHydration';
 import { buildLLMExecutorConfig, LLMMode } from '../../ai-assistant/llmProviders';
-import { loadAndDecryptApiKey } from '../../utils/secureKeyStorage';
+import { clearStoredKey, loadAndDecryptApiKey } from '../../utils/secureKeyStorage';
 
 // Keep the actual loader, Zustand store and executor mapping. Only hardware
 // authentication is replaced; these tests never make provider API requests.
 vi.mock('../../utils/secureKeyStorage', () => ({
   loadAndDecryptApiKey: vi.fn().mockResolvedValue(null),
+  clearStoredKey: vi.fn(),
 }));
 
 const initialState = useAppStore.getState();
@@ -71,11 +72,12 @@ describe('persisted LLM execution configuration', () => {
   });
 
   it.each(['anthropic', 'google', 'groq', 'mistral', 'openrouter'])(
-    'treats removed provider %s in localStorage as not configured',
+    'treats removed provider %s in localStorage as not configured and clears its stored key',
     async (removedProvider) => {
       persist(removedProvider);
       await loadConfigFromLocalStorage();
       expect(useAppStore.getState().aiConfig).toBeNull();
+      expect(clearStoredKey).toHaveBeenCalledTimes(1);
     }
   );
 
