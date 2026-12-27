@@ -60,6 +60,8 @@ compiled, and evaluated client-side to produce the live agreement preview.
 
 The Template Playground is deployed at: [https://playground.accordproject.org](https://playground.accordproject.org)
 
+In browsers that support [WebMCP](https://developer.chrome.com/docs/ai/webmcp), your own AI agent can read and edit the open template. See [Using the tools](./DEVELOPERS.md#using-the-tools).
+
 ---
 
 <p align="center">

@@ -81,6 +81,18 @@ export type SerializedRebuildError =
       message?: string;
     };
 
+/**
+ * The step of a render that failed, which says whose fault the error is:
+ * the model, the text, the data, or a formula that threw when it ran. The
+ * worker works it out from the step that threw rather than from error class
+ * names, which production builds minify. Absent when the step is unknown.
+ */
+export const REBUILD_ERROR_STAGES = ["model", "text", "data", "formula"] as const;
+export type RebuildErrorStage = (typeof REBUILD_ERROR_STAGES)[number];
+
+export const isRebuildErrorStage = (value: unknown): value is RebuildErrorStage =>
+  (REBUILD_ERROR_STAGES as readonly unknown[]).includes(value);
+
 export interface RebuildResultMessage {
   type: typeof REBUILD_RESULT;
   requestId: number;
@@ -88,6 +100,8 @@ export interface RebuildResultMessage {
   /** CiceroMark document (JSON) when `success` is true. */
   ciceroMark?: unknown;
   error?: SerializedRebuildError;
+  /** Which step failed, when `success` is false and the step is known. */
+  errorStage?: RebuildErrorStage;
 }
 
 export interface RebuildRestartMessage {
