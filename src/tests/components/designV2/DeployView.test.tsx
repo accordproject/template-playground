@@ -6,9 +6,10 @@ import '@testing-library/jest-dom';
 import { message } from 'antd';
 import { DeployView } from '../../../components/designV2/DeployView';
 import { DEPLOY, DEPLOY_CARDS } from '../../../components/designV2/constants';
-import useAppStore, { SourcesChangedError } from '../../../store/store';
+import useAppStore, { SourcesChangedError, currentExportRevision } from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
 import { decompress } from '../../../utils/compression/compression';
+import * as counterLogic from '../../../samples/counterLogic';
 import * as latePayment from '../../../samples/latePaymentPenalty';
 
 /** html2pdf.js draws with a real canvas; record what it is asked to do instead. */
@@ -585,9 +586,18 @@ describe('DeployView', () => {
       Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
       const msg = spyOnMessage();
 
+      const savedRevision = currentExportRevision();
       const first = render(<DeployView />);
       fireEvent.click(screen.getByRole('button', { name: 'Save as folder' }));
-      await waitFor(() => expect(useDesignV2Store.getState().savedFolder).toEqual({ name: 'my-template', parent: 'Documents' }), SLOW);
+      await waitFor(
+        () =>
+          expect(useDesignV2Store.getState().savedFolder).toEqual({
+            name: 'my-template',
+            parent: 'Documents',
+            revision: savedRevision,
+          }),
+        SLOW,
+      );
       expect(within(screen.getByRole('article', { name: 'Open in an editor' })).getByText('Saved')).toBeInTheDocument();
       first.unmount();
 
@@ -604,12 +614,129 @@ describe('DeployView', () => {
       useDesignV2Store.getState().selectTemplate('Residential Lease');
       expect(useDesignV2Store.getState().savedFolder).toBeNull();
       // Selecting the same template preserves saved state; resetFlow clears it.
-      useDesignV2Store.getState().setSavedFolder({ name: 'lease', parent: 'Documents' });
+      const currentRevision = currentExportRevision();
+      useDesignV2Store.getState().setSavedFolder({ name: 'lease', parent: 'Documents', revision: currentRevision });
       useDesignV2Store.getState().selectTemplate('Residential Lease');
-      expect(useDesignV2Store.getState().savedFolder).toEqual({ name: 'lease', parent: 'Documents' });
+      expect(useDesignV2Store.getState().savedFolder).toEqual({
+        name: 'lease',
+        parent: 'Documents',
+        revision: currentRevision,
+      });
       useDesignV2Store.getState().resetFlow();
       expect(useDesignV2Store.getState().savedFolder).toBeNull();
       msg.restore();
+    }, 30_000);
+
+    it('hides stale Saved status and commands after editing the Text step until saved again', async () => {
+      Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
+      const msg = spyOnMessage();
+      const selectDesktopVscode = (cardElement: HTMLElement) => {
+        const selector = within(cardElement).getByRole('combobox', { name: 'Choose an editor' });
+        fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+        fireEvent.keyDown(selector, { key: 'ArrowDown', keyCode: 40 });
+        fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+      };
+
+      const initialRevision = currentExportRevision();
+      const first = render(<DeployView />);
+      const firstCard = within(screen.getByRole('article', { name: 'Open in an editor' }));
+      fireEvent.click(firstCard.getByRole('button', { name: 'Save as folder' }));
+      await waitFor(() => expect(firstCard.getByText('Saved')).toBeInTheDocument(), SLOW);
+      expect(useDesignV2Store.getState().savedFolder).toEqual({
+        name: 'my-template',
+        parent: 'Documents',
+        revision: initialRevision,
+      });
+      first.unmount();
+
+      // Simulate leaving Deploy, editing the Text step, and returning to Deploy.
+      useAppStore.setState({ templateMarkdown: latePayment.TEMPLATE + '\nEdited.' });
+      const editedRevision = currentExportRevision();
+      expect(editedRevision).toBeGreaterThan(initialRevision);
+      occupiedFolders.add('my-template');
+
+      render(<DeployView />);
+      const cardElement = screen.getByRole('article', { name: 'Open in an editor' });
+      const card = within(cardElement);
+      expect(card.queryByText('Saved')).not.toBeInTheDocument();
+      selectDesktopVscode(cardElement);
+      fireEvent.click(card.getByRole('button', { name: 'View editor instructions' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByRole('status')).toHaveTextContent('Save the template as a folder first');
+      expect(dialog.queryByRole('group', { name: 'Saved folder commands' })).not.toBeInTheDocument();
+      expect(dialog.queryByText('code my-template')).not.toBeInTheDocument();
+
+      // Saving again restores Saved status and commands for the new folder.
+      fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
+      const commands = await dialog.findByRole('group', { name: 'Saved folder commands' }, SLOW);
+      expect(card.getByText('Saved')).toBeInTheDocument();
+      expect(useDesignV2Store.getState().savedFolder).toEqual({
+        name: 'my-template-2',
+        parent: 'Documents',
+        revision: editedRevision,
+      });
+      expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
+      expect(commands).toHaveTextContent('code my-template-2');
+      msg.restore();
+    }, 30_000);
+
+    it('hides stale Saved status and commands after loading another sample in the classic playground until saved again', async () => {
+      const originalRebuild = useAppStore.getState().rebuild;
+      useAppStore.setState({ rebuild: vi.fn().mockResolvedValue(undefined) });
+      useDesignV2Store.setState({ selectedTemplate: 'Late Payment Penalty', savedFolder: null });
+      Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
+      const msg = spyOnMessage();
+      const selectDesktopVscode = (cardElement: HTMLElement) => {
+        const selector = within(cardElement).getByRole('combobox', { name: 'Choose an editor' });
+        fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+        fireEvent.keyDown(selector, { key: 'ArrowDown', keyCode: 40 });
+        fireEvent.keyDown(selector, { key: 'Enter', keyCode: 13 });
+      };
+
+      try {
+        const initialRevision = currentExportRevision();
+        const first = render(<DeployView />);
+        const firstCard = within(screen.getByRole('article', { name: 'Open in an editor' }));
+        fireEvent.click(firstCard.getByRole('button', { name: 'Save as folder' }));
+        await waitFor(() => expect(firstCard.getByText('Saved')).toBeInTheDocument(), SLOW);
+        expect(useDesignV2Store.getState().savedFolder).toEqual({
+          name: 'my-template',
+          parent: 'Documents',
+          revision: initialRevision,
+        });
+        first.unmount();
+
+        // Simulate switching to the classic playground, loading another sample, and returning to Deploy.
+        await useAppStore.getState().loadSample(counterLogic.NAME);
+        const loadedRevision = currentExportRevision();
+        expect(loadedRevision).toBeGreaterThan(initialRevision);
+
+        render(<DeployView />);
+        const cardElement = screen.getByRole('article', { name: 'Open in an editor' });
+        const card = within(cardElement);
+        expect(card.queryByText('Saved')).not.toBeInTheDocument();
+        selectDesktopVscode(cardElement);
+        fireEvent.click(card.getByRole('button', { name: 'View editor instructions' }));
+        const dialog = within(screen.getByRole('dialog'));
+        expect(dialog.getByRole('status')).toHaveTextContent('Save the template as a folder first');
+        expect(dialog.queryByRole('group', { name: 'Saved folder commands' })).not.toBeInTheDocument();
+        expect(dialog.queryByText('code my-template')).not.toBeInTheDocument();
+
+        // Saving again restores Saved status and commands for the newly loaded sample.
+        fireEvent.click(card.getByRole('button', { name: 'Save as folder' }));
+        const commands = await dialog.findByRole('group', { name: 'Saved folder commands' }, SLOW);
+        expect(card.getByText('Saved')).toBeInTheDocument();
+        expect(useDesignV2Store.getState().savedFolder).toEqual({
+          name: 'counter-contract-with-logic',
+          parent: 'Documents',
+          revision: loadedRevision,
+        });
+        expect(dialog.getByRole('status')).not.toHaveTextContent('Save the template as a folder first');
+        expect(commands).toHaveTextContent('code counter-contract-with-logic');
+      } finally {
+        useAppStore.setState({ rebuild: originalRebuild });
+        msg.restore();
+      }
     }, 30_000);
 
     it('reports clipboard failures when copying a saved command', async () => {

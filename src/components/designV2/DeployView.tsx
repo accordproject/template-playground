@@ -80,11 +80,12 @@ const renderInlineCode = (text: string) =>
 export const DeployView = () => {
   const [working, setWorking] = useState<string | null>(null);
   const [selectedEditor, setSelectedEditor] = useState("vscode-web");
-  const savedFolder = useDesignV2Store((s) => s.savedFolder);
+  const lastSaved = useDesignV2Store((s) => s.savedFolder);
   const setSavedFolder = useDesignV2Store((s) => s.setSavedFolder);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [messageApi, messageContext] = message.useMessage();
   const folderSaveSupported = canSaveToFolder();
+  const savedFolder = lastSaved?.revision === currentExportRevision() ? lastSaved : null;
   const savedCommands = savedFolder ? buildSavedFolderCommands(savedFolder.name) : null;
 
   const copySavedCommand = async (editor: string, command: string) => {
@@ -180,7 +181,7 @@ export const DeployView = () => {
           throw error;
         }
         const saved = await writeTemplateFiles(unchanged(await exportTemplateFiles(content, sampleName)), parent, folderName);
-        setSavedFolder({ name: saved, parent: parent.name });
+        setSavedFolder({ name: saved, parent: parent.name, revision: exportRevision });
         return { success: DEPLOY.folderSaved(`${parent.name}/${saved}`) };
       }
       case "archive": {

@@ -10,6 +10,7 @@ export type ModelDataPanes = Record<ModelDataPane, boolean>;
 export interface SavedFolder {
   name: string;
   parent: string;
+  revision: number;
 }
 
 /**
