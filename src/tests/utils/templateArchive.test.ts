@@ -379,6 +379,12 @@ describe("templateSlug", () => {
     expect(templateSlug("New (Blank)")).toBe("new-blank");
   });
 
+  it("preserves Latin letters with accents in generated package and archive names", () => {
+    expect(templateSlug("Contrat de Prêt")).toBe("contrat-de-pret");
+    expect(templateSlug("Kaufvertrag für Möbel")).toBe("kaufvertrag-fur-mobel");
+    expect(archiveFileName("Contrat de Prêt")).toBe("contrat-de-pret.cta");
+  });
+
   it("falls back to the default name when nothing usable is left", () => {
     expect(templateSlug("")).toBe(DEFAULT_TEMPLATE_NAME);
     expect(templateSlug("(!)")).toBe(DEFAULT_TEMPLATE_NAME);
