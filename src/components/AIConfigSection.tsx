@@ -17,6 +17,7 @@ import {
   fetchModels,
   validateCustomEndpoint,
 } from '../utils/fetchModels';
+import { scrubLegacyAIStorage } from '../ai-assistant/configHydration';
 
 const { Text, Paragraph } = Typography;
 
@@ -68,6 +69,15 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const fetchAbortRef = useRef<AbortController | null>(null);
+  const lastEndpointOriginRef = useRef<string | null>(
+    (() => {
+      try {
+        return new URL(validateCustomEndpoint(customEndpoint)).origin;
+      } catch {
+        return null;
+      }
+    })(),
+  );
 
   const endpointError = useMemo(() => {
     if (!customEndpoint.trim()) {
@@ -104,8 +114,12 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       if (!controller.signal.aborted) {
         setAvailableModels(models);
       }
-    } finally {
+    } catch {
       if (!controller.signal.aborted) {
+        setAvailableModels([]);
+      }
+    } finally {
+      if (fetchAbortRef.current === controller) {
         setIsFetchingModels(false);
       }
     }
@@ -116,6 +130,23 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       setAvailableModels([]);
       return;
     }
+
+    try {
+      const nextOrigin = new URL(validateCustomEndpoint(customEndpoint)).origin;
+      if (
+        lastEndpointOriginRef.current &&
+        lastEndpointOriginRef.current !== nextOrigin &&
+        apiKey
+      ) {
+        lastEndpointOriginRef.current = nextOrigin;
+        setApiKey('');
+        return;
+      }
+      lastEndpointOriginRef.current = nextOrigin;
+    } catch {
+      return;
+    }
+
     const timer = setTimeout(() => {
       void loadModels(customEndpoint, apiKey);
     }, 300);
@@ -168,10 +199,13 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
 
   const handleReset = () => {
     fetchAbortRef.current?.abort();
+    setIsFetchingModels(false);
     localStorage.removeItem('aiCustomEndpoint');
     localStorage.removeItem('aiModel');
     localStorage.removeItem('aiResMaxTokens');
+    scrubLegacyAIStorage();
 
+    lastEndpointOriginRef.current = new URL(DEFAULT_LLM_ENDPOINT).origin;
     setCustomEndpoint(DEFAULT_LLM_ENDPOINT);
     setModel('');
     setApiKey('');

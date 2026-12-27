@@ -76,9 +76,12 @@ describe('AIConfigSection', () => {
     });
   });
 
-  it('resets configuration and clears persisted non-secret keys', () => {
+  it('resets configuration and clears persisted non-secret and legacy keys', () => {
     localStorage.setItem('aiCustomEndpoint', 'https://api.openai.com/v1');
     localStorage.setItem('aiModel', 'gpt-4o');
+    localStorage.setItem('aiApiKey', 'sk-legacy');
+    localStorage.setItem('aiApiKeyEncrypted', '{"ciphertext":"abc"}');
+    localStorage.setItem('aiProvider', 'anthropic');
     useAppStore.setState({
       aiConfig: {
         provider: 'openai-compatible',
@@ -96,6 +99,65 @@ describe('AIConfigSection', () => {
 
     expect(localStorage.getItem('aiCustomEndpoint')).toBeNull();
     expect(localStorage.getItem('aiModel')).toBeNull();
+    expect(localStorage.getItem('aiApiKey')).toBeNull();
+    expect(localStorage.getItem('aiApiKeyEncrypted')).toBeNull();
+    expect(localStorage.getItem('aiProvider')).toBeNull();
     expect(useAppStore.getState().aiConfig).toBeNull();
+  });
+
+  it('clears the refresh loading state when an in-flight fetch is aborted by an invalid endpoint', async () => {
+    vi.mocked(fetchModelsModule.fetchModels).mockImplementation(
+      ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+        }),
+    );
+
+    render(<AIConfigSection />);
+
+    const refreshButton = screen.getByRole('button', { name: /refresh models/i });
+    fireEvent.click(refreshButton);
+    await waitFor(() => {
+      expect(refreshButton).toHaveClass('ant-btn-loading');
+    });
+
+    const endpointInput = screen.getByPlaceholderText('http://localhost:11434/v1');
+    fireEvent.change(endpointInput, { target: { value: 'http://192.168.1.5:1234/v1' } });
+
+    await waitFor(() => {
+      expect(refreshButton).not.toHaveClass('ant-btn-loading');
+    });
+  });
+
+  it('clears the in-memory API key when switching Base URL to a different origin', async () => {
+    useAppStore.setState({
+      aiConfig: {
+        provider: 'openai-compatible',
+        customEndpoint: 'https://api.openai.com/v1',
+        model: 'gpt-4o',
+        apiKey: 'sk-openai-secret',
+        includeTemplateMarkContent: false,
+        includeConcertoModelContent: false,
+        includeDataContent: false,
+      },
+    });
+
+    render(<AIConfigSection />);
+
+    const apiKeyInput = screen.getByPlaceholderText('Optional — held in memory only');
+    expect(apiKeyInput).toHaveValue('sk-openai-secret');
+
+    const endpointInput = screen.getByPlaceholderText('http://localhost:11434/v1');
+    fireEvent.change(endpointInput, { target: { value: 'http://localhost:11434/v1' } });
+
+    await waitFor(() => {
+      expect(apiKeyInput).toHaveValue('');
+    });
+    expect(fetchModelsModule.fetchModels).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        customEndpoint: 'http://localhost:11434/v1',
+        apiKey: 'sk-openai-secret',
+      }),
+    );
   });
 });

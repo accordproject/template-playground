@@ -2,6 +2,32 @@ import useAppStore from '../store/store';
 import { isLLMExecutorEnabled } from '../utils/llmExecutorFlag';
 import { validateCustomEndpoint } from '../utils/fetchModels';
 
+const LEGACY_AI_STORAGE_KEYS = [
+  'aiApiKey',
+  'aiApiKeyEncrypted',
+  'aiProvider',
+  'aiEffort',
+  'aiTemperature',
+  'aiThinking',
+  'aiIncludeTemplateMark',
+  'aiIncludeConcertoModel',
+  'aiIncludeData',
+  'aiShowFullPrompt',
+  'aiEnableCodeSelectionMenu',
+  'aiEnableInlineSuggestions',
+] as const;
+
+/** Removes legacy pre-Option-E AI keys (including persisted API keys) from localStorage. */
+export const scrubLegacyAIStorage = (): void => {
+  try {
+    for (const key of LEGACY_AI_STORAGE_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access errors (e.g. private browsing / blocked storage).
+  }
+};
+
 /**
  * Hydrates non-secret LLM endpoint settings (base URL, model, max tokens) from
  * localStorage into the Zustand store on startup.
@@ -11,13 +37,8 @@ import { validateCustomEndpoint } from '../utils/fetchModels';
  * Ollama / LM Studio) hydrate cleanly without requiring a key (#1318).
  */
 export const loadConfigFromLocalStorage = (): Promise<void> => {
-  try {
-    // Scrub legacy persisted keys from pre-Option-E builds even when disabled.
-    localStorage.removeItem('aiApiKey');
-    localStorage.removeItem('aiApiKeyEncrypted');
-  } catch {
-    // Ignore storage access errors (e.g. private browsing / blocked storage).
-  }
+  // Scrub legacy persisted keys from pre-Option-E builds even when disabled.
+  scrubLegacyAIStorage();
 
   if (!isLLMExecutorEnabled()) {
     return Promise.resolve();
