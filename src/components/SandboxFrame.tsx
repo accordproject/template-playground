@@ -36,6 +36,7 @@ export default function SandboxFrame() {
        * the standard way browsers represent opaque origins in postMessage events.
        */
       if (event.origin !== "null") return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
 
       const msg = event.data;
       if (!msg || typeof msg !== "object" || !msg.type) return;

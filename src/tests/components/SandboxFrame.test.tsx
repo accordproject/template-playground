@@ -34,12 +34,14 @@ describe("SandboxFrame", () => {
   });
 
   it("should handle sandbox-ready message from iframe", () => {
-    render(<SandboxFrame />);
+    const { container } = render(<SandboxFrame />);
+    const iframe = container.querySelector("iframe");
 
     // Simulate the sandbox-ready message from a null-origin iframe
     const readyEvent = new MessageEvent("message", {
       data: { type: SANDBOX_READY },
       origin: "null",
+      source: iframe?.contentWindow,
     });
     window.dispatchEvent(readyEvent);
 
@@ -58,6 +60,20 @@ describe("SandboxFrame", () => {
     expect(useAppStore.getState().isSandboxReady).toBe(false);
   });
 
+
+  it("should ignore null-origin messages from an unrelated window", () => {
+    render(<SandboxFrame />);
+
+    const maliciousEvent = new MessageEvent("message", {
+      data: { type: SANDBOX_READY },
+      origin: "null",
+      source: window,
+    });
+
+    window.dispatchEvent(maliciousEvent);
+
+    expect(useAppStore.getState().isSandboxReady).toBe(false);
+  });
   it("should ignore messages with unrecognized types", () => {
     render(<SandboxFrame />);
 
@@ -71,7 +87,8 @@ describe("SandboxFrame", () => {
   });
 
   it("should route execution-result messages to resolvers", () => {
-    render(<SandboxFrame />);
+    const { container } = render(<SandboxFrame />);
+    const iframe = container.querySelector("iframe");
 
     // Set up a mock resolver in the module-scoped map
     const mockResolver = vi.fn();
@@ -85,6 +102,7 @@ describe("SandboxFrame", () => {
         result: { count: 5 },
       },
       origin: "null",
+      source: iframe?.contentWindow,
     });
     window.dispatchEvent(resultEvent);
 
