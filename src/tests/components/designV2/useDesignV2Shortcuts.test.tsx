@@ -336,6 +336,39 @@ describe('design v2 shortcuts — the header list', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('closes when a shortcut changes the step, and can be opened again', async () => {
+    onView(STEP_ID.text);
+    const button = openList();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+
+    press('Digit3');
+    await waitFor(() => expect(view()).toBe(STEP_ID.modelData));
+    expect(screen.getByRole('button', { name: SHORTCUTS.button })).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(screen.queryByText('Alt+1 – Alt+6')?.checkVisibility?.() ?? false).toBe(false));
+
+    expect(openList()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Alt+1 – Alt+6')).toBeInTheDocument();
+  });
+
+  it('stays open when the shortcut did not change the step', () => {
+    useAppStore.setState({ editorLogicTs: '', logicTs: '', compiledLogicJs: null });
+    onView(STEP_ID.logic);
+    const button = openList();
+    press('Digit5'); // Simulate is skipped: nowhere to go
+    expect(view()).toBe(STEP_ID.logic);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('closes the compact step picker when a shortcut changes the step', async () => {
+    onView(STEP_ID.text);
+    fireEvent.click(screen.getByRole('button', { name: /^Step 2 of 6/ }));
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(STEPS.length);
+
+    press('Digit3');
+    await waitFor(() => expect(view()).toBe(STEP_ID.modelData));
+    await waitFor(() => expect(screen.queryAllByRole('menuitem').filter((item) => item.checkVisibility?.() !== false)).toHaveLength(0));
+  });
+
   it('shows ⌥ on a Mac, with the note about moving by word', () => {
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
     onView(STEP_ID.text);

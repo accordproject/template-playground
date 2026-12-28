@@ -101,7 +101,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
         </div>
         <div className="nd-spacer" />
         <div className="nd-header-actions">
-          {showChrome && <ShortcutsPopover />}
+          {showChrome && <ShortcutsPopover key={String(view)} />}
           <Button
             type="text"
             size="small"
@@ -152,6 +152,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
 
           <nav className="nd-stepper-compact" aria-label={HEADER.stepperLabel}>
             <Dropdown
+              key={String(view)}
               menu={{ items: stepItems, selectable: true, selectedKeys: [String(view)] }}
               trigger={["click"]}
               placement="bottomLeft"
