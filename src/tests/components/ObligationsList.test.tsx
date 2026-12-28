@@ -124,4 +124,36 @@ describe("ObligationsList", () => {
 
     expect(screen.getByText(expected)).toBeInTheDocument();
   });
+
+  it("shows the contract an obligation belongs to", () => {
+    const obligationJson = JSON.stringify([
+      {
+        $class: "org.accordproject.obligation@0.2.0.PaymentObligation",
+        contract: "resource:org.accordproject.contract@0.2.0.Contract#late-payment",
+        promisor: "Alice",
+        promisee: "Bob",
+      }
+    ]);
+
+    render(<ObligationsList eventsJson={obligationJson} />);
+
+    expect(screen.getByText("Contract :")).toBeInTheDocument();
+    expect(screen.getByText("late-payment")).toBeInTheDocument();
+  });
+
+  it("shows a contract field on a generic event", () => {
+    const genericEventJson = JSON.stringify([
+      {
+        $class: "org.acme.counter@1.0.0.CounterUpdated",
+        contract: "COUNTER-2027-01",
+        nextCount: 1
+      }
+    ]);
+
+    render(<ObligationsList eventsJson={genericEventJson} />);
+
+    expect(screen.getByText("Contract :")).toBeInTheDocument();
+    expect(screen.getByText("COUNTER-2027-01")).toBeInTheDocument();
+    expect(screen.queryByText("Obligation")).not.toBeInTheDocument();
+  });
 });

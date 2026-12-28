@@ -245,6 +245,13 @@ const ObligationsList: React.FC<ObligationsListProps> = ({ eventsJson }) => {
                 </div>
               )}
 
+              {event.contract !== undefined && (
+                <div className="obligation-detail-row">
+                  <Text className="obligation-detail-label">Contract :</Text>
+                  {renderFormattedValue(event.contract)}
+                </div>
+              )}
+
               {customFields.map((field) => {
                 const value = event[field];
                 const isObject = typeof value === "object" && value !== null;
