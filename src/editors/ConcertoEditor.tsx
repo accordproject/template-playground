@@ -1,5 +1,4 @@
-import { useMonaco } from "@monaco-editor/react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, MutableRefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, MutableRefObject } from "react";
 import * as monaco from "monaco-editor";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
@@ -7,6 +6,7 @@ import { useCodeSelection } from "../components/CodeSelectionMenu";
 import { registerAutocompletion } from "../ai-assistant/autocompletion";
 import { registerEditor, unregisterEditor } from "../utils/editorNavigation";
 import defineEditorThemes from "./editorThemes";
+import { concertoMarkers, isConcertoError } from "./concertoMarkers";
 
 const MonacoEditor = lazy(() =>
   import("@monaco-editor/react").then((mod) => ({ default: mod.Editor }))
@@ -127,7 +127,8 @@ export default function ConcertoEditor({
   editorRef,
 }: ConcertoEditorProps) {
   const { handleSelection, MenuComponent } = useCodeSelection("concerto");
-  const monacoInstance = useMonaco();
+  const internalEditorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const monacoApiRef = useRef<typeof monaco | null>(null);
   const { error, aiConfig, showLineNumbers, backgroundColor, textColor } = useAppStore((state) => ({
     error: state.error,
     aiConfig: state.aiConfig,
@@ -135,7 +136,7 @@ export default function ConcertoEditor({
     backgroundColor: state.backgroundColor,
     textColor: state.textColor,
   }));
-  const ctoErr = error?.startsWith("c:") ? error : undefined;
+  const ctoErr = isConcertoError(error) ? error : undefined;
 
   const themeName = useThemeName();
 
@@ -166,7 +167,23 @@ export default function ConcertoEditor({
     tabCompletion: "off",
   }), [aiConfig?.enableInlineSuggestions, showLineNumbers]);
 
-  const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor) => {
+  /*
+   * Markers go on this editor's own model, never on the first model in
+   * Monaco's global registry: other editors (JSON, logic) can mount first,
+   * and the store can already hold a model error when this editor mounts.
+   */
+  const applyMarkers = useCallback(
+    (editor: monaco.editor.IStandaloneCodeEditor, api: typeof monaco) => {
+      const model = editor.getModel();
+      if (!model) return;
+      api.editor.setModelMarkers(model, "concerto", concertoMarkers(ctoErr, api.MarkerSeverity.Error));
+    },
+    [ctoErr]
+  );
+
+  const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor, api: typeof monaco) => {
+    internalEditorRef.current = editor;
+    monacoApiRef.current = api;
     if (editorRef) {
       editorRef.current = editor;
     }
@@ -174,6 +191,7 @@ export default function ConcertoEditor({
     editor.onDidChangeCursorSelection(() => {
       handleSelection(editor);
     });
+    applyMarkers(editor, api);
   };
 
   useEffect(() => {
@@ -189,32 +207,12 @@ export default function ConcertoEditor({
     [onChange]
   );
 
+  // Keep the markers in step with the store's error once the editor is mounted.
   useEffect(() => {
-    if (!monacoInstance) return;
-
-    const model = monacoInstance.editor.getModels()?.[0];
-    if (!model) return;
-
-    if (ctoErr) {
-      const match = ctoErr.match(/Line (\d+) column (\d+)/);
-      if (match) {
-        const lineNumber = parseInt(match[1], 10);
-        const columnNumber = parseInt(match[2], 10);
-        monacoInstance.editor.setModelMarkers(model, "customMarker", [
-          {
-            startLineNumber: lineNumber,
-            startColumn: columnNumber - 1,
-            endLineNumber: lineNumber,
-            endColumn: columnNumber + 1,
-            message: ctoErr,
-            severity: monaco.MarkerSeverity.Error,
-          },
-        ]);
-      }
-    } else {
-      monacoInstance.editor.setModelMarkers(model, "customMarker", []);
-    }
-  }, [ctoErr, monacoInstance]);
+    const editor = internalEditorRef.current;
+    const api = monacoApiRef.current;
+    if (editor && api) applyMarkers(editor, api);
+  }, [applyMarkers]);
 
   return (
     <div className="editorwrapper h-full w-full">
