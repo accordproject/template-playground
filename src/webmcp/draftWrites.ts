@@ -65,7 +65,7 @@ export type DraftErrorCode =
   | "DATA_INVALID"
   /** Any other render failure: a formula that throws when it runs, or the sandbox failing. */
   | "RENDER_FAILED"
-  /** The draft is not the revision the agent read (the user or an earlier apply changed it), the user changed it while the change was checked, or the user undid the change before the call answered. */
+  /** The draft is not the revision the agent read (the user or an earlier apply changed it), the user changed it while the change was checked, the template was replaced while its logic compiled, or the user undid the change before the call answered. */
   | "DRAFT_CHANGED";
 
 export interface DraftError {
@@ -389,7 +389,7 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
   };
   if (changed.includes("model") && pendingLogic(useAppStore.getState().editorLogicTs) !== null) {
     // The logic is type-checked against the model; without this, Simulate would keep running logic built for the old one.
-    await ensureLogicCompiles();
+    const compiled = await ensureLogicCompiles();
     if (signal?.aborted) {
       /*
        * Cancelled while the logic compiled: the call has not answered, so
@@ -406,6 +406,11 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
         void ensureLogicCompiles();
       }
       signal.throwIfAborted();
+    }
+    if (compiled === "cancelled") {
+      // The template was replaced while its logic compiled; the change went with the old template.
+      recordAgentChange(null);
+      return draftChanged({ revision: draftRevision() });
     }
     // The user clicked Undo while the logic compiled, so the change is not there to report as applied.
     const now = committedDraft();
