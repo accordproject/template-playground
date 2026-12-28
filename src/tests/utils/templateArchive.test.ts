@@ -399,6 +399,11 @@ describe("templateSlug", () => {
     expect(archiveFileName("Contrat de Prêt")).toBe("contrat-de-pret.cta");
   });
 
+  it("keeps the existing handling of compatibility symbols", () => {
+    expect(templateSlug("Acme™ Contract")).toBe("acme-contract");
+    expect(templateSlug("Rent ½ Year")).toBe("rent-year");
+  });
+
   it("falls back to the default name when nothing usable is left", () => {
     expect(templateSlug("")).toBe(DEFAULT_TEMPLATE_NAME);
     expect(templateSlug("(!)")).toBe(DEFAULT_TEMPLATE_NAME);

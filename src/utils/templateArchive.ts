@@ -81,7 +81,7 @@ const LOGIC_FILE = "logic/logic.ts";
  */
 export const templateSlug = (name: string): string =>
   name
-    .normalize("NFKD")
+    .normalize("NFD")
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
