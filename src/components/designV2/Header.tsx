@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { Button, Dropdown, type MenuProps } from "antd";
-import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFilled } from "@ant-design/icons";
+import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFilled, CopyOutlined } from "@ant-design/icons";
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { STEPS, type DesignV2View } from "../../types/designV2.types";
-import { HEADER, URLS } from "./constants";
+import { AGENT_PROMPT, HEADER, URLS } from "./constants";
+import { canCopyAgentPrompt, copyAgentPrompt } from "./copyAgentPrompt";
 
 const externalLink = (label: string, href: string) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
@@ -12,7 +14,7 @@ const externalLink = (label: string, href: string) => (
 );
 
 /** Same links as the legacy navbar's Help dropdown. */
-const HELP_MENU: MenuProps["items"] = [
+const HELP_MENU: NonNullable<MenuProps["items"]> = [
   {
     type: "group",
     label: HEADER.helpGroupInfo,
@@ -28,6 +30,18 @@ const HELP_MENU: MenuProps["items"] = [
     children: [
       { key: "documentation", icon: <BookOutlined />, label: externalLink(HEADER.links.documentation, URLS.engineDocs) },
     ],
+  },
+];
+
+/** The Help menu with the agent prompt, for browsers with WebMCP. */
+const HELP_MENU_WITH_AGENT: MenuProps["items"] = [
+  ...HELP_MENU,
+  { type: "divider" },
+  {
+    key: "agent-prompt",
+    icon: <CopyOutlined />,
+    label: AGENT_PROMPT.label,
+    onClick: () => void copyAgentPrompt(),
   },
 ];
 
@@ -50,6 +64,9 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
   const showChrome = view !== "welcome";
   const sampleName = useAppStore((s) => s.sampleName);
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
+
+  // Whether the browser has WebMCP does not change while the page is open.
+  const [hasWebMcp] = useState(canCopyAgentPrompt);
 
   const currentIndex = STEPS.findIndex((step) => step.id === view);
   const currentStep = currentIndex >= 0 ? STEPS[currentIndex] : undefined;
@@ -94,7 +111,11 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
           >
             {HEADER.docs}
           </Button>
-          <Dropdown menu={{ items: HELP_MENU }} trigger={["click"]} placement="bottomRight">
+          <Dropdown
+            menu={{ items: showChrome && hasWebMcp ? HELP_MENU_WITH_AGENT : HELP_MENU }}
+            trigger={["click"]}
+            placement="bottomRight"
+          >
             <Button type="text" size="small" aria-label={HEADER.helpMenuLabel}>
               {HEADER.help} <CaretDownFilled className="nd-help-caret" />
             </Button>
