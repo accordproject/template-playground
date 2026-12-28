@@ -11,7 +11,7 @@ import {
   LinkOutlined,
   RobotOutlined,
 } from "@ant-design/icons";
-import useAppStore, { SourcesChangedError, currentExportRevision, currentLogicEditRevision } from "../../store/store";
+import useAppStore, { SourcesChangedError, currentExportRevision } from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { saveAgreementPdf } from "../../utils/agreementPdf";
 import { pendingLogic } from "../../editors/logicSource";
@@ -139,14 +139,13 @@ export const DeployView = () => {
          * sources captured at the click when the link is built. The clipboard
          * write starts inside the click (see copyWhenReady).
          */
-        const logicRevision = currentLogicEditRevision();
         const link = renderAgreement()
           .catch((error: unknown) => {
             if (error instanceof SourcesChangedError) throw error;
             return undefined;
           })
           .then((freshHtml) => {
-            if (currentLogicEditRevision() !== logicRevision) throw new SourcesChangedError();
+            if (currentExportRevision() !== exportRevision) throw new SourcesChangedError();
             return generateShareableLink({ agreementHtml: freshHtml || undefined, logicTs });
           });
         return copyWhenReady(link);
