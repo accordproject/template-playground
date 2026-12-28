@@ -123,4 +123,16 @@ describe('persisted LLM execution configuration', () => {
     await loadConfigFromLocalStorage();
     expect(useAppStore.getState().aiConfig).toBeNull();
   });
+
+  it('restores Ollama configuration without a stored API key', async () => {
+    persist('ollama');
+    vi.mocked(loadAndDecryptApiKey).mockResolvedValue(null);
+    const { config, executor } = await hydrate();
+    expect(config).toMatchObject({
+      provider: 'ollama',
+      model: 'fixture-model',
+      apiKey: '',
+    });
+    expect(executor).toMatchObject({ provider: 'ollama', model: 'fixture-model' });
+  });
 });
