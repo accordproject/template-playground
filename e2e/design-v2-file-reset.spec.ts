@@ -127,8 +127,10 @@ test('empties logic.ts, after asking, on a sample without logic', async ({ page 
   await expect.poll(() => editorText(page, 'typescript')).toContain('class ContractLogic');
 
   await reset.click();
+  await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
   await page.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByText('This template has no logic')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start from boilerplate' })).toBeFocused();
   await expect(reset).toBeDisabled();
 });
 

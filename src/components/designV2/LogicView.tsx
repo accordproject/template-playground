@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Button, Modal, Space, Typography, message } from "antd";
 import {
   CheckOutlined,
@@ -80,6 +80,8 @@ export const LogicView = () => {
 
   const logicReset = useFileReset("logic");
   const [modal, modalContext] = Modal.useModal();
+  const startButton = useRef<HTMLButtonElement>(null);
+  const focusStartWhenClosed = useRef(false);
   const restoreLogic = () => {
     if (logicReset.original === undefined) return;
     logicReset.reset();
@@ -97,7 +99,19 @@ export const LogicView = () => {
       okText: LOGIC.resetConfirm.ok,
       cancelText: LOGIC.resetConfirm.cancel,
       okButtonProps: { danger: true },
-      onOk: restoreLogic,
+      // Enter must not remove the code: Keep is the safe default.
+      autoFocusButton: "cancel",
+      onOk: () => {
+        focusStartWhenClosed.current = true;
+        restoreLogic();
+      },
+      // The reset button is disabled once the logic is gone and the editor has unmounted, so the
+      // dialog has nowhere to give focus back to: move it to the empty state's action instead.
+      afterClose: () => {
+        if (!focusStartWhenClosed.current) return;
+        focusStartWhenClosed.current = false;
+        startButton.current?.focus();
+      },
     });
   };
 
@@ -177,7 +191,7 @@ export const LogicView = () => {
               <Space direction="vertical" size={12} align="center">
                 <Typography.Text strong>{LOGIC.empty.title}</Typography.Text>
                 <Typography.Text type="secondary">{LOGIC.empty.body}</Typography.Text>
-                <Button type="primary" onClick={startFromBoilerplate}>
+                <Button type="primary" ref={startButton} onClick={startFromBoilerplate}>
                   {LOGIC.empty.start}
                 </Button>
               </Space>

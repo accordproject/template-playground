@@ -239,6 +239,36 @@ describe('"reset" on the Logic step', () => {
     expect(screen.queryByText(LOGIC.empty.title)).not.toBeInTheDocument();
   });
 
+  it('puts focus on Keep, so Enter does not remove the logic', async () => {
+    withoutLogic('class Mine {}');
+    render(<LogicView />);
+    fireEvent.click(button());
+
+    const keep = await screen.findByRole('button', { name: LOGIC.resetConfirm.cancel });
+    await waitFor(() => expect(keep).toHaveFocus());
+    expect(screen.getByRole('button', { name: LOGIC.resetConfirm.ok })).not.toHaveFocus();
+  });
+
+  it('moves focus to "Start from boilerplate" once the logic is removed', async () => {
+    withoutLogic('class Mine {}');
+    render(<LogicView />);
+    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: LOGIC.resetConfirm.ok }));
+
+    const start = await screen.findByRole('button', { name: LOGIC.empty.start });
+    await waitFor(() => expect(start).toHaveFocus());
+  });
+
+  it('does not take focus when the question is declined', async () => {
+    withoutLogic('class Mine {}');
+    render(<LogicView />);
+    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: LOGIC.resetConfirm.cancel }));
+
+    await waitFor(() => expect(screen.queryByText(LOGIC.resetConfirm.title)).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: LOGIC.empty.start })).not.toBeInTheDocument();
+  });
+
   it('does not ask when only blank lines would go', () => {
     withoutLogic('class Mine {}');
     render(<LogicView />);
