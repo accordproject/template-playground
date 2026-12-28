@@ -78,4 +78,14 @@ describe('App - Design v2 feature flag routing', () => {
     await waitFor(() => expect(screen.getByTestId('legacy-navbar')).toBeInTheDocument());
     expect(screen.queryByTestId('design-v2-shell')).not.toBeInTheDocument();
   });
+
+  it('sets data-theme without injecting dynamic collapse style tags into document.head', async () => {
+    renderAt('/');
+
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('data-theme', 'light'));
+    const injectedCollapseStyles = Array.from(document.head.querySelectorAll('style')).filter((el) =>
+      el.innerHTML.includes('.ant-collapse-header')
+    );
+    expect(injectedCollapseStyles).toHaveLength(0);
+  });
 });

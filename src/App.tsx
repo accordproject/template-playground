@@ -22,7 +22,6 @@ const App = () => {
   const init = useAppStore((state) => state.init);
   const loadFromLink = useAppStore((state) => state.loadFromLink);
   const backgroundColor = useAppStore((state) => state.backgroundColor);
-  const textColor = useAppStore((state) => state.textColor);
   const isDesignV2Enabled = useAppStore((state) => state.isDesignV2Enabled);
   const location = useLocation();
   // Design v2 ships its own header, so the legacy navbar is hidden on the playground route.
@@ -58,26 +57,6 @@ const App = () => {
     };
     void initializeApp();
   }, [init, loadFromLink, searchParams, navigate]);
-
-  useEffect(() => {
-    const style = document.createElement("style");
-    style.innerHTML = `
-      .ant-collapse-header {
-        color: ${textColor} !important;
-      }
-      .ant-collapse-content {
-        background-color: ${backgroundColor} !important;
-      }
-      .ant-collapse-content-active {
-        background-color: ${backgroundColor} !important;
-      }
-    `;
-    document.head.appendChild(style);
-
-    return () => {
-      document.head.removeChild(style);
-    };
-  }, [backgroundColor, textColor]);
 
   useEffect(() => {
     const startTour = async () => {
