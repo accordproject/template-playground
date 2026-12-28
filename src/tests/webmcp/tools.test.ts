@@ -3,6 +3,7 @@ import useAppStore, { SourcesChangedError, currentRenderRevision } from "../../s
 import useDesignV2Store from "../../store/designV2Store";
 import { AGENT_INSTRUCTIONS } from "../../agent-context";
 import { getDraft, playgroundTools, readDraft } from "../../webmcp/tools";
+import { draftRevision } from "../../webmcp/draftWrites";
 
 const tool = (name: string) => {
   const found = playgroundTools.find((t) => t.name === name);
@@ -41,15 +42,25 @@ describe("playground WebMCP tools", () => {
     for (const name of names) expect(name).toMatch(/^playground_[a-z_]+$/);
   });
 
-  it("marks every tool in this slice read-only", () => {
-    for (const t of playgroundTools) expect(t.annotations?.readOnlyHint).toBe(true);
+  it("marks every tool read-only except apply_draft, which is consequential", () => {
+    for (const t of playgroundTools) {
+      if (t.name === "playground_apply_draft") {
+        expect(t.annotations).toEqual({ consequentialHint: true, untrustedContentHint: true });
+      } else {
+        expect(t.annotations?.readOnlyHint).toBe(true);
+      }
+    }
   });
 
   it("declares an output schema whose required fields every result has", async () => {
     for (const t of playgroundTools) {
       const result = (await run(t.name)) as Record<string, unknown>;
-      expect(t.outputSchema.type).toBe("object");
-      for (const key of (t.outputSchema.required as string[] | undefined) ?? []) expect(result).toHaveProperty(key);
+      // check and apply answer either a result or an error envelope; the call here, with no input, is an error.
+      const branches = (t.outputSchema.oneOf as Record<string, unknown>[] | undefined) ?? [t.outputSchema];
+      const matches = branches.filter((branch) =>
+        ((branch.required as string[] | undefined) ?? []).every((key) => key in result),
+      );
+      expect(matches.length).toBeGreaterThan(0);
     }
   });
 
@@ -75,6 +86,7 @@ describe("playground WebMCP tools", () => {
         renderError: null,
         logicErrors: [],
         runError: null,
+        revision: draftRevision(),
       });
     });
 

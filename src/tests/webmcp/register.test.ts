@@ -117,6 +117,60 @@ describe("registerPlaygroundTools", () => {
   });
 });
 
+describe("a registered tool's calls", () => {
+  /** Registers the tools and returns the first one as the browser sees it. */
+  async function registeredTool(registration: AbortSignal) {
+    let tool: WebMcpTool | undefined;
+    await registerPlaygroundTools((candidate) => {
+      tool ??= candidate;
+      return Promise.resolve();
+    }, registration);
+    return tool!;
+  }
+
+  it.each([
+    ["resolves", () => Promise.resolve("done")],
+    ["rejects", () => Promise.reject(new Error("failed"))],
+    [
+      "throws",
+      () => {
+        throw new Error("failed");
+      },
+    ],
+  ])("leave no listener behind on either signal when the tool %s", async (_outcome, outcome) => {
+    const registration = new AbortController().signal;
+    const call = new AbortController().signal;
+    const signals = [registration, call];
+    const added = signals.map((s) => vi.spyOn(s, "addEventListener"));
+    const removed = signals.map((s) => vi.spyOn(s, "removeEventListener"));
+    vi.spyOn(playgroundTools[0], "execute").mockImplementation(outcome);
+    const tool = await registeredTool(registration);
+
+    await Promise.resolve(tool.execute({}, { signal: call })).catch(() => undefined);
+
+    signals.forEach((_, i) => {
+      expect(added[i]).toHaveBeenCalledTimes(1);
+      expect(removed[i]).toHaveBeenCalledWith("abort", added[i].mock.calls[0][1]);
+    });
+  });
+
+  it.each(["the call", "the registration"])("are cancelled, with its reason, by %s", async (source) => {
+    const registration = new AbortController();
+    const call = new AbortController();
+    vi.spyOn(playgroundTools[0], "execute").mockImplementation(
+      (_input, { signal: either }) =>
+        new Promise((_resolve, reject) => {
+          either.addEventListener("abort", () => reject(either.reason as Error));
+        }),
+    );
+    const tool = await registeredTool(registration.signal);
+    const reason = new Error("stop");
+    const result = tool.execute({}, { signal: call.signal });
+    (source === "the call" ? call : registration).abort(reason);
+    await expect(result).rejects.toBe(reason);
+  });
+});
+
 describe("useWebMcpTools", () => {
   it("does nothing in a browser without WebMCP", () => {
     expect(() => renderHook(() => useWebMcpTools()).unmount()).not.toThrow();
