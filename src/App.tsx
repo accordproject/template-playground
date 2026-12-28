@@ -1,4 +1,4 @@
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useState, lazy, Suspense } from "react";
 import { App as AntdApp, Layout, Spin } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 import { Routes, Route, useSearchParams, useNavigate, useLocation } from "react-router-dom";
@@ -31,6 +31,16 @@ const App = () => {
   const [searchParams] = useSearchParams();
 
 
+  const loadSharedData = useCallback(
+    async (compressedData: string) => {
+      await loadFromLink(compressedData);
+      if (window.location.pathname !== "/") {
+        navigate("/", { replace: true });
+      }
+    },
+    [loadFromLink, navigate]
+  );
+
   useEffect(() => {
     const initializeApp = async () => {
       try {
@@ -43,10 +53,7 @@ const App = () => {
           compressedData = searchParams.get("data");
         }
         if (compressedData) {
-          await loadFromLink(compressedData);
-          if (window.location.pathname !== "/") {
-            navigate("/", { replace: true });
-          }
+          await loadSharedData(compressedData);
         } else {
           await init();
         }
@@ -57,7 +64,27 @@ const App = () => {
       }
     };
     void initializeApp();
-  }, [init, loadFromLink, searchParams, navigate]);
+  }, [init, loadSharedData, searchParams]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (!window.location.hash.startsWith("#data=")) {
+        return;
+      }
+      const compressedData = window.location.hash.substring(6);
+      if (!compressedData) {
+        return;
+      }
+      void loadSharedData(compressedData).catch((error) => {
+        console.error("Failed to load shared link:", error);
+      });
+    };
+
+    window.addEventListener("hashchange", handleHashChange);
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [loadSharedData]);
 
   useEffect(() => {
     const style = document.createElement("style");

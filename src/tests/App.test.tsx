@@ -47,6 +47,8 @@ const renderAt = (path: string) =>
 
 describe('App - Design v2 feature flag routing', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    window.location.hash = '';
     localStorage.setItem('hasVisited', 'true');
     state.isDesignV2Enabled = false;
   });
@@ -77,5 +79,50 @@ describe('App - Design v2 feature flag routing', () => {
     expect(await screen.findByTestId('learn-page')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('legacy-navbar')).toBeInTheDocument());
     expect(screen.queryByTestId('design-v2-shell')).not.toBeInTheDocument();
+  });
+});
+
+describe('App - share link hashchange handling', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.location.hash = '';
+    localStorage.setItem('hasVisited', 'true');
+    state.isDesignV2Enabled = false;
+  });
+
+  it('loads a shared template when hashchange fires with #data= in an open tab', async () => {
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    window.location.hash = '#data=compressed-payload';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    await waitFor(() => {
+      expect(state.loadFromLink).toHaveBeenCalledWith('compressed-payload');
+    });
+  });
+
+  it('ignores hashchange events without a non-empty #data= prefix', async () => {
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    window.location.hash = '#other';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    window.location.hash = '#data=';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    expect(state.loadFromLink).not.toHaveBeenCalled();
+  });
+
+  it('removes the hashchange listener on unmount', async () => {
+    const { unmount } = renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    unmount();
+
+    window.location.hash = '#data=after-unmount';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    expect(state.loadFromLink).not.toHaveBeenCalled();
   });
 });
