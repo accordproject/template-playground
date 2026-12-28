@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Button, Dropdown, Tooltip, message, type MenuProps } from "antd";
-import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFilled } from "@ant-design/icons";
+import { Button, Dropdown, type MenuProps } from "antd";
+import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFilled, CopyOutlined } from "@ant-design/icons";
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { STEPS, type DesignV2View } from "../../types/designV2.types";
-import { agentPrompt, getToolRegistrar } from "../../webmcp";
-import { HEADER, URLS } from "./constants";
+import { AGENT_PROMPT, HEADER, URLS } from "./constants";
+import { canCopyAgentPrompt, copyAgentPrompt } from "./copyAgentPrompt";
 
 const externalLink = (label: string, href: string) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
@@ -14,7 +14,7 @@ const externalLink = (label: string, href: string) => (
 );
 
 /** Same links as the legacy navbar's Help dropdown. */
-const HELP_MENU: MenuProps["items"] = [
+const HELP_MENU: NonNullable<MenuProps["items"]> = [
   {
     type: "group",
     label: HEADER.helpGroupInfo,
@@ -33,15 +33,17 @@ const HELP_MENU: MenuProps["items"] = [
   },
 ];
 
-const copyAgentPrompt = async () => {
-  try {
-    if (!navigator.clipboard) throw new Error("clipboard unavailable");
-    await navigator.clipboard.writeText(agentPrompt());
-    void message.success(HEADER.promptCopied);
-  } catch {
-    void message.error(HEADER.promptCopyFailed);
-  }
-};
+/** The Help menu with the agent prompt, for browsers with WebMCP. */
+const HELP_MENU_WITH_AGENT: MenuProps["items"] = [
+  ...HELP_MENU,
+  { type: "divider" },
+  {
+    key: "agent-prompt",
+    icon: <CopyOutlined />,
+    label: AGENT_PROMPT.label,
+    onClick: () => void copyAgentPrompt(),
+  },
+];
 
 interface HeaderProps {
   view: DesignV2View;
@@ -64,7 +66,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
 
   // Whether the browser has WebMCP does not change while the page is open.
-  const [hasWebMcp] = useState(() => getToolRegistrar() !== null);
+  const [hasWebMcp] = useState(canCopyAgentPrompt);
 
   const currentIndex = STEPS.findIndex((step) => step.id === view);
   const currentStep = currentIndex >= 0 ? STEPS[currentIndex] : undefined;
@@ -99,13 +101,6 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
         </div>
         <div className="nd-spacer" />
         <div className="nd-header-actions">
-          {showChrome && hasWebMcp && (
-            <Tooltip title={HEADER.openInClaudeHint}>
-              <Button size="small" onClick={() => void copyAgentPrompt()}>
-                {HEADER.openInClaude}
-              </Button>
-            </Tooltip>
-          )}
           <Button
             type="text"
             size="small"
@@ -116,7 +111,11 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
           >
             {HEADER.docs}
           </Button>
-          <Dropdown menu={{ items: HELP_MENU }} trigger={["click"]} placement="bottomRight">
+          <Dropdown
+            menu={{ items: showChrome && hasWebMcp ? HELP_MENU_WITH_AGENT : HELP_MENU }}
+            trigger={["click"]}
+            placement="bottomRight"
+          >
             <Button type="text" size="small" aria-label={HEADER.helpMenuLabel}>
               {HEADER.help} <CaretDownFilled className="nd-help-caret" />
             </Button>

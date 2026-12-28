@@ -71,16 +71,18 @@ export const RAIL = {
   },
 } as const;
 
+/** Copies a prompt for the user's own agent; offered only in browsers with WebMCP. */
+export const AGENT_PROMPT = {
+  label: "Copy prompt for your AI agent",
+  copied: "Prompt copied. Paste it into an AI agent connected to this browser.",
+  copyFailed: "Could not copy the prompt.",
+} as const;
+
 export const HEADER = {
   eyebrow: "ACCORD PROJECT · TEMPLATE PLAYGROUND",
   docs: "docs ↗",
   help: "Help",
   helpMenuLabel: "Help",
-  /** Shown only in browsers with WebMCP on: copies a prompt for the user's agent. */
-  openInClaude: "Open in Claude",
-  openInClaudeHint: "Copy a prompt that lets Claude, or another agent connected to this browser, read this template",
-  promptCopied: "Prompt copied. Paste it into Claude to continue there.",
-  promptCopyFailed: "Could not copy the prompt.",
   helpGroupInfo: "Info",
   helpGroupDocs: "Documentation",
   stepperLabel: "Steps",

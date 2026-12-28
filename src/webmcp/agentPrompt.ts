@@ -1,5 +1,5 @@
 /**
- * The prompt "Open in Claude" copies, so the user can carry on with the open
+ * The prompt "Copy prompt for your AI agent" copies, so the user can carry on with the open
  * draft in their own AI agent. It names only the tools and the page:
  * - no draft text, which a shared link may have written and which would then
  *   reach the agent as the user's own words;
