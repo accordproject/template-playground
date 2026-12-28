@@ -56,6 +56,10 @@ const handleEditorWillMount = (monacoInstance: typeof monaco) => {
   });
 
   monacoInstance.languages.setLanguageConfiguration("concerto", {
+    comments: {
+      lineComment: "//",
+      blockComment: ["/*", "*/"],
+    },
     brackets: [
       ["{", "}"],
       ["[", "]"],
@@ -83,6 +87,7 @@ const handleEditorWillMount = (monacoInstance: typeof monaco) => {
     escapes: /\\(?:[btnfru"'\\]|\\u[0-9A-Fa-f]{4})/,
     tokenizer: {
       root: [
+        [/https?:\/\/\S+/, "string.link"], // before comments, so its // isn't taken for one
         { include: "@whitespace" },
         [
           /[a-zA-Z_]\w*/,
@@ -105,7 +110,13 @@ const handleEditorWillMount = (monacoInstance: typeof monaco) => {
       ],
       whitespace: [
         [/\s+/, "white"],
+        [/\/\*/, "comment", "@comment"],
         [/(\/\/.*)/, "comment"],
+      ],
+      comment: [
+        [/[^/*]+/, "comment"],
+        [/\*\//, "comment", "@pop"],
+        [/[/*]/, "comment"],
       ],
     },
   });
