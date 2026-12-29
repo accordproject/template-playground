@@ -339,21 +339,6 @@ describe("template library", () => {
       expect(cancel).toHaveBeenCalledTimes(1);
     });
 
-    it("rejects opaque redirects", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue({
-          ok: true,
-          type: "opaqueredirect",
-          headers: new Headers(),
-        }),
-      );
-
-      await expect(fetchArchive("https://example.com/opaque.cta")).rejects.toThrow(
-        /unverifiable destination/i,
-      );
-    });
-
     it("allows valid HTTPS-to-HTTPS redirects", async () => {
       const bytes = new Uint8Array([9, 8, 7]);
       vi.stubGlobal(

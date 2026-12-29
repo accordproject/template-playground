@@ -243,8 +243,10 @@ const assertSafeHttpsUrl = (
 };
 
 /**
- * Downloads a `.cta` from a URL with timeout, redirect-downgrade, and byte-limit defenses.
- * Accepts https URLs only.
+ * Downloads a `.cta` from an HTTPS URL with timeout and byte-limit defenses.
+ * Rejects embedded credentials upfront and verifies the final `response.url` is HTTPS
+ * (which protects HTTP-served environments like `npm run dev`; on HTTPS origins browsers already
+ * block mixed-content and credentialed redirects, and intermediate redirect hops are not visible).
  */
 export const fetchArchive = async (
   url: string,
@@ -294,10 +296,6 @@ export const fetchArchive = async (
 
     if (!response.ok) {
       throw new Error(`The server answered ${response.status}.`);
-    }
-
-    if (response.type === "opaqueredirect") {
-      throw new Error("Archive download redirected to an unverifiable destination.");
     }
 
     if (response.url) {
