@@ -1,4 +1,4 @@
-import { colors } from "../utils/theme";
+import { colors } from '../utils/theme';
 import React, { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
@@ -37,22 +37,16 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
     const loadContent = async () => {
       try {
         setLoading(true);
-        const contentData = await fetchContent(file, {
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) {
-          setContent(contentData);
-          setError(null);
-        }
+        const contentData = await fetchContent(file, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setContent(contentData);
+        setError(null);
       } catch (err) {
-        if (!controller.signal.aborted) {
-          setError("Failed to load content");
-          console.error(err);
-        }
+        if (controller.signal.aborted) return;
+        setError("Failed to load content");
+        console.error(err);
       } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
@@ -61,7 +55,7 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
   }, [file]);
 
   const currentIndex = steps.findIndex((step) =>
-    step.link.includes(file.split(".")[0]),
+    step.link.includes(file.split(".")[0])
   );
 
   const handlePrevious = () => {
@@ -99,10 +93,7 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
       >
         <Spin
           indicator={
-            <LoadingOutlined
-              style={{ fontSize: 42, color: colors.primary }}
-              spin
-            />
+            <LoadingOutlined style={{ fontSize: 42, color: colors.primary }} spin />
           }
         />
       </div>
@@ -115,48 +106,36 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
 
   return (
     <ContentContainer>
-      {currentIndex !== steps.length - 1 && (
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            marginBottom: "12px",
-          }}
-        >
-          <Button
-            type="link"
-            onClick={handleExitLearning}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "#6b7280",
-              cursor: "pointer",
-              fontSize: "0.9rem",
-              textDecoration: "underline",
-              padding: 0,
-              height: "auto",
-            }}
-          >
-            Exit learning
-          </Button>
-        </div>
-      )}
+	  {currentIndex !== steps.length - 1 && (
+  		<div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "12px" }}>
+    	  <Button
+			type="link"
+			onClick={handleExitLearning}
+			style={{
+    		  background: "transparent",
+			  border: "none",
+			  color: "#6b7280",
+			  cursor: "pointer",
+			  fontSize: "0.9rem",
+			  textDecoration: "underline",
+			  padding: 0,
+			  height: "auto"
+			}}
+		  >
+			Exit learning
+		  </Button>
+	    </div>
+	  )}
       {content && (
         <ReactMarkdown
           rehypePlugins={[rehypeRaw, rehypeHighlight]}
           components={{
             pre: ({ children }) => {
-              const codeElement = React.Children.toArray(children)[0] as
-                React.ReactElement | undefined;
-              if (!codeElement || typeof codeElement !== "object")
-                return <pre>{children}</pre>;
+              const codeElement = React.Children.toArray(children)[0] as React.ReactElement | undefined;
+              if (!codeElement || typeof codeElement !== "object") return <pre>{children}</pre>;
 
-              const codeElementProps = codeElement.props as
-                { children?: unknown } | undefined;
-              const codeText =
-                (typeof codeElementProps?.children === "string"
-                  ? codeElementProps.children
-                  : String(codeElementProps?.children ?? "")) ?? "";
+              const codeElementProps = codeElement.props as { children?: unknown } | undefined;
+              const codeText = (typeof codeElementProps?.children === 'string' ? codeElementProps.children : String(codeElementProps?.children ?? "")) ?? "";
               return (
                 <CodeBlockContainer>
                   <pre>{children}</pre>
@@ -179,14 +158,14 @@ const LearnContent: React.FC<LearnContentProps> = ({ file }) => {
           <LeftOutlined /> Previous
         </NavigationButton>
         {currentIndex === steps.length - 1 ? (
-          <NavigationButton onClick={handleExitLearning}>
-            Finish
-          </NavigationButton>
-        ) : (
-          <NavigationButton onClick={handleNext}>
-            Next <RightOutlined />
-          </NavigationButton>
-        )}
+		  <NavigationButton onClick={handleExitLearning}>
+		  Finish
+		  </NavigationButton>
+		) : (
+		  <NavigationButton onClick={handleNext}>
+		  Next <RightOutlined />
+		  </NavigationButton>
+		)}
       </NavigationButtons>
     </ContentContainer>
   );
