@@ -14,18 +14,36 @@ import App from '../App';
 // not be recreated on every render.
 const state = vi.hoisted(() => ({
   isDesignV2Enabled: false,
+  sampleName: 'Consulting Agreement',
   init: vi.fn().mockResolvedValue(undefined),
   loadFromLink: vi.fn().mockResolvedValue(undefined),
+  selectTemplate: vi.fn(),
 }));
 
-vi.mock('../store/store', () => ({
-  default: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
+vi.mock('../store/store', () => {
+  const useAppStoreMock = vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
     selector({
       init: state.init,
       loadFromLink: state.loadFromLink,
       backgroundColor: '#ffffff',
       textColor: '#121212',
       isDesignV2Enabled: state.isDesignV2Enabled,
+    })
+  );
+  return {
+    SHARED_TEMPLATE_NAME: 'Shared template',
+    default: Object.assign(useAppStoreMock, {
+      getState: () => ({
+        sampleName: state.sampleName,
+      }),
+    }),
+  };
+});
+
+vi.mock('../store/designV2Store', () => ({
+  default: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
+    selector({
+      selectTemplate: state.selectTemplate,
     })
   ),
 }));
@@ -47,6 +65,8 @@ const renderAt = (path: string) =>
 
 describe('App - Design v2 feature flag routing', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    window.location.hash = '';
     localStorage.setItem('hasVisited', 'true');
     state.isDesignV2Enabled = false;
   });
@@ -77,5 +97,70 @@ describe('App - Design v2 feature flag routing', () => {
     expect(await screen.findByTestId('learn-page')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('legacy-navbar')).toBeInTheDocument());
     expect(screen.queryByTestId('design-v2-shell')).not.toBeInTheDocument();
+  });
+});
+
+describe('App - share link hashchange handling', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.location.hash = '';
+    localStorage.setItem('hasVisited', 'true');
+    state.isDesignV2Enabled = false;
+    state.sampleName = 'Consulting Agreement';
+    state.loadFromLink.mockResolvedValue(undefined);
+  });
+
+  it('loads a shared template and updates selectedTemplate when hashchange fires with #data=', async () => {
+    state.loadFromLink.mockImplementation(() => {
+      state.sampleName = 'Shared template';
+      return Promise.resolve();
+    });
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    window.location.hash = '#data=compressed-payload';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    await waitFor(() => {
+      expect(state.loadFromLink).toHaveBeenCalledWith('compressed-payload');
+      expect(state.selectTemplate).toHaveBeenCalledWith('Shared template');
+    });
+  });
+
+  it('does not update selectedTemplate if loadFromLink keeps the existing template', async () => {
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    window.location.hash = '#data=broken-payload';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    await waitFor(() => {
+      expect(state.loadFromLink).toHaveBeenCalledWith('broken-payload');
+    });
+    expect(state.selectTemplate).not.toHaveBeenCalled();
+  });
+
+  it('ignores hashchange events without a non-empty #data= prefix', async () => {
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    window.location.hash = '#other';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    window.location.hash = '#data=';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    expect(state.loadFromLink).not.toHaveBeenCalled();
+  });
+
+  it('removes the hashchange listener on unmount', async () => {
+    const { unmount } = renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    unmount();
+
+    window.location.hash = '#data=after-unmount';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    expect(state.loadFromLink).not.toHaveBeenCalled();
   });
 });

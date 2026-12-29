@@ -1,10 +1,11 @@
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useState, lazy, Suspense } from "react";
 import { App as AntdApp, Layout, Spin } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 import { Routes, Route, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import tour from "./components/Tour";
-import useAppStore from "./store/store";
+import useAppStore, { SHARED_TEMPLATE_NAME } from "./store/store";
+import useDesignV2Store from "./store/designV2Store";
 import LearnContent from "./components/Content";
 import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
@@ -21,6 +22,7 @@ const App = () => {
   const navigate = useNavigate();
   const init = useAppStore((state) => state.init);
   const loadFromLink = useAppStore((state) => state.loadFromLink);
+  const selectTemplate = useDesignV2Store((state) => state.selectTemplate);
   const backgroundColor = useAppStore((state) => state.backgroundColor);
   const textColor = useAppStore((state) => state.textColor);
   const isDesignV2Enabled = useAppStore((state) => state.isDesignV2Enabled);
@@ -30,6 +32,19 @@ const App = () => {
   const [loading, setLoading] = useState(true);
   const [searchParams] = useSearchParams();
 
+
+  const loadSharedData = useCallback(
+    async (compressedData: string) => {
+      await loadFromLink(compressedData);
+      if (useAppStore.getState().sampleName === SHARED_TEMPLATE_NAME) {
+        selectTemplate(SHARED_TEMPLATE_NAME);
+      }
+      if (window.location.pathname !== "/") {
+        navigate("/", { replace: true });
+      }
+    },
+    [loadFromLink, navigate, selectTemplate]
+  );
 
   useEffect(() => {
     const initializeApp = async () => {
@@ -43,10 +58,7 @@ const App = () => {
           compressedData = searchParams.get("data");
         }
         if (compressedData) {
-          await loadFromLink(compressedData);
-          if (window.location.pathname !== "/") {
-            navigate("/", { replace: true });
-          }
+          await loadSharedData(compressedData);
         } else {
           await init();
         }
@@ -57,7 +69,27 @@ const App = () => {
       }
     };
     void initializeApp();
-  }, [init, loadFromLink, searchParams, navigate]);
+  }, [init, loadSharedData, searchParams]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (!window.location.hash.startsWith("#data=")) {
+        return;
+      }
+      const compressedData = window.location.hash.substring(6);
+      if (!compressedData) {
+        return;
+      }
+      void loadSharedData(compressedData).catch((error) => {
+        console.error("Failed to load shared link:", error);
+      });
+    };
+
+    window.addEventListener("hashchange", handleHashChange);
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [loadSharedData]);
 
   useEffect(() => {
     const style = document.createElement("style");
