@@ -14,18 +14,36 @@ import App from '../App';
 // not be recreated on every render.
 const state = vi.hoisted(() => ({
   isDesignV2Enabled: false,
+  sampleName: 'Consulting Agreement',
   init: vi.fn().mockResolvedValue(undefined),
   loadFromLink: vi.fn().mockResolvedValue(undefined),
+  selectTemplate: vi.fn(),
 }));
 
-vi.mock('../store/store', () => ({
-  default: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
+vi.mock('../store/store', () => {
+  const useAppStoreMock = vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
     selector({
       init: state.init,
       loadFromLink: state.loadFromLink,
       backgroundColor: '#ffffff',
       textColor: '#121212',
       isDesignV2Enabled: state.isDesignV2Enabled,
+    })
+  );
+  return {
+    SHARED_TEMPLATE_NAME: 'Shared template',
+    default: Object.assign(useAppStoreMock, {
+      getState: () => ({
+        sampleName: state.sampleName,
+      }),
+    }),
+  };
+});
+
+vi.mock('../store/designV2Store', () => ({
+  default: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
+    selector({
+      selectTemplate: state.selectTemplate,
     })
   ),
 }));
@@ -88,9 +106,15 @@ describe('App - share link hashchange handling', () => {
     window.location.hash = '';
     localStorage.setItem('hasVisited', 'true');
     state.isDesignV2Enabled = false;
+    state.sampleName = 'Consulting Agreement';
+    state.loadFromLink.mockResolvedValue(undefined);
   });
 
-  it('loads a shared template when hashchange fires with #data= in an open tab', async () => {
+  it('loads a shared template and updates selectedTemplate when hashchange fires with #data=', async () => {
+    state.loadFromLink.mockImplementation(() => {
+      state.sampleName = 'Shared template';
+      return Promise.resolve();
+    });
     renderAt('/');
     await screen.findByTestId('legacy-main');
 
@@ -99,7 +123,21 @@ describe('App - share link hashchange handling', () => {
 
     await waitFor(() => {
       expect(state.loadFromLink).toHaveBeenCalledWith('compressed-payload');
+      expect(state.selectTemplate).toHaveBeenCalledWith('Shared template');
     });
+  });
+
+  it('does not update selectedTemplate if loadFromLink keeps the existing template', async () => {
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    window.location.hash = '#data=broken-payload';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    await waitFor(() => {
+      expect(state.loadFromLink).toHaveBeenCalledWith('broken-payload');
+    });
+    expect(state.selectTemplate).not.toHaveBeenCalled();
   });
 
   it('ignores hashchange events without a non-empty #data= prefix', async () => {

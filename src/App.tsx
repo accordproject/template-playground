@@ -4,7 +4,8 @@ import { LoadingOutlined } from "@ant-design/icons";
 import { Routes, Route, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import tour from "./components/Tour";
-import useAppStore from "./store/store";
+import useAppStore, { SHARED_TEMPLATE_NAME } from "./store/store";
+import useDesignV2Store from "./store/designV2Store";
 import LearnContent from "./components/Content";
 import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
@@ -21,6 +22,7 @@ const App = () => {
   const navigate = useNavigate();
   const init = useAppStore((state) => state.init);
   const loadFromLink = useAppStore((state) => state.loadFromLink);
+  const selectTemplate = useDesignV2Store((state) => state.selectTemplate);
   const backgroundColor = useAppStore((state) => state.backgroundColor);
   const textColor = useAppStore((state) => state.textColor);
   const isDesignV2Enabled = useAppStore((state) => state.isDesignV2Enabled);
@@ -34,11 +36,14 @@ const App = () => {
   const loadSharedData = useCallback(
     async (compressedData: string) => {
       await loadFromLink(compressedData);
+      if (useAppStore.getState().sampleName === SHARED_TEMPLATE_NAME) {
+        selectTemplate(SHARED_TEMPLATE_NAME);
+      }
       if (window.location.pathname !== "/") {
         navigate("/", { replace: true });
       }
     },
-    [loadFromLink, navigate]
+    [loadFromLink, navigate, selectTemplate]
   );
 
   useEffect(() => {
