@@ -2,7 +2,6 @@ import { useRef, useEffect } from "react";
 import { editor as MonacoEditorNS } from "monaco-editor";
 import MarkdownEditor from "../MarkdownEditor";
 import useAppStore from "../../store/store";
-import { updateEditorActivity } from "../../ai-assistant/activityTracker";
 import { useMarkdownEditorContext } from "../../contexts/MarkdownEditorContext";
 import { createMarkdownCommands } from "./markdownCommands";
 
@@ -23,7 +22,6 @@ function TemplateMarkdown() {
 
   const handleChange = (value: string | undefined) => {
     if (value !== undefined) {
-      updateEditorActivity("markdown");
       setEditorValue(value);
       void setTemplateMarkdown(value);
     }

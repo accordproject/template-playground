@@ -526,7 +526,7 @@ describe('AIConfigSection', () => {
 
       await act(async () => {
         fireEvent.change(providerSelect(), {
-          target: { value: 'groq' },
+          target: { value: 'openai' },
         });
 
         fireEvent.change(screen.getByPlaceholderText('Enter API key'), {
@@ -578,5 +578,30 @@ describe('AIConfigSection', () => {
 
     expect(screen.getByText('Max Tokens')).toBeInTheDocument();
     expect(screen.getByText('Show Full Prompts in Chat History')).toBeInTheDocument();
+  });
+
+  it('does not decrypt or send a saved removed-provider key when selecting OpenAI', async () => {
+    localStorage.setItem('aiProvider', 'anthropic');
+    localStorage.setItem('aiModel', 'claude-sonnet-4-5-20250929');
+    vi.mocked(loadAndDecryptApiKey).mockResolvedValue({
+      apiKey: 'sk-ant-saved-secret',
+      protectionLevel: 'webauthn',
+    });
+    const fetchSpy = makeFetchMock(['gpt-4o']);
+    global.fetch = fetchSpy;
+
+    await act(async () => {
+      render(<AIConfigSection />);
+    });
+
+    expect(loadAndDecryptApiKey).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.change(providerSelect(), {
+        target: { value: 'openai' },
+      });
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
