@@ -112,15 +112,28 @@ export const archiveCiceroRange = async (bytes: Uint8Array): Promise<unknown> =>
  * archives still target ^1.0.0, which Cicero refuses to load. An archive that
  * can't be downloaded or read stays listed, so importing it reports why.
  */
-const archiveAccepted = async (library: TemplateLibrary, template: LibraryTemplate): Promise<boolean> => {
+const archiveAccepted = async (
+  library: TemplateLibrary,
+  template: LibraryTemplate,
+  signal?: AbortSignal,
+): Promise<boolean> => {
   let range: unknown;
   try {
-    range = await archiveCiceroRange(await fetchArchive(archiveUrl(library, template)));
+    range = await archiveCiceroRange(await fetchArchive(archiveUrl(library, template), { signal }));
   } catch {
+    if (signal?.aborted) throw new Error("The template library request was cancelled.");
     return true;
   }
   return ciceroAccepts(range);
 };
+
+/** Default timeout for fetching the remote template library index (15 seconds). */
+export const LIBRARY_INDEX_TIMEOUT_MS = 15_000;
+
+export interface FetchLibraryIndexOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
 
 /**
  * Lists the templates of a library that run in this playground, checking
@@ -128,22 +141,59 @@ const archiveAccepted = async (library: TemplateLibrary, template: LibraryTempla
  * archive Cicero accepts. When the newest archive is refused, the next newest
  * is tried, and so on; a template with no accepted archive is not listed.
  */
-export const fetchLibraryIndex = async (library: TemplateLibrary): Promise<LibraryTemplate[]> => {
-  const response = await fetch(`${library.baseUrl}/template-library.json`);
-  if (!response.ok) throw new Error(`The library answered ${response.status}.`);
-  let candidates = await compatibleEntries((await response.json()) as Index);
-  const listed: LibraryTemplate[] = [];
-  while (Object.keys(candidates).length) {
-    const newest = Object.entries(await newestOf(candidates));
-    const accepted = await Promise.all(newest.map(([, t]) => archiveAccepted(library, t)));
-    const settled = new Set(newest.filter((_, i) => accepted[i]).map(([, t]) => t.name));
-    const refused = new Set(newest.filter((_, i) => !accepted[i]).map(([key]) => key));
-    listed.push(...newest.filter((_, i) => accepted[i]).map(([, t]) => t));
-    candidates = Object.fromEntries(
-      Object.entries(candidates).filter(([key, e]) => !refused.has(key) && !settled.has(e.name as string))
-    );
+export const fetchLibraryIndex = async (
+  library: TemplateLibrary,
+  options: FetchLibraryIndexOptions = {},
+): Promise<LibraryTemplate[]> => {
+  if (options.signal?.aborted) throw new Error("The template library request was cancelled.");
+
+  const controller = new AbortController();
+  const abortFromCaller = () => controller.abort();
+  options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  const timeoutMs = options.timeoutMs ?? LIBRARY_INDEX_TIMEOUT_MS;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    let index: Index;
+    try {
+      const response = await fetch(`${library.baseUrl}/template-library.json`, { signal: controller.signal });
+      if (!response.ok) throw new Error(`The library answered ${response.status}.`);
+      index = (await response.json()) as Index;
+    } catch (error: unknown) {
+      if (timedOut) {
+        const duration = timeoutMs < 1000 ? `${timeoutMs} milliseconds` : `${Math.ceil(timeoutMs / 1000)} seconds`;
+        throw new Error(`The template library request timed out after ${duration}.`);
+      }
+      if (options.signal?.aborted) {
+        throw new Error("The template library request was cancelled.");
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let candidates = await compatibleEntries(index);
+    const listed: LibraryTemplate[] = [];
+    while (Object.keys(candidates).length) {
+      if (options.signal?.aborted) throw new Error("The template library request was cancelled.");
+      const newest = Object.entries(await newestOf(candidates));
+      const accepted = await Promise.all(newest.map(([, t]) => archiveAccepted(library, t, controller.signal)));
+      const settled = new Set(newest.filter((_, i) => accepted[i]).map(([, t]) => t.name));
+      const refused = new Set(newest.filter((_, i) => !accepted[i]).map(([key]) => key));
+      listed.push(...newest.filter((_, i) => accepted[i]).map(([, t]) => t));
+      candidates = Object.fromEntries(
+        Object.entries(candidates).filter(([key, e]) => !refused.has(key) && !settled.has(e.name as string))
+      );
+    }
+    return sortByName(listed);
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", abortFromCaller);
   }
-  return sortByName(listed);
 };
 
 export interface LibraryFilter {

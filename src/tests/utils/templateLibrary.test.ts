@@ -91,6 +91,28 @@ describe("template library", () => {
     expect(list.map((t) => t.version)).toEqual(["1.0.0", "1.0.10"]);
   });
 
+  it("rejects when the library index request stalls and times out", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, { signal }: { signal?: AbortSignal } = {}) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        }),
+      ),
+    );
+
+    try {
+      const loading = fetchLibraryIndex(LIBRARIES[0], { timeoutMs: 50 });
+      const rejection = expect(loading).rejects.toThrow("timed out after 50 milliseconds");
+      await vi.advanceTimersByTimeAsync(50);
+      await rejection;
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("filters by text, type, category and archived", async () => {
     const list = await parseLibraryIndex(index);
     expect(filterTemplates(list, EMPTY_FILTER).map((t) => t.name)).not.toContain("d");

@@ -144,12 +144,14 @@ const LibraryModal = ({ open, onClose }: LibraryModalProps) => {
   useEffect(() => {
     if (!open || templates) return;
     let cancelled = false;
+    const controller = new AbortController();
     setLoadError(null);
-    fetchLibraryIndex(library)
+    fetchLibraryIndex(library, { signal: controller.signal })
       .then((list) => !cancelled && setTemplates(list))
       .catch((error: unknown) => !cancelled && setLoadError(errorText(error)));
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [open, templates, library]);
 
