@@ -107,7 +107,7 @@ describe("template archive", () => {
     expect(back.modelCto).toBe(counter.MODEL);
     expect(back.logicTs).toBe(counter.LOGIC);
     expect(JSON.parse(back.data)).toEqual(counter.DATA);
-    expect(back.requestJson).toBe('{"$class":"org.acme.counter@1.0.0.CounterRequest","increment":1}');
+    expect(back.requestJson).toBe('{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}');
     expect(back.warnings).toEqual([]);
   }, TIMEOUT);
 
@@ -381,7 +381,7 @@ concept TemplateModel {
     zip.file("request.json", '{"$class":"hello@1.0.0.Req"}');
     const back = await readTemplateArchive(await zip.generateAsync({ type: "uint8array" }), "x");
     expect(back.logicTs).toBe("export default class {}");
-    expect(back.requestJson).toBe('{"$class":"hello@1.0.0.Req"}');
+    expect(back.requestJson).toBe('{\n  "$class": "hello@1.0.0.Req"\n}');
   }, TIMEOUT);
 });
 
