@@ -1,4 +1,4 @@
-import { render, cleanup } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "@testing-library/jest-dom";
 import { SANDBOX_READY, EXECUTION_RESULT } from "../../constants/sandbox";
@@ -22,8 +22,8 @@ describe("SandboxFrame", () => {
   });
 
   it("should render a hidden iframe with correct sandbox attributes", () => {
-    const { container } = render(<SandboxFrame />);
-    const iframe = container.querySelector("iframe");
+    render(<SandboxFrame />);
+    const iframe = screen.getByTitle<HTMLIFrameElement>("Logic Sandbox");
 
     expect(iframe).toBeInTheDocument();
     expect(iframe).toHaveAttribute("sandbox", "allow-scripts");
@@ -34,8 +34,8 @@ describe("SandboxFrame", () => {
   });
 
   it("should handle sandbox-ready message from iframe", () => {
-    const { container } = render(<SandboxFrame />);
-    const iframe = container.querySelector("iframe");
+    render(<SandboxFrame />);
+    const iframe = screen.getByTitle<HTMLIFrameElement>("Logic Sandbox");
 
     // Simulate the sandbox-ready message from a null-origin iframe
     const readyEvent = new MessageEvent("message", {
@@ -75,8 +75,8 @@ describe("SandboxFrame", () => {
     expect(useAppStore.getState().isSandboxReady).toBe(false);
   });
   it("should ignore messages with unrecognized types", () => {
-    const { container } = render(<SandboxFrame />);
-    const iframe = container.querySelector("iframe");
+    render(<SandboxFrame />);
+    const iframe = screen.getByTitle<HTMLIFrameElement>("Logic Sandbox");
 
     const unknownEvent = new MessageEvent("message", {
       data: { type: "unknown-type" },
@@ -89,8 +89,8 @@ describe("SandboxFrame", () => {
   });
 
   it("should route execution-result messages to resolvers", () => {
-    const { container } = render(<SandboxFrame />);
-    const iframe = container.querySelector("iframe");
+    render(<SandboxFrame />);
+    const iframe = screen.getByTitle<HTMLIFrameElement>("Logic Sandbox");
 
     // Set up a mock resolver in the module-scoped map
     const mockResolver = vi.fn();
