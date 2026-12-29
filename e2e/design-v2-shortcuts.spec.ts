@@ -5,13 +5,19 @@ import { test, expect, type Page } from '@playwright/test';
  * tests stand in for. Only keys that behave the same on every platform are
  * pressed inside the editor (on a Mac, Option+arrows move by word there).
  */
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({
+  storageState: {
+    cookies: [],
+    origins: [
+      { origin: 'http://localhost:5173', localStorage: [{ name: 'designV2NoticeSeen', value: 'true' }] },
+    ],
+  },
+});
 
 const currentStep = (page: Page) => page.locator('.nd-stepper-cards [aria-current="step"]');
 
 const openTextStep = async (page: Page) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Got it' }).click();
   await page.getByRole('button', { name: /Start building/ }).click();
   await page.getByRole('button', { name: 'Start with Consulting Agreement' }).click();
 
