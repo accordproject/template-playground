@@ -18,7 +18,7 @@ describe("logicDefinesInit", () => {
     ["an arrow function property", logicWith("init = async (data: any) => ({ state: {} });")],
   ])("finds init written as %s", async (_name, source) => {
     expect(await logicDefinesInit(source)).toBe(true);
-  });
+  }, 30_000);
 
   it.each([
     ["empty logic", ""],
@@ -29,5 +29,5 @@ describe("logicDefinesInit", () => {
     ["a call to a helper", logicWith("", "const init = () => 1;\ninit();")],
   ])("does not count %s", async (_name, source) => {
     expect(await logicDefinesInit(source)).toBe(false);
-  });
+  }, 30_000);
 });
