@@ -214,26 +214,6 @@ tour.addStep({
 });
 
 tour.addStep({
-  id: "ai-assistant",
-  text: "Use the AI Assistant to get help with creating and editing your templates. The AI can provide suggestions and guidance for your template development.",
-  attachTo: {
-    element: ".tour-ai-assistant",
-    on: "left",
-  },
-  buttons: [
-    {
-      text: "Skip",
-      action: () => void tour.cancel(),
-      classes: "shepherd-button-secondary",
-    },
-    {
-      text: "Next",
-      action: () => tour.next(),
-    },
-  ],
-});
-
-tour.addStep({
   id: "concerto-model",
   text: "This is the Concerto Model editor. Define the data model for your template including types, concepts, and business logic here.",
   attachTo: {

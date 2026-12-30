@@ -9,11 +9,9 @@ vi.mock("../../store/store", () => ({
         isEditorsVisible: true,
         isPreviewVisible: true,
         isProblemPanelVisible: false,
-        isAIChatOpen: false,
         setEditorsVisible: vi.fn(),
         setPreviewVisible: vi.fn(),
         setProblemPanelVisible: vi.fn(),
-        setAIChatOpen: vi.fn(),
         setSettingsOpen: vi.fn(),
         generateShareableLink: vi.fn(() => "https://example.com"),
     }),
@@ -45,7 +43,6 @@ describe("PlaygroundSidebar", () => {
         expect(screen.getByRole("button", { name: /Editor/i })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Preview/i })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Problems/i })).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: /AI Assistant/i })).toBeInTheDocument();
     });
 
     it("renders all bottom navigation items", () => {

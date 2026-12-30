@@ -84,24 +84,52 @@ describe('useAppStore - compileLogic', () => {
     expect(state.isCompiling).toBe(false);
     expect(state.isProblemPanelVisible).toBe(true);
 
-    // The prepended text is `\n${contextStr}          ` — the declarations
-    // block is not currently included. Offset is: 1 (leading newline) + 2
-    // (newlines inside contextStr's "line 1\nline 2\nline 3") = 3 newlines.
-    // Line 10 (0-indexed) - 3 offset = 7 (0-indexed). Mapped to 1-indexed = 8.
-    // Line 15 (0-indexed) - 3 offset = 12 (0-indexed). Mapped to 1-indexed = 13.
+    // The prepended text is `\n${contextStr}\n`, matching Template Engine's
+    // `\n${this.context}\n${typescript}\n` wrapper. Offset is: 1 (leading
+    // newline) + 2 (newlines inside contextStr's "line 1\nline 2\nline 3")
+    // + 1 (newline between contextStr and user code) = 4 newlines.
+    // Line 10 (0-indexed) - 4 offset = 6 (0-indexed). Mapped to 1-indexed = 7.
+    // Line 15 (0-indexed) - 4 offset = 11 (0-indexed). Mapped to 1-indexed = 12.
     expect(state.compilationErrors).toHaveLength(2);
     expect(state.compilationErrors[0]).toEqual({
       message: 'Error 1',
-      line: 8,
+      line: 7,
       column: 11,
       length: 4,
     });
     expect(state.compilationErrors[1]).toEqual({
       message: 'Error 2',
-      line: 13,
+      line: 12,
       column: 6,
       length: 8,
     });
+  });
+
+  it('maps a compilation error on the first user line to line 1', async () => {
+    vi.mocked(TemplateArchiveProcessor).mockImplementationOnce((() => ({
+      compileLogic: vi.fn().mockResolvedValue({
+        'logic/logic.ts': {
+          errors: [
+            { code: 2322, renderedMessage: 'First line error', line: 4, character: 0, length: 5 },
+          ],
+        },
+      }),
+    })) as unknown as (t: Template) => Processor);
+
+    useAppStore.setState({
+      buildTemplateFromMemory: vi.fn().mockResolvedValue(mockTemplateObject),
+    });
+
+    await useAppStore.getState().compileLogic();
+
+    expect(useAppStore.getState().compilationErrors).toEqual([
+      {
+        message: 'First line error',
+        line: 1,
+        column: 1,
+        length: 5,
+      },
+    ]);
   });
 
   it('records the model.cto it compiled against, so a later model edit makes the logic stale', async () => {

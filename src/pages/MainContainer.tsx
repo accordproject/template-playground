@@ -4,7 +4,6 @@ import TemplateModel from "../editors/editorsContainer/TemplateModel";
 import TemplateMarkdown from "../editors/editorsContainer/TemplateMarkdown";
 import LogicEditor from "../editors/LogicEditor";
 import useAppStore from "../store/store";
-import { AIChatPanel } from "../components/AIChatPanel";
 import ProblemPanel from "../components/ProblemPanel";
 import SandboxFrame from "../components/SandboxFrame";
 import ContractRunnerPanel from "../components/ContractRunnerPanel";
@@ -77,7 +76,6 @@ const MainContainer = () => {
     }
   };
 
-  const isAIChatOpen = useAppStore((s) => s.isAIChatOpen);
   const isEditorsVisible = useAppStore((s) => s.isEditorsVisible);
   const isPreviewVisible = useAppStore((s) => s.isPreviewVisible);
   const isProblemPanelVisible = useAppStore((s) => s.isProblemPanelVisible);
@@ -109,7 +107,7 @@ const MainContainer = () => {
 
   const activeLogicWorkspace = isLogicPanelVisible;
   const activeRunnerWorkspace = isContractRunnerVisible;
-  const horizontalPanelKey = `${String(isEditorsVisible)}-${String(activeLogicWorkspace)}-${String(activeRunnerWorkspace)}-${String(isPreviewVisible)}-${String(isAIChatOpen)}`;
+  const horizontalPanelKey = `${String(isEditorsVisible)}-${String(activeLogicWorkspace)}-${String(activeRunnerWorkspace)}-${String(isPreviewVisible)}`;
 
   // Create distinct preview background for better visual separation
   const previewBackgroundColor = backgroundColor === '#ffffff'
@@ -249,7 +247,7 @@ const MainContainer = () => {
               </div>
             </Panel>
         )}
-        {isEditorsVisible && ( activeLogicWorkspace || activeRunnerWorkspace || isPreviewVisible || isAIChatOpen) && (
+        {isEditorsVisible && (activeLogicWorkspace || activeRunnerWorkspace || isPreviewVisible) && (
             <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
         )}
         {activeLogicWorkspace && (
@@ -268,7 +266,7 @@ const MainContainer = () => {
               </div>
             </Panel>
         )}
-        {activeLogicWorkspace && (activeRunnerWorkspace || isPreviewVisible || isAIChatOpen) && (
+        {activeLogicWorkspace && (activeRunnerWorkspace || isPreviewVisible) && (
             <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
         )}
         {activeRunnerWorkspace && (
@@ -276,7 +274,7 @@ const MainContainer = () => {
               <ContractRunnerPanel />
             </Panel>
         )}
-        {activeRunnerWorkspace && (isPreviewVisible || isAIChatOpen) && (
+        {activeRunnerWorkspace && isPreviewVisible && (
             <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
         )}
         {isPreviewVisible && (
@@ -303,14 +301,6 @@ const MainContainer = () => {
                   </div>
                 </div>
               </div>
-            </Panel>
-        )}
-        {isPreviewVisible && isAIChatOpen && (
-            <PanelResizeHandle className="main-container-panel-resize-handle-horizontal" />
-        )}
-        {isAIChatOpen && (
-            <Panel id="panel-ai-chat" order={4} defaultSize={30} minSize={20}>
-              <AIChatPanel />
             </Panel>
         )}
       </PanelGroup>

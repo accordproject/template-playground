@@ -37,10 +37,6 @@ vi.mock('antd', async (importOriginal) => {
   return { ...actual, ConfigProvider: RecordingConfigProvider };
 });
 
-vi.mock('../../../ai-assistant/autocompletion', () => ({
-  registerAutocompletion: vi.fn(),
-}));
-
 vi.mock('@monaco-editor/react', () => ({
   useMonaco: () => null,
   Editor: ({

@@ -13,6 +13,8 @@ import { ViewSwitch } from "./views";
 import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } from "./usePickTemplate";
 import { ensureLogicCompiles, usePendingLogic } from "./useCompileOnArrival";
 import { FOOTER } from "./constants";
+import { useWebMcpTools } from "../../webmcp";
+import AgentChangeNotice from "./AgentChangeNotice";
 import { FIRST_STEP, STEPS, STEP_ID, type DesignV2View } from "../../types/designV2.types";
 import "./DesignV2Layout.css";
 
@@ -48,6 +50,9 @@ import "./DesignV2Layout.css";
  * A template without logic has nothing to simulate: Next and Back pass over
  * Simulate, and the stepper shows it greyed out.
  * Deploy is still a placeholder.
+ * In browsers with WebMCP, the user's agent can read and change the draft
+ * through the tools in src/webmcp while this layout is mounted; a change it
+ * applies shows AgentChangeNotice, with Undo.
  * Rendered from App.tsx when the "Enable Design v2" (isDesignV2Enabled) feature flag is on.
  */
 const DesignV2Layout = () => {
@@ -59,6 +64,7 @@ const DesignV2Layout = () => {
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
   const pick = usePickTemplate();
+  useWebMcpTools();
 
   /**
    * "Start building": enter the flow on a template — the first card unless
@@ -146,6 +152,7 @@ const DesignV2Layout = () => {
       <Rail />
       <div className="nd-main">
         <DesignV2Notice />
+        <AgentChangeNotice />
         <Header view={view} onNavigate={navigate} isSkipped={isSkipped} />
         <div className="nd-body">
           <div className="nd-body-content">

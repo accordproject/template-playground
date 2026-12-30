@@ -7,6 +7,8 @@ import {
   isRebuildSandboxReady,
   pendingRebuildCount,
   rebuildInSandbox,
+  RebuildRenderError,
+  RebuildSupersededError,
   resetRebuildSandboxForTests,
   restartRebuildSandbox,
   templateMayRunCode,
@@ -132,6 +134,19 @@ describe("rebuildSandbox bridge", () => {
       const error = { code: "E1", renderedMessage: "bad template", errors: ["x"] };
       fromWorker({ type: REBUILD_RESULT, requestId: 1, success: false, error });
       await expect(promise).rejects.toEqual(error);
+    });
+
+    it("hands an isolated render the error with the step that failed, and keeps only a known step", async () => {
+      readySandbox();
+      const staged = rebuildInSandbox(PLAIN, "m", "{}", { isolated: true });
+      const unknown = rebuildInSandbox(PLAIN, "m", "{}", { isolated: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      fromWorker({ type: REBUILD_RESULT, requestId: 1, success: false, error: "t: bad type", errorStage: "data" });
+      fromWorker({ type: REBUILD_RESULT, requestId: 2, success: false, error: "odd", errorStage: "nope" });
+      await expect(staged).rejects.toEqual(new RebuildRenderError("t: bad type", "data"));
+      await expect(staged).rejects.toMatchObject({ serialized: "t: bad type", stage: "data" });
+      await expect(unknown).rejects.toMatchObject({ serialized: "odd", stage: undefined });
     });
 
     it("ignores results for unknown or already settled requests", async () => {
@@ -266,6 +281,88 @@ describe("rebuildSandbox bridge", () => {
       }
       expect(postedTypes(postMessage)).not.toContain(REBUILD_RESTART);
       expect(currentRebuildWorkerGeneration()).toBe(0);
+    });
+  });
+
+  describe("isolated renders", () => {
+    /** Lets the awaits inside rebuildInSandbox run. */
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it("waits for the user's render instead of handing it an isolated result", async () => {
+      const { postMessage } = readySandbox();
+      const user = rebuildInSandbox(PLAIN, "m", "{}");
+      await flush();
+
+      const isolated = rebuildInSandbox(WITH_CODE, "m", "{}", { isolated: true });
+      await flush();
+      // Nothing replaced the worker, so the user's render is still its own.
+      expect(postedTypes(postMessage)).toEqual([REBUILD_REQUEST]);
+
+      result(1, "user's draft");
+      await expect(user).resolves.toBe("user's draft");
+      await flush();
+      expect(postedTypes(postMessage)).toEqual([REBUILD_REQUEST, REBUILD_REQUEST]);
+
+      result(2, "agent's draft");
+      await expect(isolated).resolves.toBe("agent's draft");
+    });
+
+    it("shares the warm worker when neither render runs code", async () => {
+      const { postMessage } = readySandbox();
+      const user = rebuildInSandbox(PLAIN, "m", "{}");
+      const isolated = rebuildInSandbox(PLAIN, "m", "{}", { isolated: true });
+      await flush();
+      expect(postedTypes(postMessage)).toEqual([REBUILD_REQUEST, REBUILD_REQUEST]);
+
+      result(2, "agent's draft");
+      result(1, "user's draft");
+      await expect(isolated).resolves.toBe("agent's draft");
+      await expect(user).resolves.toBe("user's draft");
+    });
+
+    it("rejects, instead of adopting it, when a user's render replaces its worker", async () => {
+      const { postMessage } = readySandbox();
+      const isolated = rebuildInSandbox(PLAIN, "m", "{}", { isolated: true });
+      const superseded = expect(isolated).rejects.toBeInstanceOf(RebuildSupersededError);
+      await flush();
+
+      const user = rebuildInSandbox(WITH_CODE, "m", "{}");
+      await flush();
+      expect(postedTypes(postMessage)).toEqual([REBUILD_REQUEST, REBUILD_RESTART, REBUILD_REQUEST]);
+      await superseded;
+
+      result(2, "user's draft");
+      await expect(user).resolves.toBe("user's draft");
+    });
+
+    it("waits on a worker that ran code until that render is done", async () => {
+      const { postMessage } = readySandbox();
+      const user = rebuildInSandbox(WITH_CODE, "m", "{}");
+      await flush();
+
+      const isolated = rebuildInSandbox(PLAIN, "m", "{}", { isolated: true });
+      await flush();
+      expect(postedTypes(postMessage)).toEqual([REBUILD_REQUEST]);
+
+      result(1, "user's draft");
+      await expect(user).resolves.toBe("user's draft");
+      await flush();
+      // The tainted worker was replaced once it answered; the isolated render runs on the clean one.
+      expect(postedTypes(postMessage)).toEqual([REBUILD_REQUEST, REBUILD_RESTART, REBUILD_REQUEST]);
+      result(2, "agent's draft");
+      await expect(isolated).resolves.toBe("agent's draft");
+    });
+
+    it("stops waiting when the sandbox is unmounted", async () => {
+      readySandbox();
+      const user = rebuildInSandbox(PLAIN, "m", "{}");
+      await flush();
+      const isolated = rebuildInSandbox(WITH_CODE, "m", "{}", { isolated: true });
+      await flush();
+
+      detachRebuildSandbox();
+      await expect(user).rejects.toThrow("unmounted");
+      await expect(isolated).rejects.toThrow("not available");
     });
   });
 
