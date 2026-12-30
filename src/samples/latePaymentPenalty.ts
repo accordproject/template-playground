@@ -106,6 +106,21 @@ class LatePaymentLogic extends TemplateLogic<any> {
     };
   }
 
+  // Converts a Duration to milliseconds, so durations in any unit can be compared
+  private toMs(duration: { amount: number; unit: string }): number {
+    const msPerUnit: Record<string, number> = {
+      seconds: 1000,
+      minutes: 60 * 1000,
+      hours: 60 * 60 * 1000,
+      days: 24 * 60 * 60 * 1000,
+      weeks: 7 * 24 * 60 * 60 * 1000
+    };
+    if (!(duration.unit in msPerUnit)) {
+      throw new Error('Unsupported duration unit: ' + duration.unit);
+    }
+    return duration.amount * msPerUnit[duration.unit];
+  }
+
   // Called for each request — calculates penalty based on days overdue
   async trigger(data: any, request: any, state: any) {
     const currentCount = (state?.count ?? 0) as number;
@@ -152,8 +167,9 @@ class LatePaymentLogic extends TemplateLogic<any> {
       daysOverdue = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     }
 
-    // Calculate penalty periods (each period = penaltyDuration amount in days)
-    const penaltyPeriods = Math.floor(daysOverdue / data.penaltyDuration.amount);
+    // The delay is counted in whole days; only full penalty periods are charged
+    const overdueMs = this.toMs({ amount: daysOverdue, unit: 'days' });
+    const penaltyPeriods = Math.floor(overdueMs / this.toMs(data.penaltyDuration));
     let penalty = penaltyPeriods * (data.penaltyPercentage / 100) * request.invoiceValue;
 
     // The total amount of penalty shall not exceed capPercentage
@@ -163,7 +179,7 @@ class LatePaymentLogic extends TemplateLogic<any> {
     }
 
     // Terminate condition
-    const sellerMayTerminate = daysOverdue > data.termination.amount;
+    const sellerMayTerminate = overdueMs > this.toMs(data.termination);
 
     /*
      * An Obligation is identified and references its governing contract and
