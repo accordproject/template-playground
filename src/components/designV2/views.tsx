@@ -68,7 +68,7 @@ export const WelcomeView = ({ onStart }: WelcomeViewProps) => {
             {WELCOME.ideNoteLink}
           </a>
           {" · "}
-          <button type="button" className="nd-hero-note-button" onClick={() => setAiAgentPanelOpen(true)}>
+          <button type="button" className="nd-hero-note-button" onClick={() => setAiAgentPanelOpen(true, "hero")}>
             {WELCOME.ideNoteAgentPanel}
           </button>
           {" · "}

@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { Button } from "antd";
 import "@testing-library/jest-dom";
 import AiAgentPanel from "../../../components/designV2/AiAgentPanel";
 import { WelcomeView } from "../../../components/designV2/views";
@@ -22,7 +24,7 @@ describe("AiAgentPanel", () => {
   afterEach(() => {
     Reflect.deleteProperty(navigator, "clipboard");
     Reflect.deleteProperty(document, "modelContext");
-    useDesignV2Store.setState({ view: "welcome", aiAgentPanelOpen: false });
+    useDesignV2Store.setState({ view: "welcome", aiAgentPanelOpen: false, aiAgentPanelOpener: null });
   });
 
   it("is not shown when closed", () => {
@@ -127,20 +129,46 @@ describe("AiAgentPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /close/i }));
     expect(useDesignV2Store.getState().aiAgentPanelOpen).toBe(false);
   });
+
+  it("returns focus to the Help button after closing when opened from Help", async () => {
+    useDesignV2Store.setState({ aiAgentPanelOpen: true, aiAgentPanelOpener: "help" });
+    const Wrapper = () => {
+      const helpButtonRef = useRef<HTMLElement>(null);
+      return (
+        <>
+          <Button ref={helpButtonRef}>Help</Button>
+          <AiAgentPanel helpButtonRef={helpButtonRef} />
+        </>
+      );
+    };
+
+    render(<Wrapper />);
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Help" })).toHaveFocus();
+    });
+    expect(useDesignV2Store.getState().aiAgentPanelOpener).toBeNull();
+  });
 });
 
 describe("WelcomeView hero note AI links", () => {
   beforeEach(() => {
-    useDesignV2Store.setState({ view: "welcome", aiAgentPanelOpen: false });
+    useDesignV2Store.setState({ view: "welcome", aiAgentPanelOpen: false, aiAgentPanelOpener: null });
   });
 
-  it("links to VS Code tutorial, Agent Skills, APAP, and opens the AI agent panel", () => {
-    render(
-      <>
-        <WelcomeView onStart={vi.fn()} />
-        <AiAgentPanel />
-      </>
-    );
+  it("links to VS Code tutorial, Agent Skills, APAP, and opens the AI agent panel", async () => {
+    const Wrapper = () => {
+      const helpButtonRef = useRef<HTMLElement>(null);
+      return (
+        <>
+          <Button ref={helpButtonRef}>Help</Button>
+          <WelcomeView onStart={vi.fn()} />
+          <AiAgentPanel helpButtonRef={helpButtonRef} />
+        </>
+      );
+    };
+    render(<Wrapper />);
 
     const vscodeLink = screen.getByRole("link", { name: WELCOME.ideNoteLink });
     expect(vscodeLink).toHaveAttribute("href", URLS.vscodeTutorial);
@@ -157,9 +185,17 @@ describe("WelcomeView hero note AI links", () => {
     expect(apapLink).toHaveAttribute("target", "_blank");
     expect(apapLink).toHaveAttribute("rel", "noopener noreferrer");
 
+    const heroButton = screen.getByRole("button", { name: WELCOME.ideNoteAgentPanel });
     expect(screen.queryByRole("dialog", { name: AI_AGENT_PANEL.title })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: WELCOME.ideNoteAgentPanel }));
+    fireEvent.click(heroButton);
     expect(useDesignV2Store.getState().aiAgentPanelOpen).toBe(true);
+    expect(useDesignV2Store.getState().aiAgentPanelOpener).toBe("hero");
     expect(screen.getByRole("dialog", { name: AI_AGENT_PANEL.title })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+    await waitFor(() => {
+      expect(useDesignV2Store.getState().aiAgentPanelOpener).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: "Help" })).not.toHaveFocus();
   });
 });

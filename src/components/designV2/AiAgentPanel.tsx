@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Button, Divider, Modal, Space, Typography, message } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
 import useDesignV2Store from "../../store/designV2Store";
@@ -32,12 +33,28 @@ const externalLink = (label: string, href: string) => (
  * 3. Teach your agent Accord Project (skills repo and copyable install command)
  * 4. In production (APAP repo and MCP server docs)
  */
-const AiAgentPanel = () => {
+interface AiAgentPanelProps {
+  /** Help trigger button; receives focus after closing when opened from the Help menu. */
+  helpButtonRef?: RefObject<HTMLElement>;
+}
+
+const AiAgentPanel = ({ helpButtonRef }: AiAgentPanelProps) => {
   const open = useDesignV2Store((s) => s.aiAgentPanelOpen);
   const setOpen = useDesignV2Store((s) => s.setAiAgentPanelOpen);
   const view = useDesignV2Store((s) => s.view);
   const [messageApi, messageContext] = message.useMessage();
   const showInThisTab = view !== "welcome" && canCopyAgentPrompt();
+
+  const handleAfterClose = () => {
+    const { aiAgentPanelOpen, aiAgentPanelOpener } = useDesignV2Store.getState();
+    if (aiAgentPanelOpen) return;
+    if (aiAgentPanelOpener === "help") {
+      helpButtonRef?.current?.focus();
+    }
+    if (aiAgentPanelOpener !== null) {
+      setOpen(false, null);
+    }
+  };
 
   return (
     <>
@@ -46,6 +63,7 @@ const AiAgentPanel = () => {
         open={open}
         title={AI_AGENT_PANEL.title}
         onCancel={() => setOpen(false)}
+        afterClose={handleAfterClose}
         footer={null}
         width={560}
         destroyOnClose

@@ -13,7 +13,7 @@ describe("Design v2 Header", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.setState({ sampleName: "Employment Offer" });
-    useDesignV2Store.setState({ selectedTemplate: null, aiAgentPanelOpen: false });
+    useDesignV2Store.setState({ selectedTemplate: null, aiAgentPanelOpen: false, aiAgentPanelOpener: null });
   });
 
   it("wires the 'docs ↗' button as an external link to template docs", () => {
@@ -126,6 +126,7 @@ describe("Design v2 Header", () => {
       expect(item()).toBeInTheDocument();
       fireEvent.click(item()!);
       expect(useDesignV2Store.getState().aiAgentPanelOpen).toBe(true);
+      expect(useDesignV2Store.getState().aiAgentPanelOpener).toBe("help");
     });
 
     it("is shown on the welcome screen and opens the panel", async () => {
@@ -133,6 +134,7 @@ describe("Design v2 Header", () => {
       expect(item()).toBeInTheDocument();
       fireEvent.click(item()!);
       expect(useDesignV2Store.getState().aiAgentPanelOpen).toBe(true);
+      expect(useDesignV2Store.getState().aiAgentPanelOpener).toBe("help");
     });
   });
 });

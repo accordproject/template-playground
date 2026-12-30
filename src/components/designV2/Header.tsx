@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Button, Dropdown, type MenuProps } from "antd";
 import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFilled, RobotOutlined } from "@ant-design/icons";
 import useAppStore from "../../store/store";
@@ -48,6 +49,8 @@ interface HeaderProps {
   onNavigate: (view: DesignV2View) => void;
   /** Steps the flow passes over; shown greyed out and not clickable. */
   isSkipped?: (view: DesignV2View) => boolean;
+  /** Ref forwarded to the Help button so AiAgentPanel can return focus after closing. */
+  helpButtonRef?: RefObject<HTMLElement>;
 }
 
 /**
@@ -58,12 +61,12 @@ interface HeaderProps {
  * The Write | Preview switch is not here: it sits on the Text and Data
  * steps, where the preview matters (see PreviewToggle.tsx).
  */
-const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
+const Header = ({ view, onNavigate, isSkipped = () => false, helpButtonRef }: HeaderProps) => {
   const showChrome = view !== "welcome";
   const sampleName = useAppStore((s) => s.sampleName);
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
   const setAiAgentPanelOpen = useDesignV2Store((s) => s.setAiAgentPanelOpen);
-  const helpMenuItems = buildHelpMenu(() => setAiAgentPanelOpen(true));
+  const helpMenuItems = buildHelpMenu(() => setAiAgentPanelOpen(true, "help"));
 
   const currentIndex = STEPS.findIndex((step) => step.id === view);
   const currentStep = currentIndex >= 0 ? STEPS[currentIndex] : undefined;
@@ -113,7 +116,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
             trigger={["click"]}
             placement="bottomRight"
           >
-            <Button type="text" size="small" aria-label={HEADER.helpMenuLabel}>
+            <Button ref={helpButtonRef} type="text" size="small" aria-label={HEADER.helpMenuLabel}>
               {HEADER.help} <CaretDownFilled className="nd-help-caret" />
             </Button>
           </Dropdown>
