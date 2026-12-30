@@ -161,14 +161,16 @@ class LatePaymentLogic extends TemplateLogic<any> {
     // Use request timestamp for evaluation if available, else current date
     const evaluationDate = request.$timestamp ? new Date(request.$timestamp) : new Date();
 
-    let daysOverdue = 0;
+    let delayMs = 0;
     if (evaluationDate > agreedPaymentDate) {
-      const diffTime = Math.abs(evaluationDate.getTime() - agreedPaymentDate.getTime());
-      daysOverdue = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      delayMs = evaluationDate.getTime() - agreedPaymentDate.getTime();
     }
 
-    // The delay is counted in whole days; only full penalty periods are charged
-    const overdueMs = this.toMs({ amount: daysOverdue, unit: 'days' });
+    // A fraction of the contract's fractionalPart counts as a full one
+    const fractionMs = this.toMs({ amount: 1, unit: data.fractionalPart });
+    const overdueMs = Math.ceil(delayMs / fractionMs) * fractionMs;
+
+    // Only full penalty periods are charged
     const penaltyPeriods = Math.floor(overdueMs / this.toMs(data.penaltyDuration));
     let penalty = penaltyPeriods * (data.penaltyPercentage / 100) * request.invoiceValue;
 

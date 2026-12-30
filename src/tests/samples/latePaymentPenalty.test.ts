@@ -12,7 +12,8 @@ type LogicInstance = {
   ) => Promise<{ result: { penalty: number; sellerMayTerminate: boolean } }>;
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 describe('Late Payment Penalty sample logic', () => {
   let logic: LogicInstance;
@@ -34,17 +35,23 @@ describe('Late Payment Penalty sample logic', () => {
     logic = new LogicClass();
   }, 60000);
 
-  // Sends one request on a new contract, made the given number of days after payment was due.
-  const trigger = async (penaltyDuration: Duration, termination: Duration, daysLate: number) => {
+  // Sends one request on a new contract, made the given time after payment was due.
+  const trigger = async (
+    penaltyDuration: Duration,
+    termination: Duration,
+    delayMs: number,
+    fractionalPart = latePayment.DATA.fractionalPart,
+  ) => {
     const data = {
       ...latePayment.DATA,
+      fractionalPart,
       penaltyDuration: { ...latePayment.DATA.penaltyDuration, ...penaltyDuration },
       termination: { ...latePayment.DATA.termination, ...termination },
     };
     const due = Date.parse(latePayment.REQUEST.agreedPayment);
     const request = {
       ...latePayment.REQUEST,
-      $timestamp: new Date(due + daysLate * DAY_MS).toISOString(),
+      $timestamp: new Date(due + delayMs).toISOString(),
     };
     const { state } = await logic.init(data);
     const { result } = await logic.trigger(data, request, state);
@@ -68,16 +75,39 @@ describe('Late Payment Penalty sample logic', () => {
       const result = await trigger(
         { amount: every[0], unit: every[1] },
         { amount: after[0], unit: after[1] },
-        daysLate,
+        daysLate * DAY_MS,
       );
       expect(result.penalty).toBeCloseTo(penalty);
       expect(result.sellerMayTerminate).toBe(terminate);
     },
   );
 
-  it('rejects a duration unit it cannot convert', async () => {
+  // Clause 1: any fractional part of a {{fractionalPart}} counts as a full one.
+  it.each([
+    { fractionalPart: 'hours', hoursLate: 1, penalty: 0, terminate: false },
+    { fractionalPart: 'hours', hoursLate: 1.5, penalty: 105, terminate: true },
+    { fractionalPart: 'hours', hoursLate: 2.5, penalty: 105, terminate: true },
+    { fractionalPart: 'days', hoursLate: 1, penalty: 550, terminate: true },
+  ])(
+    '2 hour periods, terminate after 1 hour, $hoursLate hours late, counted in $fractionalPart',
+    async ({ fractionalPart, hoursLate, penalty, terminate }) => {
+      const result = await trigger(
+        { amount: 2, unit: 'hours' },
+        { amount: 1, unit: 'hours' },
+        hoursLate * HOUR_MS,
+        fractionalPart,
+      );
+      expect(result.penalty).toBeCloseTo(penalty);
+      expect(result.sellerMayTerminate).toBe(terminate);
+    },
+  );
+
+  it.each([
+    { penaltyUnit: 'months', fractionalPart: 'days', unknown: 'months' },
+    { penaltyUnit: 'days', fractionalPart: 'day', unknown: 'day' },
+  ])('rejects the unknown unit $unknown', async ({ penaltyUnit, fractionalPart, unknown }) => {
     await expect(
-      trigger({ amount: 1, unit: 'months' }, { amount: 15, unit: 'days' }, 4),
-    ).rejects.toThrow('Unsupported duration unit: months');
+      trigger({ amount: 1, unit: penaltyUnit }, { amount: 15, unit: 'days' }, DAY_MS, fractionalPart),
+    ).rejects.toThrow(`Unsupported duration unit: ${unknown}`);
   });
 });
