@@ -79,6 +79,18 @@ describe("saveToFolder", () => {
     expect(parent.tree.get(`${first}/package.json`)).not.toBe(parent.tree.get(`${second}/package.json`));
   });
 
+  it("serializes concurrent exports when Web Locks are unavailable", async () => {
+    vi.stubGlobal("navigator", {});
+    const parent = memoryFolder("Docs");
+    const [first, second] = await Promise.all([
+      writeTemplateFiles(files({ "package.json": "first" }), parent, "same-name"),
+      writeTemplateFiles(files({ "package.json": "second" }), parent, "same-name"),
+    ]);
+
+    expect(new Set([first, second]).size).toBe(2);
+    expect(parent.tree.get(`${first}/package.json`)).not.toBe(parent.tree.get(`${second}/package.json`));
+  });
+
   it("skips a name a file already has, but reports a permission error rather than trying every name", async () => {
     const failing = (name: string): DirectoryHandle => ({
       ...memoryFolder("Docs"),

@@ -37,6 +37,22 @@ export const pickFolder = (): Promise<DirectoryHandle> => {
  */
 const MAX_COPIES = 99;
 
+// Web Locks are not available in every browser or test environment. Keep a
+// per-tab queue as a fallback so concurrent exports still claim distinct names.
+let fallbackFolderLock = Promise.resolve();
+
+const withFallbackFolderLock = async <T>(callback: () => Promise<T>): Promise<T> => {
+  const previous = fallbackFolderLock;
+  let release!: () => void;
+  fallbackFolderLock = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    return await callback();
+  } finally {
+    release();
+  }
+};
+
 export const freshFolderName = async (parent: DirectoryHandle, name: string): Promise<string> => {
   const exists = async (candidate: string) => {
     try {
@@ -65,7 +81,10 @@ export const freshFolderName = async (parent: DirectoryHandle, name: string): Pr
  */
 const createFreshFolder = async (parent: DirectoryHandle, name: string): Promise<DirectoryHandle> => {
   const create = async () => parent.getDirectoryHandle(await freshFolderName(parent, name), { create: true });
-  return navigator.locks.request("accord-template-folder-export", create);
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  return locks?.request
+    ? locks.request("accord-template-folder-export", create)
+    : withFallbackFolderLock(create);
 };
 
 /**
