@@ -133,6 +133,42 @@ Errors are reduced to plain data in the worker (`serializeRebuildError`) in the 
 - **One worker per template that runs code**: formula code runs in the worker's global scope and could tamper with it, for example by replacing its message handler to fake every later preview. So a render whose template may run code (it contains a formula `{{% ... %}}` or a `condition=` attribute, the only two constructs the engine executes; `templateMayRunCode()` matches them loosely) gets a worker that has never run code, runs alone on it, and that worker is replaced as soon as it answers. The replacement starts loading straight away, so the next render usually does not wait. Templates without code keep sharing the warm worker. A render that is still waiting when a newer one needs a fresh worker settles with the newer render's outcome.
 - **Heartbeat kill-switch**: rendering has no fixed time limit, because the first render downloads the TypeScript `lib.*.d.ts` files and can take a long time on a slow network. Instead, while a render is in progress `rebuildInSandbox()` pings the worker every 2 s. A worker waiting on the network still answers; one stuck in a formula that never returns cannot. If a ping to a worker that has finished loading its bundle (it announces this with `rebuild-worker-ready`) stays unanswered for 30 s, the render fails with a clear message and the frame terminates and respawns the worker. The stall is measured from the unanswered ping rather than from the last reply, so background tabs, where browsers throttle timers to about once a minute, do not trigger it. Before the worker is loaded, `importScripts()` blocks it by design, so it is not held to the heartbeat. A 5-minute ceiling per render catches anything else (a bundle that never loads, a worker that answers pings but never the request). On the main thread such a formula would have frozen the page; here only the preview fails.
 
+## WebMCP Tools
+
+With Design V2 on, the playground exposes the open draft to the user's own browser agent through [WebMCP](https://webmachinelearning.github.io/webmcp/) (RFC #1108, option D). The tools live in `src/webmcp/` and are registered while `DesignV2Layout` is mounted.
+
+- **Who can use them**: only browsers that expose WebMCP. Today that means Chrome with `chrome://flags/#enable-webmcp-testing` turned on, or a site enrolled in the WebMCP origin trial. The live playground sends no origin-trial token, so visitors without the flag see no tools and no change; whether to request a token is a maintainer decision.
+- **Which API**: `src/webmcp/modelContext.ts` is the only file that touches the browser API. It registers on `window.toolManager` (the spec since webmachinelearning/webmcp#416, with the metadata under `naturalLanguageProperties`) when the browser has it, and otherwise on `document.modelContext`, which is what Chrome 159 ships.
+- **Untrusted content**: a shared link can put any text into the draft, so `playground_get_draft`, `playground_check_draft` and `playground_apply_draft` carry `untrustedContentHint` and their descriptions tell the agent to treat the fields as data.
+- **Writes**: `playground_apply_draft` takes the `revision` that `playground_get_draft` returned and refuses with `DRAFT_CHANGED` if the user has edited the draft since, so an agent never overwrites an edit it has not seen. A call that is cancelled, or still in flight when the user switches to classic, commits nothing. Each applied change shows `AgentChangeNotice`, whose Undo reverts every change the agent made since the user last touched the draft. Render errors are classified by the step of the render that failed: the rendering worker tags each failure with `model`, `text`, `data` or `formula` (`generateCiceroMark` validates the data as its own step), using `instanceof` and fixed messages, never class names, which the production build minifies. `classifyRenderError` in `src/webmcp/draftWrites.ts` maps the step to an error code. Revisions carry an id of the page load, so one read before a reload is never accepted after it.
+
+### Using the tools
+
+1. Use a recent Chrome. The steps below were tested with Chrome 159. With Chrome 151, Chrome DevTools MCP lists only one of the four tools, although the page registers them all.
+2. Open `chrome://flags/#enable-webmcp-testing`, set it to **Enabled** and relaunch Chrome.
+3. Open the playground in Design V2, the default layout. The classic playground registers no tools.
+
+| Tool | What it does | What it returns |
+| --- | --- | --- |
+| `playground_get_draft` | Reads the open draft | The template's name, text, model, data, logic, request and state, the current step, the render, compile and run errors, and the `revision` to pass to `playground_apply_draft` |
+| `playground_get_guide` | Reads the authoring guide | The `AGENTS.md` the playground writes into saved templates (the folder layout and how to install the Accord Project agent skills, which teach the TemplateMark and Concerto syntax), and which draft field holds which template file |
+| `playground_check_draft` | Tries a change to the text, model or data without applying it | The agreement as Markdown, or an error with a code, the panel at fault and, when known, the line and column |
+| `playground_apply_draft` | Applies a change if it renders and the draft is still at that `revision` | The agreement as Markdown, the fields that changed and the new `revision`, or an error. The user can undo the change |
+
+**Check that it works.** In Chrome DevTools, open **Application > WebMCP**. **Available Tools** should list the four tools, and you can [run each one by hand](https://developer.chrome.com/docs/devtools/application/webmcp) there without an agent. If the list is empty, check the flag and the layout.
+
+**Connect an agent.** Any agent that can call WebMCP tools will do. One way is [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp), which gives an MCP client the tools of the pages open in the Chrome it starts. For Claude Code:
+
+```bash
+claude mcp add chrome-devtools -- npx chrome-devtools-mcp@latest --categoryExperimentalWebmcp --chromeArg=--enable-features=WebMCP
+```
+
+This starts Chrome with its own profile and turns WebMCP on, so step 2 isn't needed. Work on the template in that window: a draft open in another window isn't visible to the agent.
+
+**Example prompt:**
+
+> Open https://playground.accordproject.org and use the page's WebMCP tools. Read the guide and my draft, then add a late payment clause with a penalty percentage. Update the text, the model and the data together, check the change, and apply it once it renders.
+
 ## Shareable Links
 
 The Playground allows sharing full state via URL fragments (`#data=...`).
@@ -143,12 +179,15 @@ The Playground allows sharing full state via URL fragments (`#data=...`).
 
 The playground implements a dual-layer testing strategy:
 
-1. **Unit Tests (Vitest)**: `src/tests/logic/runtimeAdapter.test.ts`
-   - Validates the Zustand store behavior, state accumulation, event emission, and error handling.
-   
-2. **End-to-End Tests (Playwright)**: `e2e/logic-lifecycle.spec.ts`
-   - Validates the complete user workflow in a real browser.
-   - **Note**: The E2E tests intercept network requests for TypeScript declaration files (`*.d.ts`) that `@typescript/twoslash` attempts to fetch from the TypeScript CDN. The interceptor forces a `404` response, making the compiler instantly fall back to its bundled definitions and preventing test flakiness.
+1. **Unit Tests (Vitest)**: `npm run test:unit` runs every `*.test.*` and `*.spec.*` file outside `e2e/`. The logic execution workflow is covered by:
+   - `src/tests/store/compileLogic.test.ts`: compiling `logic.ts` and reporting its errors.
+   - `src/tests/store/executionEngine.test.ts`: init and trigger, the choice between the sandbox and the LLM, and error handling.
+   - `src/tests/store/executionHistory.test.ts`: the state before and after each request, and failed runs.
+   - `src/tests/components/SandboxFrame.test.tsx`: the logic sandbox iframe and the routing of its results.
+
+2. **End-to-End Tests (Playwright)**: `npm run test:e2e` runs the specs in `e2e/` against the dev server set up in the `webServer` section of `playwright.config.ts`.
+   - There is no end-to-end spec for the logic workflow yet. `e2e/rebuild-sandbox.spec.ts` covers the template rendering sandbox.
+   - The specs do not stub the TypeScript CDN. The first render downloads the `lib.*.d.ts` files, which is why `e2e/rebuild-sandbox.spec.ts` uses long timeouts.
 
 ## Key Files Reference
 

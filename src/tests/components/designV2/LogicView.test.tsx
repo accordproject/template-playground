@@ -112,6 +112,13 @@ describe('LogicView', () => {
   it('leaves existing logic alone', () => {
     render(<LogicView />);
     expect(useAppStore.getState().editorLogicTs).toBe(latePayment.LOGIC);
+    expect(screen.getByRole('button', { name: LOGIC.copy })).toBeEnabled();
+  });
+
+  it('"copy" is disabled when logic is empty', () => {
+    useAppStore.setState({ editorLogicTs: '   ' });
+    render(<LogicView />);
+    expect(screen.getByRole('button', { name: LOGIC.copy })).toBeDisabled();
   });
 
   it('says a template without logic has none, and writes nothing by itself', () => {
@@ -150,6 +157,32 @@ describe('LogicView', () => {
     expect(rail().getByText(LOGIC.help.why.note)).toBeInTheDocument();
     fireEvent.click(rail().getByRole('tab', { name: HELP_RAIL.tabHow }));
     for (const step of LOGIC.help.how) expect(rail().getByText(step)).toBeInTheDocument();
+  });
+
+  it('renders distinct chip status icon classes for todo, error, and done states', () => {
+    useAppStore.setState({
+      modelCto: helloworld.MODEL,
+      compiledLogicJs: null,
+      compilationErrors: [{ message: "Cannot find name 'foo'." }],
+    });
+    const { unmount } = render(<LogicView />);
+
+    const typesIcon = pane().getByText(LOGIC.chips.types.label).closest('li')!.querySelector('.nd-check-icon')!;
+    expect(typesIcon).toHaveClass('nd-check-icon', 'nd-check-icon-todo');
+
+    const pairErrorIcon = pane().getByText(LOGIC.chips.pair.label).closest('li')!.querySelector('.nd-check-icon')!;
+    expect(pairErrorIcon).toHaveClass('nd-check-icon', 'nd-check-icon-error');
+    unmount();
+
+    useAppStore.setState({
+      modelCto: latePayment.MODEL,
+      compiledLogicJs: 'js',
+      compilationErrors: [],
+    });
+    render(<LogicView />);
+
+    const pairDoneIcon = pane().getByText(LOGIC.chips.pair.label).closest('li')!.querySelector('.nd-check-icon')!;
+    expect(pairDoneIcon).toHaveClass('nd-check-icon', 'nd-check-icon-done');
   });
 
   describe('compiles on arrival', () => {

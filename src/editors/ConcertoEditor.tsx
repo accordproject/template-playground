@@ -3,9 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, MutableRefObject } fro
 import * as monaco from "monaco-editor";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
-import { useCodeSelection } from "../components/CodeSelectionMenu";
-import { registerAutocompletion } from "../ai-assistant/autocompletion";
 import { registerEditor, unregisterEditor } from "../utils/editorNavigation";
+import defineEditorThemes from "./editorThemes";
 
 const MonacoEditor = lazy(() =>
   import("@monaco-editor/react").then((mod) => ({ default: mod.Editor }))
@@ -45,6 +44,8 @@ const concertoTypes = [
 ];
 
 const handleEditorWillMount = (monacoInstance: typeof monaco) => {
+  defineEditorThemes(monacoInstance);
+
   monacoInstance.languages.register({
     id: "concerto",
     extensions: [".cto"],
@@ -106,10 +107,6 @@ const handleEditorWillMount = (monacoInstance: typeof monaco) => {
       ],
     },
   });
-
-  if (monacoInstance) {
-    registerAutocompletion('concerto', monacoInstance);
-  }
 };
 
 interface ConcertoEditorProps {
@@ -123,11 +120,9 @@ export default function ConcertoEditor({
   onChange,
   editorRef,
 }: ConcertoEditorProps) {
-  const { handleSelection, MenuComponent } = useCodeSelection("concerto");
   const monacoInstance = useMonaco();
-  const { error, aiConfig, showLineNumbers, backgroundColor, textColor } = useAppStore((state) => ({
+  const { error, showLineNumbers, backgroundColor, textColor } = useAppStore((state) => ({
     error: state.error,
-    aiConfig: state.aiConfig,
     showLineNumbers: state.showLineNumbers,
     backgroundColor: state.backgroundColor,
     textColor: state.textColor,
@@ -145,13 +140,6 @@ export default function ConcertoEditor({
     autoClosingBrackets: "languageDefined",
     autoSurround: "languageDefined",
     bracketPairColorization: { enabled: true },
-    inlineSuggest: {
-      enabled: aiConfig?.enableInlineSuggestions !== false,
-      mode: "prefix",
-      suppressSuggestions: false,
-      fontFamily: "inherit",
-      keepOnBlur: true,
-    },
     suggest: {
       preview: true,
       showInlineDetails: true,
@@ -161,16 +149,13 @@ export default function ConcertoEditor({
     acceptSuggestionOnCommitCharacter: false,
     acceptSuggestionOnEnter: "off",
     tabCompletion: "off",
-  }), [aiConfig?.enableInlineSuggestions, showLineNumbers]);
+  }), [showLineNumbers]);
 
   const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor) => {
     if (editorRef) {
       editorRef.current = editor;
     }
     registerEditor('concerto', editor);
-    editor.onDidChangeCursorSelection(() => {
-      handleSelection(editor);
-    });
   };
 
   useEffect(() => {
@@ -243,7 +228,6 @@ export default function ConcertoEditor({
           theme={themeName}
         />
       </Suspense>
-      {MenuComponent}
     </div>
   );
 }

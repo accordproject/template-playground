@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { act } from 'react-dom/test-utils';
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, RouterProvider, useNavigate } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import App from '../App';
 import useDesignV2Store from '../store/designV2Store';
 import { FIRST_STEP, STEP_ID } from '../types/designV2.types';
+import { loadConfigFromLocalStorage } from '../ai-assistant/configHydration';
 
 /**
  * Covers the rollout boundary in App.tsx: the "/" route renders the Design v2
@@ -34,8 +35,23 @@ vi.mock('../store/store', () => ({
   ), { getState: () => ({ error: 'Failed to load shared content' }) }),
 }));
 
+vi.mock('../ai-assistant/configHydration', () => ({
+  loadConfigFromLocalStorage: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../components/Tour', () => ({ default: { start: vi.fn().mockResolvedValue(undefined) } }));
-vi.mock('../components/Navbar', () => ({ default: () => <nav data-testid="legacy-navbar" /> }));
+vi.mock('../components/Navbar', () => {
+  const MockNavbar = () => {
+    const navigate = useNavigate();
+    return (
+      <nav data-testid="legacy-navbar">
+        <button type="button" onClick={() => navigate('/learn')}>Go Learn</button>
+        <button type="button" onClick={() => navigate('/')}>Go Home</button>
+        <button type="button" onClick={() => navigate('/?showTour=true')}>Go Tour</button>
+      </nav>
+    );
+  };
+  return { default: MockNavbar };
+});
 vi.mock('../components/PlaygroundSidebar', () => ({ default: () => <aside data-testid="legacy-sidebar" /> }));
 vi.mock('../components/Content', () => ({ default: () => <div data-testid="learn-content" /> }));
 vi.mock('../pages/MainContainer', () => ({ default: () => <div data-testid="legacy-main" /> }));
@@ -51,9 +67,9 @@ const renderAt = (path: string) =>
 
 describe('App - Design v2 feature flag routing', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     localStorage.setItem('hasVisited', 'true');
     state.isDesignV2Enabled = false;
-    state.init.mockClear();
     state.loadFromLink.mockReset().mockResolvedValue(true);
     useDesignV2Store.getState().resetFlow();
   });
@@ -168,5 +184,33 @@ describe('App - Design v2 feature flag routing', () => {
     expect(useDesignV2Store.getState().selectedTemplate).toBeNull();
     expect(state.loadFromLink).toHaveBeenCalledTimes(1);
     expect(state.init).not.toHaveBeenCalled();
+  });
+
+  it('hydrates AI config only once across route and query changes', async () => {
+    renderAt('/');
+    await screen.findByTestId('legacy-main');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Learn' }));
+    await screen.findByTestId('learn-page');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Home' }));
+    await screen.findByTestId('legacy-main');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Tour' }));
+    await screen.findByTestId('legacy-main');
+
+    expect(loadConfigFromLocalStorage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hydrate AI config on /learn until navigating to /', async () => {
+    renderAt('/learn');
+    await screen.findByTestId('learn-page');
+
+    expect(loadConfigFromLocalStorage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go Home' }));
+    await screen.findByTestId('legacy-main');
+
+    expect(loadConfigFromLocalStorage).toHaveBeenCalledTimes(1);
   });
 });

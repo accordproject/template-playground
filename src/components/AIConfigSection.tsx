@@ -30,6 +30,7 @@ import {
 } from '../utils/secureKeyStorage';
 import { fetchModels } from '../utils/fetchModels';
 import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
+import { sdkLoaders } from '../ai-assistant/sdkLoaders';
 
 const { Text } = Typography;
 
@@ -72,6 +73,10 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   // Load config on mount
   const loadConfig = useCallback(async () => {
     const savedProvider = localStorage.getItem('aiProvider');
+    if (savedProvider && !Object.prototype.hasOwnProperty.call(sdkLoaders, savedProvider)) {
+      return;
+    }
+
     const savedModel = localStorage.getItem('aiModel');
     const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
     const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
@@ -184,6 +189,9 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
   }, [capabilities]);
 
   const handleSave = async () => {
+    if (isMaxTokensInvalid) {
+      return;
+    }
     setIsEncrypting(true);
 
     localStorage.setItem('aiProvider', provider);
@@ -195,8 +203,8 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       localStorage.removeItem('aiCustomEndpoint');
     }
 
-    if (maxTokens) {
-      localStorage.setItem('aiResMaxTokens', maxTokens);
+    if (parsedMaxTokens !== undefined) {
+      localStorage.setItem('aiResMaxTokens', String(parsedMaxTokens));
     } else {
       localStorage.removeItem('aiResMaxTokens');
     }
@@ -262,8 +270,8 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       config.customEndpoint = customEndpoint;
     }
 
-    if (maxTokens) {
-      config.maxTokens = parseInt(maxTokens);
+    if (parsedMaxTokens) {
+      config.maxTokens = parsedMaxTokens;
     }
 
     if (capabilities.effort && effort) {
@@ -330,20 +338,20 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       setAIConfig(null);
     }
   };
+  const parsedMaxTokens = maxTokens.trim() ? Number(maxTokens) : undefined;
+  const isMaxTokensInvalid =
+    parsedMaxTokens !== undefined &&
+    !(Number.isInteger(parsedMaxTokens) && parsedMaxTokens >= 1 && parsedMaxTokens <= 32000);
 
   const isSaveDisabled = isEncrypting || !provider || !model ||
     (availableModels.length > 0 && !availableModels.includes(model)) ||
     (provider !== 'ollama' && !apiKey) ||
-    (provider === 'openai-compatible' && !customEndpoint);
+    (provider === 'openai-compatible' && !customEndpoint) ||
+    isMaxTokensInvalid;
 
   const providerOptions = [
-    { value: 'anthropic', label: 'Anthropic' },
-    { value: 'google', label: 'Google' },
-    { value: 'groq', label: 'Groq' },
-    { value: 'mistral', label: 'Mistral' },
     { value: 'ollama', label: 'Ollama (Local)' },
     { value: 'openai', label: 'OpenAI' },
-    { value: 'openrouter', label: 'OpenRouter' },
     { value: 'openai-compatible', label: 'OpenAI Compatible API' },
   ];
 
@@ -351,11 +359,6 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
 
   const providerHint: Record<string, React.ReactNode> = {
     openai: 'Example: gpt-5, gpt-5-mini',
-    anthropic: 'Example: claude-opus-4-1-20250805, claude-sonnet-4-5-20250929',
-    google: 'Example: gemini-3-pro, gemini-2.5-flash',
-    groq: 'Example: llama-3.3-70b-versatile, openai/gpt-oss-120b',
-    mistral: 'Example: mistral-large-latest, mistral-medium-latest',
-    openrouter: 'Example: openai/gpt-5, meta-llama/llama-3.3-70b-instruct',
     ollama: (
       <Text type="warning">
         ⚠️ For browser access, configure <code>OLLAMA_ORIGINS</code> to this site&apos;s origin
@@ -387,6 +390,11 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
               min={1}
               max={32000}
             />
+            {isMaxTokensInvalid && (
+              <Text type="danger" style={{ display: 'block', marginTop: 4 }}>
+                Max Tokens must be an integer between 1 and 32,000.
+              </Text>
+            )}
           </Form.Item>
 
           {capabilities.effort && (

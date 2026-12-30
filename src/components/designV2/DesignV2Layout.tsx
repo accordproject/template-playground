@@ -13,6 +13,8 @@ import { ViewSwitch } from "./views";
 import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } from "./usePickTemplate";
 import { ensureLogicCompiles, usePendingLogic } from "./useCompileOnArrival";
 import { FOOTER } from "./constants";
+import { useWebMcpTools } from "../../webmcp";
+import AgentChangeNotice from "./AgentChangeNotice";
 import { FIRST_STEP, STEPS, STEP_ID, type DesignV2View } from "../../types/designV2.types";
 import "./DesignV2Layout.css";
 
@@ -48,6 +50,9 @@ import "./DesignV2Layout.css";
  * A template without logic has nothing to simulate: Next and Back pass over
  * Simulate, and the stepper shows it greyed out.
  * Deploy is still a placeholder.
+ * In browsers with WebMCP, the user's agent can read and change the draft
+ * through the tools in src/webmcp while this layout is mounted; a change it
+ * applies shows AgentChangeNotice, with Undo.
  * Rendered from App.tsx when the "Enable Design v2" (isDesignV2Enabled) feature flag is on.
  */
 const DesignV2Layout = ({ linkStatus, linkError }: { linkStatus?: "loaded" | "failed"; linkError?: string }) => {
@@ -60,6 +65,7 @@ const DesignV2Layout = ({ linkStatus, linkError }: { linkStatus?: "loaded" | "fa
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
   const pick = usePickTemplate();
+  useWebMcpTools();
 
   useEffect(() => {
     // App routes each link load once; remounting must not replay that navigation.
@@ -73,9 +79,15 @@ const DesignV2Layout = ({ linkStatus, linkError }: { linkStatus?: "loaded" | "fa
    * kept rather than replaced.
    */
   const handleStart = () => {
-    if (!selectedTemplate) {
-      const app = useAppStore.getState();
-      if (hasWorkInProgress(app)) selectTemplate(cardNameFor(app.sampleName));
+    const app = useAppStore.getState();
+    const currentTemplate = cardNameFor(app.sampleName);
+    if (selectedTemplate && selectedTemplate !== currentTemplate) {
+      // The classic playground can load a different sample while this layout
+      // is hidden. Keep the current work, but update the gallery selection to
+      // match the sample that is actually in the app store.
+      selectTemplate(currentTemplate);
+    } else if (!selectedTemplate) {
+      if (hasWorkInProgress(app)) selectTemplate(currentTemplate);
       else pick(DEFAULT_TEMPLATE);
     }
     start();
@@ -143,6 +155,7 @@ const DesignV2Layout = ({ linkStatus, linkError }: { linkStatus?: "loaded" | "fa
       <Rail />
       <div className="nd-main">
         {showChrome && <DesignV2Notice />}
+        <AgentChangeNotice />
         <Header view={view} onNavigate={navigate} isSkipped={isSkipped} />
         {view === "welcome" && !selectedTemplate && showLinkError && (
           <Alert type="error" showIcon message={linkError} style={{ overflowWrap: "anywhere" }} />

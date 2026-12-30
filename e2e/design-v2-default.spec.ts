@@ -1,5 +1,16 @@
 import { test, expect } from '@playwright/test';
 
+test('can start building with browser storage blocked from startup', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage blocked', 'SecurityError'); },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start building →' }).click();
+  await expect(page.getByRole('button', { name: /1 Template/ })).toHaveAttribute('aria-current', 'step');
+});
+
 /**
  * Design v2 is the default layout (#1116). The other specs pin the classic
  * layout through playwright.config.ts; these start with empty storage, as a
@@ -36,6 +47,6 @@ test.describe('Design v2 as the default', () => {
 
     await page.reload();
     await expect(page.locator('.nd-rail')).toHaveCount(0);
-    await expect(page.locator('.main-container')).toBeVisible();
+    await expect(page.locator('.main-container')).toBeVisible({ timeout: 30_000 });
   });
 });

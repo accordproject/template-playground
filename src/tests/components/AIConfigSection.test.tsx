@@ -515,8 +515,55 @@ describe('AIConfigSection', () => {
     expect(apiKeyInput.type).toBe('password');
   });
 
-  // ── Advanced Settings toggle ───────────────────────────────────────────────
+  it.each(['50000', '-5'])(
+    'disables save when Max Tokens is outside the allowed range (%s)',
+    async (maxTokens) => {
+      global.fetch = makeFetchMock(['llama-3.3-70b-versatile']);
 
+      await act(async () => {
+        render(<AIConfigSection />);
+      });
+
+      await act(async () => {
+        fireEvent.change(providerSelect(), {
+          target: { value: 'openai' },
+        });
+
+        fireEvent.change(screen.getByPlaceholderText('Enter API key'), {
+          target: { value: 'test-key' },
+        });
+      });
+
+      await waitForModelOption('llama-3.3-70b-versatile');
+
+      await act(async () => {
+        fireEvent.change(modelSelect(), {
+          target: { value: 'llama-3.3-70b-versatile' },
+        });
+
+        fireEvent.click(
+          screen.getByRole('button', { name: /Advanced Settings/i })
+        );
+      });
+
+      const maxTokensInput = document.getElementById(
+        'ai-max-tokens'
+      ) as HTMLInputElement;
+
+      await act(async () => {
+        fireEvent.change(maxTokensInput, {
+          target: { value: maxTokens },
+        });
+      });
+
+      expect(saveButton()).toBeDisabled();
+      expect(
+        screen.getByText('Max Tokens must be an integer between 1 and 32,000.')
+      ).toBeInTheDocument();
+    }
+  );
+
+  // ── Advanced Settings toggle ───────────────────────────────────────────────
   it('shows advanced settings section when toggle is clicked', async () => {
     await act(async () => {
       render(<AIConfigSection />);
@@ -531,5 +578,30 @@ describe('AIConfigSection', () => {
 
     expect(screen.getByText('Max Tokens')).toBeInTheDocument();
     expect(screen.getByText('Show Full Prompts in Chat History')).toBeInTheDocument();
+  });
+
+  it('does not decrypt or send a saved removed-provider key when selecting OpenAI', async () => {
+    localStorage.setItem('aiProvider', 'anthropic');
+    localStorage.setItem('aiModel', 'claude-sonnet-4-5-20250929');
+    vi.mocked(loadAndDecryptApiKey).mockResolvedValue({
+      apiKey: 'sk-ant-saved-secret',
+      protectionLevel: 'webauthn',
+    });
+    const fetchSpy = makeFetchMock(['gpt-4o']);
+    global.fetch = fetchSpy;
+
+    await act(async () => {
+      render(<AIConfigSection />);
+    });
+
+    expect(loadAndDecryptApiKey).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.change(providerSelect(), {
+        target: { value: 'openai' },
+      });
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

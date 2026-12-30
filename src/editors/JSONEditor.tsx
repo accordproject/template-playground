@@ -2,9 +2,8 @@ import { lazy, Suspense, useMemo, useCallback, useEffect, useRef } from "react";
 import * as monaco from "monaco-editor";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
-import { useCodeSelection } from "../components/CodeSelectionMenu";
-import { registerAutocompletion } from "../ai-assistant/autocompletion";
 import { registerEditor, unregisterEditor } from "../utils/editorNavigation";
+import defineEditorThemes from "./editorThemes";
 
 const MonacoEditor = lazy(() =>
   import("@monaco-editor/react").then((mod) => ({ default: mod.Editor }))
@@ -23,11 +22,9 @@ export default function JSONEditor({
   readOnly?: boolean;
   id?: string;
 }) {
-  const { handleSelection, MenuComponent } = useCodeSelection("json");
   const internalEditorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
 
-  const { aiConfig, showLineNumbers, backgroundColor, textColor } = useAppStore((state) => ({
-    aiConfig: state.aiConfig,
+  const { showLineNumbers, backgroundColor, textColor } = useAppStore((state) => ({
     showLineNumbers: state.showLineNumbers,
     backgroundColor: state.backgroundColor,
     textColor: state.textColor,
@@ -42,13 +39,6 @@ export default function JSONEditor({
     scrollBeyondLastLine: false,
     lineNumbers: showLineNumbers ? 'on' : 'off',
     readOnly,
-    inlineSuggest: {
-      enabled: aiConfig?.enableInlineSuggestions !== false,
-      mode: "prefix",
-      suppressSuggestions: false,
-      fontFamily: "inherit",
-      keepOnBlur: true,
-    },
     suggest: {
       preview: true,
       showInlineDetails: true,
@@ -58,18 +48,11 @@ export default function JSONEditor({
     acceptSuggestionOnCommitCharacter: false,
     acceptSuggestionOnEnter: "off",
     tabCompletion: "off",
-  }), [aiConfig?.enableInlineSuggestions, showLineNumbers, readOnly]);
+  }), [showLineNumbers, readOnly]);
 
 
-  /*
-   * Read-only panes (Simulate's response and state) get no inline
-   * completions: the provider is global and never disposed, so each remount
-   * would register another one.
-   */
   const handleEditorWillMount = (monacoInstance: typeof monaco) => {
-    if (monacoInstance && !readOnly) {
-      registerAutocompletion('json', monacoInstance);
-    }
+    defineEditorThemes(monacoInstance);
   };
 
   const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor) => {
@@ -88,9 +71,6 @@ export default function JSONEditor({
     }
     if (!readOnly) {
       registerEditor('json', editor);
-      editor.onDidChangeCursorSelection(() => {
-        handleSelection(editor);
-      });
     }
   };
 
@@ -154,7 +134,6 @@ export default function JSONEditor({
           theme={themeName}
         />
       </Suspense>
-      {MenuComponent}
     </div>
   );
 }

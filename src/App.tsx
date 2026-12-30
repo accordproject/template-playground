@@ -12,6 +12,7 @@ import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
 import "./styles/App.css";
 import { colors } from './utils/theme';
+import { loadConfigFromLocalStorage } from "./ai-assistant/configHydration";
 
 const LearnNow = lazy(() => import("./pages/LearnNow"));
 const MainContainer = lazy(() => import("./pages/MainContainer"));
@@ -76,6 +77,13 @@ const App = () => {
     flow.selectTemplate(loaded ? SHARED_TEMPLATE_NAME : null);
     flow.setView(loaded ? STEP_ID.text : "welcome");
   }, [isDesignV2Enabled, linkLoad]);
+
+  const isAIConfigHydrated = useRef(false);
+  useEffect(() => {
+    if (isAIConfigHydrated.current || location.pathname !== "/") return;
+    isAIConfigHydrated.current = true;
+    void loadConfigFromLocalStorage().catch(console.warn);
+  }, [location.pathname]);
 
   useEffect(() => {
     const style = document.createElement("style");
