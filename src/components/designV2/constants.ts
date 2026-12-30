@@ -22,6 +22,8 @@ export const URLS = {
   vscodeTutorial: "https://docs.accordproject.org/docs/tutorial-vscode/",
   apapDeploy: "https://docs.accordproject.org/docs/ref-apap/#deploy-a-template",
   apapMcp: "https://docs.accordproject.org/docs/ref-apap/#mcp-support-experimental",
+  skills: "https://github.com/accordproject/skills",
+  apap: "https://github.com/accordproject/apap",
   templateLibrary: "https://templates.accordproject.org/",
 } as const;
 
@@ -64,6 +66,36 @@ export const AGENT_PROMPT = {
   label: "Copy prompt for your AI agent",
   copied: "Prompt copied. Paste it into an AI agent connected to this browser.",
   copyFailed: "Could not copy the prompt.",
+} as const;
+
+/** Modal explaining how to use Accord Project templates with the user's own AI agent (RFC #1108 B & C). */
+export const AI_AGENT_PANEL = {
+  title: "Use with your AI agent",
+  menuLabel: "Use with your AI agent",
+  inThisTab: {
+    heading: "In this tab",
+    description: "Your browser supports WebMCP, so an agent connected to this tab can read and update the open draft.",
+  },
+  onYourComputer: {
+    heading: "On your computer",
+    description: "Use “Open in an editor” on the Deploy step to save this template as a folder and continue in VS Code or Claude Code.",
+  },
+  skills: {
+    heading: "Teach your agent Accord Project",
+    description: "Install the official Accord Project Agent Skills so your coding agent follows current Concerto and TemplateMark rules:",
+    command: "npx skills add accordproject/skills",
+    copy: "Copy command",
+    copyLabel: "Copy skills install command",
+    copied: "Install command copied.",
+    copyFailed: "Could not copy the command.",
+    linkLabel: "accordproject/skills ↗",
+  },
+  inProduction: {
+    heading: "In production",
+    description: "Run templates as a runtime and MCP server for desktop and production agents with APAP:",
+    repoLinkLabel: "accordproject/apap ↗",
+    mcpDocsLinkLabel: "APAP MCP docs ↗",
+  },
 } as const;
 
 export const HEADER = {
@@ -151,6 +183,12 @@ export const WELCOME = {
     "A playground, not an IDE: it walks you through how a template is built and lets you prototype and experiment quickly. When a template is ready for more, download it from the Deploy step and keep developing in your own editor, such as VS Code, or with an AI coding agent.",
   /** Opens URLS.vscodeTutorial in a new tab. */
   ideNoteLink: "VS Code tutorial ↗",
+  /** Opens the "Use with your AI agent" panel modal. */
+  ideNoteAgentPanel: "Use with your AI agent",
+  /** Opens URLS.skills in a new tab. */
+  ideNoteSkillsLink: "Agent Skills ↗",
+  /** Opens URLS.apap in a new tab. */
+  ideNoteApapLink: "APAP ↗",
   start: "Start building",
   /** Opens URLS.templateDocs in a new tab. */
   howItWorks: "How it works ↗",

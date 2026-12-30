@@ -1,10 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import Header from "../../../components/designV2/Header";
-import { AGENT_PROMPT, HEADER, URLS } from "../../../components/designV2/constants";
+import { AI_AGENT_PANEL, HEADER, URLS } from "../../../components/designV2/constants";
 import useAppStore from "../../../store/store";
-import { agentPrompt } from "../../../webmcp";
 import useDesignV2Store from "../../../store/designV2Store";
 import { STEP_ID, STEPS, type DesignV2View } from "../../../types/designV2.types";
 
@@ -14,7 +13,7 @@ describe("Design v2 Header", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.setState({ sampleName: "Employment Offer" });
-    useDesignV2Store.setState({ selectedTemplate: null });
+    useDesignV2Store.setState({ selectedTemplate: null, aiAgentPanelOpen: false });
   });
 
   it("wires the 'docs ↗' button as an external link to template docs", () => {
@@ -114,45 +113,26 @@ describe("Design v2 Header", () => {
     });
   });
 
-  describe("agent prompt in the Help menu", () => {
-    const writeText = vi.fn<[string], Promise<void>>();
-    const setWebMcp = (value: unknown) =>
-      Object.defineProperty(document, "modelContext", { value, configurable: true });
+  describe("Use with your AI agent in the Help menu", () => {
     const openHelp = async (view: DesignV2View) => {
       render(<Header view={view} onNavigate={onNavigate} />);
-      expect(screen.queryByText(AGENT_PROMPT.label)).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: HEADER.helpMenuLabel }));
       await screen.findByRole("menuitem", { name: new RegExp(HEADER.links.documentation) });
     };
-    const item = () => screen.queryByRole("menuitem", { name: new RegExp(AGENT_PROMPT.label) });
+    const item = () => screen.queryByRole("menuitem", { name: new RegExp(AI_AGENT_PANEL.menuLabel) });
 
-    beforeEach(() => {
-      writeText.mockReset().mockResolvedValue(undefined);
-      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-      setWebMcp({ registerTool: vi.fn() });
-    });
-
-    afterEach(() => {
-      Reflect.deleteProperty(navigator, "clipboard");
-      Reflect.deleteProperty(document, "modelContext");
-    });
-
-    it("is left out in browsers without WebMCP", async () => {
-      setWebMcp(undefined);
+    it("is shown on editor steps and opens the panel", async () => {
       await openHelp(STEP_ID.text);
-      expect(item()).not.toBeInTheDocument();
-    });
-
-    it("is left out on the welcome screen", async () => {
-      await openHelp("welcome");
-      expect(item()).not.toBeInTheDocument();
-    });
-
-    it("copies the prompt", async () => {
-      await openHelp(STEP_ID.text);
+      expect(item()).toBeInTheDocument();
       fireEvent.click(item()!);
-      expect(await screen.findByText(AGENT_PROMPT.copied)).toBeInTheDocument();
-      expect(writeText).toHaveBeenCalledWith(agentPrompt());
+      expect(useDesignV2Store.getState().aiAgentPanelOpen).toBe(true);
+    });
+
+    it("is shown on the welcome screen and opens the panel", async () => {
+      await openHelp("welcome");
+      expect(item()).toBeInTheDocument();
+      fireEvent.click(item()!);
+      expect(useDesignV2Store.getState().aiAgentPanelOpen).toBe(true);
     });
   });
 });
