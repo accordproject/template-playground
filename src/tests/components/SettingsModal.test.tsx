@@ -3,11 +3,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SettingsModal from '../../components/SettingsModal';
 
-// Shared mocks so tests can assert on calls made by the component
-const mocks = vi.hoisted(() => ({
-  setDesignV2Enabled: vi.fn(),
-}));
-
 // Mock the store - use inline functions to avoid hoisting issues
 vi.mock('../../store/store', () => {
   return {
@@ -19,8 +14,6 @@ vi.mock('../../store/store', () => {
       textColor: '#121212',
       backgroundColor: '#ffffff',
       toggleDarkMode: vi.fn(),
-      isDesignV2Enabled: false,
-      setDesignV2Enabled: mocks.setDesignV2Enabled,
     })),
   };
 });
@@ -80,21 +73,11 @@ describe('SettingsModal', () => {
     expect(toggle).toBeChecked();
   });
 
-  it('renders the classic playground opt-out, on while the classic layout is in use', () => {
+  it('does not render the classic playground opt-out toggle', () => {
     render(<SettingsModal />);
 
-    expect(screen.getByText('Use classic playground')).toBeInTheDocument();
-    expect(screen.queryByText(/Work in Progress/)).not.toBeInTheDocument();
-    // The mocked store has isDesignV2Enabled: false, i.e. the classic layout.
-    expect(screen.getByRole('switch', { name: 'Use classic playground' })).toBeChecked();
-  });
-
-  it('turning the classic opt-out off switches to design v2', () => {
-    render(<SettingsModal />);
-
-    fireEvent.click(screen.getByRole('switch', { name: 'Use classic playground' }));
-
-    expect(mocks.setDesignV2Enabled).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('Use classic playground')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Use classic playground' })).not.toBeInTheDocument();
   });
 
   it('renders divider between settings', () => {

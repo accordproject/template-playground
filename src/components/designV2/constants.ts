@@ -27,16 +27,6 @@ export const URLS = {
   designFeedback: "https://github.com/accordproject/template-playground/issues/1096",
 } as const;
 
-/** One-time banner shown to people moved to design v2 by the new default (see DesignV2Notice.tsx). */
-export const NOTICE = {
-  label: "About the new design",
-  title: "Welcome to the new Template Playground",
-  feedback: "Report a problem",
-  switchToClassic: "Switch to classic",
-  dismiss: "Got it",
-  switched: "Switched to the classic playground. You can turn the new design back on in Settings.",
-} as const;
-
 export const AGENT_CHANGE = {
   label: "Change made by your agent",
   title: "Your agent changed this template",
