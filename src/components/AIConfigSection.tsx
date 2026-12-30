@@ -106,7 +106,6 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
     setIsFetchingModels(true);
     try {
       const models = await fetchModels({
-        provider: 'openai-compatible',
         customEndpoint: endpointValue,
         apiKey: keyValue.trim() || undefined,
         signal: controller.signal,
@@ -299,6 +298,7 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
       >
         <InputNumber
           min={1}
+          precision={0}
           style={{ width: '100%' }}
           placeholder="e.g. 2048"
           value={maxTokens}

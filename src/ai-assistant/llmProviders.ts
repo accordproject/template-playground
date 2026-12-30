@@ -86,7 +86,11 @@ export function buildLLMExecutorConfig(
       apiKey: config.apiKey?.trim() || 'ollama',
       customEndpoint: validatedEndpoint,
       isStructuredOutputSupported: capabilities.structuredOutput,
-      ...(config.maxTokens ? { maxTokens: config.maxTokens } : {}),
+      ...(typeof config.maxTokens === 'number' &&
+      Number.isFinite(config.maxTokens) &&
+      config.maxTokens > 0
+        ? { maxTokens: Math.floor(config.maxTokens) }
+        : {}),
       clientOptions: { dangerouslyAllowBrowser: true },
     } as LLMProviderConfig,
     verbose: import.meta.env.DEV,

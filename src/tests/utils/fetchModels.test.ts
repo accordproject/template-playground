@@ -87,4 +87,20 @@ describe('fetchModels', () => {
 
     expect(models).toEqual([]);
   });
+
+  it('does not call fetch when the external AbortSignal is already aborted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchSpy = vi.fn();
+    global.fetch = fetchSpy;
+    const controller = new AbortController();
+    controller.abort();
+
+    const models = await fetchModels({
+      customEndpoint: 'http://localhost:11434/v1',
+      signal: controller.signal,
+    });
+
+    expect(models).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

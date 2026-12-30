@@ -9,7 +9,6 @@ export const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 export interface FetchModelsOptions {
-  provider?: string;
   apiKey?: string;
   customEndpoint?: string;
   signal?: AbortSignal;
@@ -78,8 +77,9 @@ async function fetchWithTimeout(
   if (externalSignal) {
     if (externalSignal.aborted) {
       clearTimeout(timer);
-      controller.abort(externalSignal.reason);
-      return fetch(url, { ...init, signal: controller.signal });
+      return Promise.reject(
+        externalSignal.reason ?? new DOMException('Aborted', 'AbortError')
+      );
     }
     externalSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
