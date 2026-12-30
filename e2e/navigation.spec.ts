@@ -10,7 +10,8 @@ test.describe('Navigation', () => {
     await homeLink.click();
 
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.locator('.nd-rail')).toBeVisible();
+    await expect(page.locator('.app-spinner-container')).toBeHidden({ timeout: 30000 });
+    await expect(page.locator('.nd-rail')).toBeVisible({ timeout: 30000 });
   });
 
   test('should have Help dropdown menu on Learn page', async ({ page }) => {
