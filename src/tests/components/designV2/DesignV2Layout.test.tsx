@@ -93,7 +93,11 @@ describe('DesignV2Layout theme', () => {
     // The CSS shell reads the same attribute the app sets on <html>.
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(providedTheme().algorithm).toBe(antdTheme.darkAlgorithm);
-    expect(providedTheme().token).toMatchObject({ colorPrimary: '#50c5c7', colorLink: '#72d4d3' });
+    expect(providedTheme().token).toMatchObject({
+      colorPrimary: '#50c5c7',
+      colorInfo: '#50c5c7',
+      colorLink: '#72d4d3',
+    });
     expect(providedTheme().token).not.toHaveProperty('colorTextBase');
 
     fireEvent.click(screen.getByRole('switch', { name: 'Toggle dark mode' }));
