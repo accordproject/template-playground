@@ -29,11 +29,26 @@ const formatGlobalTimestamp = (dateStr: string | number) => {
 };
 
 /**
- * Strips raw Concerto resource URI prefixes like resource:org.accordproject.party@0.2.0.Party#Dan -> Dan
+ * Concerto percent-encodes identifiers in resource URIs. A hand-written one may
+ * contain a bare "%", which decodeURIComponent rejects, so show that as is.
+ */
+const decodeIdentifier = (identifier: string): string => {
+  try {
+    return decodeURIComponent(identifier);
+  } catch {
+    return identifier;
+  }
+};
+
+/**
+ * Replaces Concerto resource URIs with their readable identifier, e.g.
+ * resource:org.accordproject.party@0.2.0.Party#Acme%20Corp -> Acme Corp
  */
 const cleanResourceUri = (val: string): string => {
   if (typeof val !== "string") return String(val);
-  return val.replace(/resource:[^#\s]+#([a-zA-Z0-9_-]+)/g, "$1");
+  return val.replace(/resource:[^#\s]+#((?:(?!resource:)\S)+)/g, (_uri, identifier: string) =>
+    decodeIdentifier(identifier),
+  );
 };
 
 /**
