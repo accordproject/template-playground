@@ -1,87 +1,84 @@
-import { AIConfig } from '../types/components/AIAssistant.types';
 import useAppStore from '../store/store';
-import { clearStoredKey, loadAndDecryptApiKey } from '../utils/secureKeyStorage';
-import { getProviderCapabilities } from '@accordproject/template-engine/lib/llm';
-import { sdkLoaders } from './sdkLoaders';
+import { isLLMExecutorEnabled } from '../utils/llmExecutorFlag';
+import { validateCustomEndpoint } from '../utils/fetchModels';
 
-/**
- * Hydrates persisted LLM execution settings from localStorage into the store.
- * Kept until Option E PR 2 replaces the legacy settings persistence model.
- */
-export const loadConfigFromLocalStorage = async () => {
-  const storeState = useAppStore?.getState?.();
-  if (!storeState) return;
-  const { setAIConfig, setKeyProtectionLevel } = storeState;
+const LEGACY_AI_STORAGE_KEYS = [
+  'aiApiKey',
+  'aiApiKeyEncrypted',
+  'aiProvider',
+  'aiEffort',
+  'aiTemperature',
+  'aiThinking',
+  'aiIncludeTemplateMark',
+  'aiIncludeConcertoModel',
+  'aiIncludeData',
+  'aiShowFullPrompt',
+  'aiEnableCodeSelectionMenu',
+  'aiEnableInlineSuggestions',
+] as const;
 
-  const savedProvider = localStorage.getItem('aiProvider');
-  if (!savedProvider) {
-    return;
-  }
-  if (!Object.prototype.hasOwnProperty.call(sdkLoaders, savedProvider)) {
-    clearStoredKey();
-    return;
-  }
-  const savedModel = localStorage.getItem('aiModel');
-  const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
-  const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
-  const savedEffort = localStorage.getItem('aiEffort');
-  const savedTemperature = localStorage.getItem('aiTemperature');
-  const savedThinking = localStorage.getItem('aiThinking');
-
-  const savedIncludeTemplateMark = localStorage.getItem('aiIncludeTemplateMark') === 'true';
-  const savedIncludeConcertoModel = localStorage.getItem('aiIncludeConcertoModel') === 'true';
-  const savedIncludeData = localStorage.getItem('aiIncludeData') === 'true';
-
-  const savedShowFullPrompt = localStorage.getItem('aiShowFullPrompt') === 'true';
-
-  // Load API key via secure decryption (WebAuthn) or legacy fallback
-  let savedApiKey: string | null = null;
+/** Removes legacy pre-Option-E AI keys (including persisted API keys) from localStorage. */
+export const scrubLegacyAIStorage = (): void => {
   try {
-    const result = await loadAndDecryptApiKey();
-    if (result) {
-      savedApiKey = result.apiKey;
-      setKeyProtectionLevel(result.protectionLevel);
+    for (const key of LEGACY_AI_STORAGE_KEYS) {
+      localStorage.removeItem(key);
     }
   } catch {
-    // WebAuthn decryption failed or was cancelled — key stays null
-    console.warn('Could not load encrypted API key. User will need to re-enter it.');
+    // Ignore storage access errors (e.g. private browsing / blocked storage).
+  }
+};
+
+/**
+ * Hydrates non-secret LLM endpoint settings (base URL, model, max tokens) from
+ * localStorage into the Zustand store on startup.
+ *
+ * API keys are intentionally NEVER persisted to localStorage (RFC #1108) and
+ * remain strictly in memory. Endpoints without an API key (such as local
+ * Ollama / LM Studio) hydrate cleanly without requiring a key (#1318).
+ */
+export const loadConfigFromLocalStorage = (): Promise<void> => {
+  // Scrub legacy persisted keys from pre-Option-E builds even when disabled.
+  scrubLegacyAIStorage();
+
+  if (!isLLMExecutorEnabled()) {
+    return Promise.resolve();
   }
 
-  if (savedProvider && savedModel && savedApiKey) {
-    const config: AIConfig = {
-      provider: savedProvider,
-      model: savedModel,
-      apiKey: savedApiKey,
-      includeTemplateMarkContent: savedIncludeTemplateMark,
-      includeConcertoModelContent: savedIncludeConcertoModel,
-      includeDataContent: savedIncludeData,
-      showFullPrompt: savedShowFullPrompt,
-    };
+  try {
+    const storeState = useAppStore.getState();
+    const { setAIConfig } = storeState;
 
-    if (savedCustomEndpoint && savedProvider === 'openai-compatible') {
-      config.customEndpoint = savedCustomEndpoint;
+    const savedCustomEndpoint = localStorage.getItem('aiCustomEndpoint');
+    const savedModel = localStorage.getItem('aiModel');
+    const savedMaxTokens = localStorage.getItem('aiResMaxTokens');
+
+    if (!savedCustomEndpoint || !savedModel) {
+      return Promise.resolve();
     }
 
-    if (savedMaxTokens) {
-      config.maxTokens = parseInt(savedMaxTokens);
+    let validatedEndpoint: string;
+    try {
+      validatedEndpoint = validateCustomEndpoint(savedCustomEndpoint);
+    } catch (err) {
+      console.warn('Ignoring invalid saved AI endpoint in localStorage:', err);
+      return Promise.resolve();
     }
 
-    // Restore the execution tuning saved by Settings, including explicit
-    // false/zero values. Stale settings must not leak across provider changes.
-    const capabilities = getProviderCapabilities(savedProvider);
-    if (savedEffort && capabilities.effort?.some((level) => level === savedEffort)) {
-      config.effort = savedEffort;
-    }
-    if (capabilities.temperature && savedTemperature?.trim()) {
-      const temperature = Number(savedTemperature);
-      if (Number.isFinite(temperature)) {
-        config.temperature = Math.min(1, Math.max(0, temperature));
-      }
-    }
-    if (capabilities.thinking && (savedThinking === 'true' || savedThinking === 'false')) {
-      config.thinking = savedThinking === 'true';
-    }
+    const parsedMaxTokens = savedMaxTokens ? parseInt(savedMaxTokens, 10) : NaN;
+    const maxTokens = !isNaN(parsedMaxTokens) && parsedMaxTokens > 0 ? parsedMaxTokens : undefined;
 
-    setAIConfig(config);
+    setAIConfig({
+      provider: 'openai-compatible',
+      customEndpoint: validatedEndpoint,
+      model: savedModel.trim(),
+      apiKey: '',
+      maxTokens,
+      includeTemplateMarkContent: false,
+      includeConcertoModelContent: false,
+      includeDataContent: false,
+    });
+  } catch (err) {
+    console.warn('Failed to hydrate AI config from localStorage:', err);
   }
+  return Promise.resolve();
 };

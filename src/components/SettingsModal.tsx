@@ -3,6 +3,7 @@ import { Modal, Switch, Collapse, Space, Divider, Typography, ConfigProvider, th
 import { BulbOutlined, MoonOutlined, RobotOutlined, SettingOutlined } from '@ant-design/icons';
 import useAppStore from '../store/store';
 import AIConfigSection from './AIConfigSection';
+import { isLLMExecutorEnabled } from '../utils/llmExecutorFlag';
 import { colors } from '../utils/theme';
 
 const { Text } = Typography;
@@ -103,16 +104,20 @@ const SettingsModal: React.FC = () => {
         </Space>
       ),
     },
-    {
-      key: 'ai',
-      label: (
-        <Space size={8}>
-          <RobotOutlined />
-          AI Configuration
-        </Space>
-      ),
-      children: <AIConfigSection />,
-    },
+    ...(isLLMExecutorEnabled()
+      ? [
+          {
+            key: 'ai',
+            label: (
+              <Space size={8}>
+                <RobotOutlined />
+                AI Configuration
+              </Space>
+            ),
+            children: <AIConfigSection />,
+          },
+        ]
+      : []),
   ];
 
   return (
