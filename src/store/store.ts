@@ -173,7 +173,7 @@ interface AppState {
    * logic as edited instead.
    */
   generateShareableLink: (fresh?: { agreementHtml?: string; logicTs: string }) => string;
-  loadFromLink: (compressedData: string) => Promise<void>;
+  loadFromLink: (compressedData: string, signal?: AbortSignal) => Promise<boolean>;
   /**
    * Replaces the whole template with imported content (a `.cta`, a library
    * template). Throws on failure, so the caller can show the reason.
@@ -513,9 +513,17 @@ export async function convertCiceroMark(
   )) as string;
 }
 
+const readPreference = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
 const getInitialTheme = () => {
   if (typeof window !== "undefined") {
-    const savedTheme = localStorage.getItem("theme");
+    const savedTheme = readPreference("theme");
     if (savedTheme === "dark") {
       return { backgroundColor: "#121212", textColor: "#ffffff" };
     } else if (savedTheme === "light") {
@@ -557,13 +565,17 @@ const savePanelState = (state: Partial<AppState>) => {
       isLogicPanelVisible: state.isLogicPanelVisible,
       isContractRunnerVisible: state.isContractRunnerVisible,
     };
-    localStorage.setItem("ui-panels", JSON.stringify(panels));
+    try {
+      localStorage.setItem("ui-panels", JSON.stringify(panels));
+    } catch {
+      // The in-memory layout still works if storage is unavailable.
+    }
   }
 };
 
 const getInitialLineNumbers = () => {
   if (typeof window !== "undefined") {
-    const saved = localStorage.getItem("showLineNumbers");
+    const saved = readPreference("showLineNumbers");
     if (saved !== null) {
       return saved === "true";
     }
@@ -580,7 +592,7 @@ const getInitialLLMExecutionMode = (): LLMMode => {
     return LLMMode.Disabled;
   }
   if (typeof window !== "undefined") {
-    const saved = localStorage.getItem("llmExecutionMode");
+    const saved = readPreference("llmExecutionMode");
     if (saved === LLMMode.Disabled || saved === LLMMode.Fallback || saved === LLMMode.Force) {
       return saved as LLMMode;
     }
@@ -648,6 +660,7 @@ async function refreshPreview(
 ): Promise<void> {
   const { templateMarkdown, modelCto, data } = get();
   const revision = renderSourceRevision;
+  const run = ++latestPreviewRun;
   let outcome: Partial<AppState>;
   try {
     const agreementHtml = await rebuildDeBounce(templateMarkdown, modelCto, data);
@@ -655,7 +668,7 @@ async function refreshPreview(
   } catch (error: unknown) {
     outcome = { error: formatError(error), isProblemPanelVisible: true };
   }
-  if (renderSourceRevision === revision) set(outcome);
+  if (run === latestPreviewRun && renderSourceRevision === revision) set(outcome);
 }
 /**
  * Revision of the logic as edited (editorLogicTs), bumped the same way. Kept
@@ -684,6 +697,8 @@ export const currentExportRevision = () => exportSourceRevision;
 
 /** Id of the latest compileLogic run; older runs drop their result (see compileLogic). */
 let latestCompileRun = 0;
+let latestPreviewRun = 0;
+let latestLinkRun = 0;
 /**
  * Generation of the template sources, bumped each time they are replaced (a
  * sample or a shared link is loaded). Work started for one template — such
@@ -703,6 +718,7 @@ let latestTemplateBuild = 0;
  * (TEMPLATE_CACHE_RESET) in the same update as the new sources.
  */
 const invalidateCompilations = () => {
+  latestPreviewRun++;
   latestCompileRun++;
   latestTemplateBuild++;
   templateGeneration++;
@@ -719,6 +735,8 @@ const TEMPLATE_CACHE_RESET = { templateObject: null, isTemplateStateful: true } 
 const useAppStore = create<AppState>()(
   immer(
     devtools((set, get) => {
+      // An archive may have the same display name as a link, and a user can edit a loaded link.
+      let sharedContentRevision: number | undefined;
       const initialTheme = getInitialTheme();
       const initialDesignV2 = readDesignV2Preference();
       const initialPanels = getInitialPanelState(); // Load saved panels
@@ -976,6 +994,7 @@ const useAppStore = create<AppState>()(
         loadSample: async (name: string) => {
           const sample = SAMPLES.find((s) => s.NAME === name);
           if (sample) {
+            sharedContentRevision = undefined;
             const logicTs = sample.LOGIC ?? "";
             const hasLogic = !!sample.LOGIC;
             const defaultRequest = '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}';
@@ -1107,14 +1126,25 @@ const useAppStore = create<AppState>()(
           });
           return `${window.location.origin}/#data=${compressedData}`;
         },
-        loadFromLink: async (compressedData: string) => {
+        // The import installs its sources synchronously. Capture their generation and revision before awaiting its render.
+        loadFromLink: async (compressedData, signal) => {
+          if (signal?.aborted) return false;
+          const run = ++latestLinkRun;
+          let generation = templateGeneration;
+          const current = () => run === latestLinkRun && generation === templateGeneration && !signal?.aborted;
+          const cancel = () => {
+            if (run !== latestLinkRun || generation !== templateGeneration) return;
+            invalidateCompilations();
+            set({ isCompiling: false });
+          };
+          signal?.addEventListener('abort', cancel, { once: true });
           try {
             const { templateMarkdown, modelCto, data, agreementHtml, logicTs, requestJson } =
               decompress(compressedData);
             if (!templateMarkdown || !modelCto || !data) {
               throw new Error("Invalid share link data");
             }
-            await get().loadImportedTemplate({
+            const loading = get().loadImportedTemplate({
               name: SHARED_TEMPLATE_NAME,
               templateMarkdown,
               modelCto,
@@ -1123,13 +1153,32 @@ const useAppStore = create<AppState>()(
               agreementHtml,
               ...(typeof requestJson === "string" ? { requestJson } : {}),
             });
+            generation = templateGeneration;
+            sharedContentRevision = exportSourceRevision;
+            await loading;
+            return current();
           } catch (error) {
+            if (!current()) return false;
+            const state = get();
+            if (sharedContentRevision === exportSourceRevision &&
+              state.editorValue === state.templateMarkdown && state.editorModelCto === state.modelCto &&
+              state.editorAgreementData === state.data && state.editorLogicTs === state.logicTs) {
+              const resetting = get().loadSample(playground.NAME);
+              generation = templateGeneration;
+              await resetting;
+              if (!current()) return false;
+            }
+            // An earlier ordinary startup render must not erase the rejected-link error.
+            latestPreviewRun++;
             set(() => ({
               error:
                 "Failed to load shared content: " +
                 (error instanceof Error ? error.message : "Unknown error"),
               isProblemPanelVisible: true,
             }));
+            return false;
+          } finally {
+            signal?.removeEventListener('abort', cancel);
           }
         },
         loadImportedTemplate: async ({
@@ -1149,6 +1198,7 @@ const useAppStore = create<AppState>()(
           agreementHtml?: string;
           requestJson?: string;
         }) => {
+          sharedContentRevision = undefined;
           const hasLogic = Boolean(logicTs && logicTs.trim().length > 0);
           /*
            * A loaded link or archive is a different template — nothing the
@@ -1185,8 +1235,9 @@ const useAppStore = create<AppState>()(
           if (hasLogic) {
             savePanelState({ ...get(), isLogicPanelVisible: true });
           }
+          const generation = templateGeneration;
           await get().rebuild();
-          if (hasLogic) {
+          if (hasLogic && generation === templateGeneration) {
             await get().compileLogic();
           }
         },

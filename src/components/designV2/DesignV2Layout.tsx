@@ -1,7 +1,7 @@
-import { useRef } from "react";
-import { ConfigProvider, message } from "antd";
+import { useEffect, useRef } from "react";
+import { Alert, ConfigProvider, message } from "antd";
 import useDesignV2Store from "../../store/designV2Store";
-import useAppStore, { SHARED_TEMPLATE_NAME } from "../../store/store";
+import useAppStore from "../../store/store";
 import { pendingLogic } from "../../editors/logicSource";
 import { designV2Theme } from "./theme";
 import Rail from "./Rail";
@@ -55,9 +55,10 @@ import "./DesignV2Layout.css";
  * applies shows AgentChangeNotice, with Undo.
  * Rendered from App.tsx when the "Enable Design v2" (isDesignV2Enabled) feature flag is on.
  */
-const DesignV2Layout = () => {
+const DesignV2Layout = ({ linkStatus, linkError }: { linkStatus?: "loaded" | "failed"; linkError?: string }) => {
   // The CSS shell follows html[data-theme] (set in App.tsx); antd needs the algorithm passed in.
   const isDark = useAppStore((s) => s.backgroundColor === "#121212");
+  const showLinkError = useAppStore((s) => linkStatus === "failed" && !!linkError && s.error === linkError);
   const view = useDesignV2Store((s) => s.view);
   const setView = useDesignV2Store((s) => s.setView);
   const start = useDesignV2Store((s) => s.start);
@@ -65,6 +66,11 @@ const DesignV2Layout = () => {
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
   const pick = usePickTemplate();
   useWebMcpTools();
+
+  useEffect(() => {
+    // App routes each link load once; remounting must not replay that navigation.
+    if (!linkStatus) useDesignV2Store.getState().initialize();
+  }, [linkStatus]);
 
   /**
    * "Start building": enter the flow on a template — the first card unless
@@ -74,17 +80,14 @@ const DesignV2Layout = () => {
    */
   const handleStart = () => {
     const app = useAppStore.getState();
-    const currentTemplate = app.sampleName === SHARED_TEMPLATE_NAME
-      ? SHARED_TEMPLATE_NAME
-      : cardNameFor(app.sampleName);
+    const currentTemplate = cardNameFor(app.sampleName);
     if (selectedTemplate && selectedTemplate !== currentTemplate) {
       // The classic playground can load a different sample while this layout
       // is hidden. Keep the current work, but update the gallery selection to
       // match the sample that is actually in the app store.
       selectTemplate(currentTemplate);
     } else if (!selectedTemplate) {
-      if (app.sampleName === SHARED_TEMPLATE_NAME) selectTemplate(SHARED_TEMPLATE_NAME);
-      else if (hasWorkInProgress(app)) selectTemplate(currentTemplate);
+      if (hasWorkInProgress(app)) selectTemplate(currentTemplate);
       else pick(DEFAULT_TEMPLATE);
     }
     start();
@@ -151,9 +154,12 @@ const DesignV2Layout = () => {
       <SandboxFrame />
       <Rail />
       <div className="nd-main">
-        <DesignV2Notice />
+        {showChrome && <DesignV2Notice />}
         <AgentChangeNotice />
         <Header view={view} onNavigate={navigate} isSkipped={isSkipped} />
+        {view === "welcome" && !selectedTemplate && showLinkError && (
+          <Alert type="error" showIcon message={linkError} style={{ overflowWrap: "anywhere" }} />
+        )}
         <div className="nd-body">
           <div className="nd-body-content">
             <ViewSwitch view={view} onStart={handleStart} />
