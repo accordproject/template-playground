@@ -3,6 +3,7 @@ import { Modal, Switch, Collapse, Space, Divider, Typography, ConfigProvider, th
 import { BulbOutlined, MoonOutlined, RobotOutlined, SettingOutlined } from '@ant-design/icons';
 import useAppStore from '../store/store';
 import AIConfigSection from './AIConfigSection';
+import { ExecutionModeSwitch } from './ExecutionEngineControls';
 import { isLLMExecutorEnabled } from '../utils/llmExecutorFlag';
 import { colors } from '../utils/theme';
 
@@ -90,7 +91,23 @@ const SettingsModal: React.FC = () => {
                 AI Configuration
               </Space>
             ),
-            children: <AIConfigSection />,
+            children: (
+              <Space direction="vertical" size={16} style={{ width: '100%', paddingTop: 4, paddingBottom: 4 }}>
+                <Row justify="space-between" align="middle" style={{ width: '100%' }}>
+                  <Col flex="auto">
+                    <Text strong style={{ display: 'block' }}>AI Execution Mode</Text>
+                    <Text type="secondary" style={{ fontSize: 13 }}>
+                      Choose when contract runs use AI instead of compiled TypeScript logic
+                    </Text>
+                  </Col>
+                  <Col>
+                    <ExecutionModeSwitch />
+                  </Col>
+                </Row>
+                <Divider style={{ margin: 0 }} />
+                <AIConfigSection />
+              </Space>
+            ),
           },
         ]
       : []),

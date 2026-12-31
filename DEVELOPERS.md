@@ -135,18 +135,18 @@ Errors are reduced to plain data in the worker (`serializeRebuildError`) in the 
 
 ## WebMCP Tools
 
-With Design V2 on, the playground exposes the open draft to the user's own browser agent through [WebMCP](https://webmachinelearning.github.io/webmcp/) (RFC #1108, option D). The tools live in `src/webmcp/` and are registered while `DesignV2Layout` is mounted.
+The playground exposes the open draft to the user's own browser agent through [WebMCP](https://webmachinelearning.github.io/webmcp/) (RFC #1108, option D). The tools live in `src/webmcp/` and are registered while `DesignV2Layout` is mounted.
 
 - **Who can use them**: only browsers that expose WebMCP. Today that means Chrome with `chrome://flags/#enable-webmcp-testing` turned on, or a site enrolled in the WebMCP origin trial. The live playground sends no origin-trial token, so visitors without the flag see no tools and no change; whether to request a token is a maintainer decision.
 - **Which API**: `src/webmcp/modelContext.ts` is the only file that touches the browser API. It registers on `window.toolManager` (the spec since webmachinelearning/webmcp#416, with the metadata under `naturalLanguageProperties`) when the browser has it, and otherwise on `document.modelContext`, which is what Chrome 159 ships.
 - **Untrusted content**: a shared link can put any text into the draft, so `playground_get_draft`, `playground_check_draft` and `playground_apply_draft` carry `untrustedContentHint` and their descriptions tell the agent to treat the fields as data.
-- **Writes**: `playground_apply_draft` takes the `revision` that `playground_get_draft` returned and refuses with `DRAFT_CHANGED` if the user has edited the draft since, so an agent never overwrites an edit it has not seen. A call that is cancelled, or still in flight when the user switches to classic, commits nothing. Each applied change shows `AgentChangeNotice`, whose Undo reverts every change the agent made since the user last touched the draft. Render errors are classified by the step of the render that failed: the rendering worker tags each failure with `model`, `text`, `data` or `formula` (`generateCiceroMark` validates the data as its own step), using `instanceof` and fixed messages, never class names, which the production build minifies. `classifyRenderError` in `src/webmcp/draftWrites.ts` maps the step to an error code. Revisions carry an id of the page load, so one read before a reload is never accepted after it.
+- **Writes**: `playground_apply_draft` takes the `revision` that `playground_get_draft` returned and refuses with `DRAFT_CHANGED` if the user has edited the draft since, so an agent never overwrites an edit it has not seen. A cancelled call commits nothing. Each applied change shows `AgentChangeNotice`, whose Undo reverts every change the agent made since the user last touched the draft. Render errors are classified by the step of the render that failed: the rendering worker tags each failure with `model`, `text`, `data` or `formula` (`generateCiceroMark` validates the data as its own step), using `instanceof` and fixed messages, never class names, which the production build minifies. `classifyRenderError` in `src/webmcp/draftWrites.ts` maps the step to an error code. Revisions carry an id of the page load, so one read before a reload is never accepted after it.
 
 ### Using the tools
 
 1. Use a recent Chrome. The steps below were tested with Chrome 159. With Chrome 151, Chrome DevTools MCP lists only one of the four tools, although the page registers them all.
 2. Open `chrome://flags/#enable-webmcp-testing`, set it to **Enabled** and relaunch Chrome.
-3. Open the playground in Design V2, the default layout. The classic playground registers no tools.
+3. Open the playground.
 
 | Tool | What it does | What it returns |
 | --- | --- | --- |
@@ -155,7 +155,7 @@ With Design V2 on, the playground exposes the open draft to the user's own brows
 | `playground_check_draft` | Tries a change to the text, model or data without applying it | The agreement as Markdown, or an error with a code, the panel at fault and, when known, the line and column |
 | `playground_apply_draft` | Applies a change if it renders and the draft is still at that `revision` | The agreement as Markdown, the fields that changed and the new `revision`, or an error. The user can undo the change |
 
-**Check that it works.** In Chrome DevTools, open **Application > WebMCP**. **Available Tools** should list the four tools, and you can [run each one by hand](https://developer.chrome.com/docs/devtools/application/webmcp) there without an agent. If the list is empty, check the flag and the layout.
+**Check that it works.** In Chrome DevTools, open **Application > WebMCP**. **Available Tools** should list the four tools, and you can [run each one by hand](https://developer.chrome.com/docs/devtools/application/webmcp) there without an agent. If the list is empty, check the WebMCP flag.
 
 **Connect an agent.** Any agent that can call WebMCP tools will do. One way is [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp), which gives an MCP client the tools of the pages open in the Chrome it starts. For Claude Code:
 

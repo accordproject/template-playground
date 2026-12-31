@@ -3,6 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SettingsModal from '../../components/SettingsModal';
 
+const mocks = vi.hoisted(() => ({
+  setLLMExecutionMode: vi.fn(),
+}));
+
 // Mock the store - use inline functions to avoid hoisting issues
 vi.mock('../../store/store', () => {
   return {
@@ -14,6 +18,9 @@ vi.mock('../../store/store', () => {
       textColor: '#121212',
       backgroundColor: '#ffffff',
       toggleDarkMode: vi.fn(),
+      llmExecutionMode: 'force',
+      setLLMExecutionMode: mocks.setLLMExecutionMode,
+      isExecuting: false,
     })),
   };
 });
@@ -126,5 +133,16 @@ describe('SettingsModal', () => {
 
     expect(screen.getByTestId('ai-config-section')).toBeInTheDocument();
     expect(screen.getByText('AI Configuration Content')).toBeInTheDocument();
+  });
+
+  it('allows switching AI execution mode from Force to Disabled in AI Configuration', () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
+    render(<SettingsModal />);
+
+    fireEvent.click(screen.getByText('AI Configuration'));
+    expect(screen.getByText('AI Execution Mode')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Disabled'));
+    expect(mocks.setLLMExecutionMode).toHaveBeenCalledWith('disabled');
   });
 });

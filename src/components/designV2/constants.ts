@@ -23,8 +23,6 @@ export const URLS = {
   apapDeploy: "https://docs.accordproject.org/docs/ref-apap/#deploy-a-template",
   apapMcp: "https://docs.accordproject.org/docs/ref-apap/#mcp-support-experimental",
   templateLibrary: "https://templates.accordproject.org/",
-  /** Where the "new design" banner sends people to report problems: the design v2 bug bash. */
-  designFeedback: "https://github.com/accordproject/template-playground/issues/1096",
 } as const;
 
 export const AGENT_CHANGE = {
