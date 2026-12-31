@@ -14,6 +14,7 @@ type LogicInstance = {
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const UNIT_MS = { seconds: 1000, minutes: 60 * 1000, hours: HOUR_MS };
 
 describe('Late Payment Penalty sample logic', () => {
   let logic: LogicInstance;
@@ -99,6 +100,22 @@ describe('Late Payment Penalty sample logic', () => {
       );
       expect(result.penalty).toBeCloseTo(penalty);
       expect(result.sellerMayTerminate).toBe(terminate);
+    },
+  );
+
+  // A whole number of hours, minutes or seconds is not a whole number of days, so
+  // dividing days by days can land just above or below the whole number.
+  it.each([
+    { unit: 'hours', every: 1, late: 5, penalty: 525 },
+    { unit: 'hours', every: 7, late: 35, penalty: 525 },
+    { unit: 'minutes', every: 9, late: 27, penalty: 315 },
+    { unit: 'seconds', every: 13, late: 39, penalty: 315 },
+  ] as const)(
+    '$late $unit late is exact for periods of $every and a threshold of $late',
+    async ({ unit, every, late, penalty }) => {
+      const result = await trigger({ amount: every, unit }, { amount: late, unit }, late * UNIT_MS[unit], unit);
+      expect(result.penalty).toBeCloseTo(penalty);
+      expect(result.sellerMayTerminate).toBe(false);
     },
   );
 
