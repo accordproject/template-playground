@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SettingsModal from '../../components/SettingsModal';
@@ -19,8 +19,6 @@ vi.mock('../../store/store', () => {
       textColor: '#121212',
       backgroundColor: '#ffffff',
       toggleDarkMode: vi.fn(),
-      keyProtectionLevel: 'none',
-      setKeyProtectionLevel: vi.fn(),
       isDesignV2Enabled: false,
       setDesignV2Enabled: mocks.setDesignV2Enabled,
     })),
@@ -35,6 +33,10 @@ vi.mock('../../components/AIConfigSection', () => ({
 describe('SettingsModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('renders the modal with title when open', () => {
@@ -110,7 +112,14 @@ describe('SettingsModal', () => {
     expect(screen.getByText('General')).toBeInTheDocument();
   });
 
-  it('renders the AI Configuration collapse panel header', () => {
+  it('hides the AI Configuration collapse panel header when VITE_ENABLE_LLM_EXECUTOR is unset', () => {
+    render(<SettingsModal />);
+
+    expect(screen.queryByText('AI Configuration')).not.toBeInTheDocument();
+  });
+
+  it('renders the AI Configuration collapse panel header when VITE_ENABLE_LLM_EXECUTOR is true', () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
     render(<SettingsModal />);
 
     expect(screen.getByText('AI Configuration')).toBeInTheDocument();
@@ -125,6 +134,7 @@ describe('SettingsModal', () => {
   });
 
   it('renders AIConfigSection when AI Configuration panel is opened', () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
     render(<SettingsModal />);
 
     // Click the AI Configuration panel header to expand it
