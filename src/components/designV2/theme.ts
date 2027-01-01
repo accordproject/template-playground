@@ -25,4 +25,14 @@ export const designV2Theme = (isDark: boolean): ThemeConfig => ({
     fontSize: 13,
     borderRadius: 8,
   },
+  ...(isDark
+    ? {
+        components: {
+          Button: {
+            colorTextLightSolid: "#101c22",
+            colorPrimaryActive: "#3f9395",
+          },
+        },
+      }
+    : {}),
 });

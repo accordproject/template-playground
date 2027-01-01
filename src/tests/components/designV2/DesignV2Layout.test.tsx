@@ -12,7 +12,7 @@ import useDesignV2Store from '../../../store/designV2Store';
 import { FIRST_STEP, STEP_ID } from '../../../types/designV2.types';
 import * as latePayment from '../../../samples/latePaymentPenalty';
 import * as playground from '../../../samples/playground';
-import { V2_PALETTE } from '../../../components/designV2/theme';
+import { V2_PALETTE, designV2Theme } from '../../../components/designV2/theme';
 import type { ComponentProps } from 'react';
 import { theme as antdTheme, type ConfigProvider, type ThemeConfig } from 'antd';
 
@@ -100,6 +100,45 @@ describe('DesignV2Layout theme', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     expect(providedTheme().algorithm).toBe(antdTheme.defaultAlgorithm);
     expect(providedTheme().token).toMatchObject({ colorPrimary: V2_PALETTE.teal });
+  });
+
+  const relativeLuminance = (hex: string): number => {
+    const clean = hex.replace('#', '');
+    const [r, g, b] = [0, 2, 4].map((offset) => {
+      const channel = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+      return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  const contrastRatio = (foreground: string, background: string): number => {
+    const l1 = relativeLuminance(foreground);
+    const l2 = relativeLuminance(background);
+    const [lighter, darker] = l1 >= l2 ? [l1, l2] : [l2, l1];
+    return (lighter + 0.05) / (darker + 0.05);
+  };
+
+  it('uses dark ink on dark-mode primary buttons with WCAG 2.1 AA contrast while leaving global Tooltip solid text unset', () => {
+    renderLayout();
+    expect(providedTheme().components?.Button?.colorTextLightSolid).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: RAIL.settings }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle dark mode' }));
+
+    const darkConfig = providedTheme();
+    expect(darkConfig.components?.Button?.colorTextLightSolid).toBe('#101c22');
+    expect(darkConfig.token).not.toHaveProperty('colorTextLightSolid');
+
+    const darkTokens = antdTheme.getDesignToken(designV2Theme(true));
+    const buttonText = darkConfig.components?.Button?.colorTextLightSolid ?? '';
+    const buttonActiveBg = darkConfig.components?.Button?.colorPrimaryActive ?? '';
+
+    expect(contrastRatio(buttonText, darkTokens.colorPrimary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(buttonText, darkTokens.colorPrimaryHover)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(buttonText, buttonActiveBg)).toBeGreaterThanOrEqual(4.5);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle dark mode' }));
+    expect(providedTheme().components?.Button?.colorTextLightSolid).toBeUndefined();
   });
 });
 
