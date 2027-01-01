@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Button, Tabs } from "antd";
 import { CloseOutlined } from "@ant-design/icons";
 import useDesignV2Store from "../../store/designV2Store";
@@ -44,9 +45,21 @@ const TONE_ICON: Record<ChecklistTone, string> = { done: "✓", todo: "○", err
 export const HelpRailReopen = () => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const buttonRef = useRef<HTMLElement>(null);
+  const prevOpenRef = useRef(open);
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (wasOpen && !open) {
+      buttonRef.current?.focus();
+    }
+  }, [open]);
+
   if (open) return null;
+
   return (
-    <Button type="dashed" size="small" onClick={() => setOpen(true)}>
+    <Button ref={buttonRef} type="dashed" size="small" onClick={() => setOpen(true)}>
       {HELP_RAIL.reopen}
     </Button>
   );
@@ -62,6 +75,17 @@ export const HelpRailReopen = () => {
 const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
   const open = useDesignV2Store((s) => s.helpRailOpen);
   const setOpen = useDesignV2Store((s) => s.setHelpRailOpen);
+  const closeButtonRef = useRef<HTMLElement>(null);
+  const prevOpenRef = useRef(open);
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!wasOpen && open) {
+      closeButtonRef.current?.focus();
+    }
+  }, [open]);
+
   const done = checklist?.items.filter((item) => item.tone === "done").length ?? 0;
   if (!open) return null;
   const tabs = [
@@ -114,6 +138,7 @@ const HelpRail = ({ checklist, why, how }: HelpRailProps) => {
             <span className="nd-mono nd-checklist-count">{HELP_RAIL.count(done, checklist.items.length)}</span>
           )}
           <Button
+            ref={closeButtonRef}
             type="text"
             size="small"
             className="nd-pane-close nd-help-close"
