@@ -62,6 +62,8 @@ The Template Playground is deployed at: [https://playground.accordproject.org](h
 
 In browsers that support [WebMCP](https://developer.chrome.com/docs/ai/webmcp), your own AI agent can read and edit the open template. See [Using the tools](./DEVELOPERS.md#using-the-tools).
 
+For local or custom builds, the optional OpenAI-compatible LLM Executor can be enabled with `VITE_ENABLE_LLM_EXECUTOR=true`. See [LLM Executor (Option E)](./DEVELOPERS.md#llm-executor-option-e).
+
 ---
 
 <p align="center">
