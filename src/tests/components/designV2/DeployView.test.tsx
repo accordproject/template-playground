@@ -627,6 +627,26 @@ describe('DeployView', () => {
       msg.restore();
     }, 30_000);
 
+    it('hides stale Saved status immediately when export sources change while mounted', async () => {
+      Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
+      const msg = spyOnMessage();
+      const savedRevision = currentExportRevision();
+      useDesignV2Store.setState({
+        savedFolder: { name: 'my-template', parent: 'Documents', revision: savedRevision },
+      });
+
+      render(<DeployView />);
+      const cardElement = screen.getByRole('article', { name: 'Open in an editor' });
+      const card = within(cardElement);
+      expect(card.getByText('Saved')).toBeInTheDocument();
+
+      useAppStore.setState({ templateMarkdown: latePayment.TEMPLATE + '\nEdited.' });
+
+      expect(currentExportRevision()).toBeGreaterThan(savedRevision);
+      await waitFor(() => expect(card.queryByText('Saved')).not.toBeInTheDocument());
+      msg.restore();
+    }, 30_000);
+
     it('hides stale Saved status and commands after editing the Text step until saved again', async () => {
       Object.assign(window, { showDirectoryPicker: vi.fn().mockResolvedValue(dir('Documents')) });
       const msg = spyOnMessage();

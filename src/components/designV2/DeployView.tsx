@@ -82,6 +82,12 @@ export const DeployView = () => {
   const [selectedEditor, setSelectedEditor] = useState("vscode-web");
   const lastSaved = useDesignV2Store((s) => s.savedFolder);
   const setSavedFolder = useDesignV2Store((s) => s.setSavedFolder);
+  useAppStore((s) => s.templateMarkdown);
+  useAppStore((s) => s.modelCto);
+  useAppStore((s) => s.data);
+  useAppStore((s) => s.editorLogicTs);
+  useAppStore((s) => s.requestJson);
+  useAppStore((s) => s.sampleName);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [messageApi, messageContext] = message.useMessage();
   const folderSaveSupported = canSaveToFolder();
