@@ -10,19 +10,25 @@ import useDesignV2Store from "../../../store/designV2Store";
 import { STEP_ID } from "../../../types/designV2.types";
 
 describe("AiAgentPanel", () => {
-  const writeText = vi.fn<[string], Promise<void>>();
+  const execCommand = vi.fn(() => true);
+  const originalExecCommand = Object.getOwnPropertyDescriptor(document, "execCommand");
   const setWebMcp = (value: unknown) =>
     Object.defineProperty(document, "modelContext", { value, configurable: true });
 
   beforeEach(() => {
-    writeText.mockReset().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    execCommand.mockReset().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
     setWebMcp({ registerTool: vi.fn() });
     useDesignV2Store.setState({ view: STEP_ID.text, aiAgentPanelOpen: true });
   });
 
   afterEach(() => {
-    Reflect.deleteProperty(navigator, "clipboard");
+    vi.restoreAllMocks();
+    if (originalExecCommand) {
+      Object.defineProperty(document, "execCommand", originalExecCommand);
+    } else {
+      Reflect.deleteProperty(document, "execCommand");
+    }
     Reflect.deleteProperty(document, "modelContext");
     useDesignV2Store.setState({ view: "welcome", aiAgentPanelOpen: false, aiAgentPanelOpener: null });
   });
@@ -95,33 +101,16 @@ describe("AiAgentPanel", () => {
     expect(within(dialog).queryByText(/llms\.txt/i)).not.toBeInTheDocument();
   });
 
-  it("copies the skills install command and shows success", async () => {
+  it("renders the skills install command with Typography copyable and copies it", async () => {
     render(<AiAgentPanel />);
     const dialog = screen.getByRole("dialog", { name: AI_AGENT_PANEL.title });
 
     expect(within(dialog).getByText(AI_AGENT_PANEL.skills.command)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: AI_AGENT_PANEL.skills.copyLabel }));
+    const copyButton = within(dialog).getByRole("button", { name: AI_AGENT_PANEL.skills.copyLabel });
+    fireEvent.click(copyButton);
 
-    expect(await screen.findByText(AI_AGENT_PANEL.skills.copied)).toBeInTheDocument();
-    expect(writeText).toHaveBeenCalledWith(AI_AGENT_PANEL.skills.command);
-  });
-
-  it("reports an error when copying the skills command fails", async () => {
-    writeText.mockRejectedValue(new Error("denied"));
-    render(<AiAgentPanel />);
-    const dialog = screen.getByRole("dialog", { name: AI_AGENT_PANEL.title });
-
-    fireEvent.click(within(dialog).getByRole("button", { name: AI_AGENT_PANEL.skills.copyLabel }));
-    expect(await screen.findByText(AI_AGENT_PANEL.skills.copyFailed)).toBeInTheDocument();
-  });
-
-  it("reports an error when the clipboard API is unavailable", async () => {
-    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
-    render(<AiAgentPanel />);
-    const dialog = screen.getByRole("dialog", { name: AI_AGENT_PANEL.title });
-
-    fireEvent.click(within(dialog).getByRole("button", { name: AI_AGENT_PANEL.skills.copyLabel }));
-    expect(await screen.findByText(AI_AGENT_PANEL.skills.copyFailed)).toBeInTheDocument();
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(await within(dialog).findByRole("button", { name: AI_AGENT_PANEL.skills.copied })).toBeInTheDocument();
   });
 
   it("closes when clicking the modal close button", () => {

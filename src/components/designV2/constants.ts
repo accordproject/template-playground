@@ -84,10 +84,8 @@ export const AI_AGENT_PANEL = {
     heading: "Teach your agent Accord Project",
     description: "Install the official Accord Project Agent Skills so your coding agent follows current Concerto and TemplateMark rules:",
     command: "npx skills add accordproject/skills",
-    copy: "Copy command",
     copyLabel: "Copy skills install command",
     copied: "Install command copied.",
-    copyFailed: "Could not copy the command.",
     linkLabel: "accordproject/skills ↗",
   },
   inProduction: {
