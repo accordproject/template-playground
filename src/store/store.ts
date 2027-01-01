@@ -1076,7 +1076,11 @@ const useAppStore = create<AppState>()(
           try {
             const { templateMarkdown, modelCto, data, agreementHtml, logicTs, requestJson } =
               decompress(compressedData);
-            if (!templateMarkdown || !modelCto || !data) {
+            if (
+              typeof templateMarkdown !== "string" ||
+              typeof modelCto !== "string" ||
+              typeof data !== "string"
+            ) {
               throw new Error("Invalid share link data");
             }
             await get().loadImportedTemplate({
