@@ -317,7 +317,17 @@ describe('SimulateView', () => {
       expect(screen.queryByRole('tab', { name: SIMULATE.response })).toBeNull();
       expect(screen.getByText(failedRun.error!)).toBeInTheDocument();
       expect(screen.getByText(SIMULATE.thrownIn('trigger'))).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: SIMULATE.openTrigger }));
+      fireEvent.click(screen.getByRole('button', { name: 'open trigger() ↗' }));
+      expect(useDesignV2Store.getState().view).toBe(STEP_ID.logic);
+    });
+
+    it('links to init() when the failed run is an init', () => {
+      const failedInit = { ...initRun, error: 'Initialization failed', response: null, stateAfter: null };
+      useAppStore.setState({ executionHistory: [failedInit] });
+      render(<SimulateView />);
+      expect(screen.getByText(SIMULATE.thrownIn('init'))).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'open trigger() ↗' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'open init() ↗' }));
       expect(useDesignV2Store.getState().view).toBe(STEP_ID.logic);
     });
 
