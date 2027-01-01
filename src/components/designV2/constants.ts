@@ -71,6 +71,13 @@ export const RAIL = {
   },
 } as const;
 
+/** Copies a prompt for the user's own agent; offered only in browsers with WebMCP. */
+export const AGENT_PROMPT = {
+  label: "Copy prompt for your AI agent",
+  copied: "Prompt copied. Paste it into an AI agent connected to this browser.",
+  copyFailed: "Could not copy the prompt.",
+} as const;
+
 export const HEADER = {
   eyebrow: "ACCORD PROJECT · TEMPLATE PLAYGROUND",
   docs: "docs ↗",

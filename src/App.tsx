@@ -1,4 +1,4 @@
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { App as AntdApp, Layout, Spin } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 import { Routes, Route, useSearchParams, useNavigate, useLocation } from "react-router-dom";
@@ -10,6 +10,7 @@ import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
 import "./styles/App.css";
 import { colors } from './utils/theme';
+import { loadConfigFromLocalStorage } from "./ai-assistant/configHydration";
 
 const LearnNow = lazy(() => import("./pages/LearnNow"));
 const MainContainer = lazy(() => import("./pages/MainContainer"));
@@ -58,6 +59,13 @@ const App = () => {
     };
     void initializeApp();
   }, [init, loadFromLink, searchParams, navigate]);
+
+  const isAIConfigHydrated = useRef(false);
+  useEffect(() => {
+    if (isAIConfigHydrated.current || location.pathname !== "/") return;
+    isAIConfigHydrated.current = true;
+    void loadConfigFromLocalStorage().catch(console.warn);
+  }, [location.pathname]);
 
   useEffect(() => {
     const style = document.createElement("style");
