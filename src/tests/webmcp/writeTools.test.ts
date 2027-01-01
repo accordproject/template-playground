@@ -313,6 +313,50 @@ describe("playground_apply_draft", () => {
     expect(result.logicErrors).toEqual([{ message: "Property 'name' does not exist on type 'Hello'.", line: 4, column: 20 }]);
   });
 
+  it("refuses with DRAFT_CHANGED when the template is replaced while the model change compiles", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    const replacement = {
+      text: "Another template.",
+      model: "namespace other@1.0.0\n@template concept Other { o String x }",
+      data: '{"$class":"other@1.0.0.Other","x":"y"}',
+    };
+    compile.ensureLogicCompiles.mockImplementationOnce(() => {
+      useAppStore.setState({
+        templateMarkdown: replacement.text,
+        editorValue: replacement.text,
+        modelCto: replacement.model,
+        editorModelCto: replacement.model,
+        data: replacement.data,
+        editorAgreementData: replacement.data,
+        logicTs: "",
+        editorLogicTs: "",
+      });
+      return Promise.resolve("cancelled");
+    });
+
+    const result = await run("playground_apply_draft", { model: MODEL.replace("String name", "String fullName") });
+
+    expect(result).toMatchObject({
+      isError: true,
+      error: { code: "DRAFT_CHANGED", details: { revision: draftRevision() } },
+    });
+    expect(committed()).toEqual(replacement);
+    expect(useAgentChangeStore.getState().change).toBeNull();
+  });
+
+  it("clears the agent change when a replacement with the same sources cancels the compile", async () => {
+    useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
+    compile.ensureLogicCompiles.mockImplementationOnce(() => {
+      useAppStore.setState({ sampleName: "Another template" });
+      return Promise.resolve("cancelled");
+    });
+
+    const result = await run("playground_apply_draft", { model: MODEL.replace("String name", "String fullName") });
+
+    expect(result).toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+    expect(useAgentChangeStore.getState().change).toBeNull();
+  });
+
   it("takes the change back when the call is cancelled while the logic compiles", async () => {
     useAppStore.setState({ logicTs: "export class Logic {}", editorLogicTs: "export class Logic {}" });
     const controller = new AbortController();
