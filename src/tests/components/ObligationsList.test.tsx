@@ -105,4 +105,23 @@ describe("ObligationsList", () => {
     expect(jsonBlock).not.toBeNull();
     expect(jsonBlock?.textContent).toContain('"key": "value"');
   });
+
+  it.each([
+    ["a plain identifier", "resource:org.accordproject.party@0.2.0.Party#Dan", "Dan"],
+    ["an encoded space", "resource:org.accordproject.party@0.2.0.Party#Acme%20Corp", "Acme Corp"],
+    ["accented letters", "resource:org.accordproject.party@0.2.0.Party#M%C3%BCller%20GmbH", "Müller GmbH"],
+    ["punctuation Concerto leaves as is", "resource:org.accordproject.party@0.2.0.Party#Smith%20&%20Co", "Smith & Co"],
+    ["an encoded percent sign", "resource:org.accordproject.party@0.2.0.Party#50%25%20Partners", "50% Partners"],
+    ["a percent sign that is not an escape", "resource:org.accordproject.party@0.2.0.Party#50%Partners", "50%Partners"],
+    ["several URIs in one string", "resource:a@1.0.0.Party#Acme%20Corp,resource:a@1.0.0.Party#Bob", "Acme Corp,Bob"],
+    ["text that is not a resource URI", "Send 100%20 now", "Send 100%20 now"],
+  ])("shows a readable value for %s", (_case, promisor, expected) => {
+    const eventsJson = JSON.stringify([
+      { $class: "org.accordproject.obligation@0.2.0.PaymentObligation", promisor },
+    ]);
+
+    render(<ObligationsList eventsJson={eventsJson} />);
+
+    expect(screen.getByText(expected)).toBeInTheDocument();
+  });
 });

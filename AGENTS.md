@@ -1,6 +1,82 @@
 # Agent Guidelines for Template Playground
 
-This document provides guidelines for AI coding agents (e.g. GitHub Copilot) contributing to the Template Playground project.
+This is the one file of guidelines for AI coding agents (GitHub Copilot, Claude Code and
+others) and reviewers working on the Template Playground. `.github/copilot-instructions.md`
+only points here: add new guidance to this file.
+
+## What this repo is
+
+A web IDE for writing, testing and sharing Accord Project templates: TemplateMark text,
+a Concerto model and TypeScript logic. React and TypeScript (strict), built with Vite,
+state in a single Zustand store (with immer), Monaco editors, Ant Design for the UI.
+
+| Path | What it holds |
+| --- | --- |
+| `src/components/`, `src/pages/` | React components and route pages |
+| `src/store/` | The Zustand store; `rebuild()` is debounced (500 ms), so don't call it in a loop |
+| `src/editors/` | The Monaco editors (Concerto, JSON, logic) |
+| `src/samples/` | Sample templates; register a new one in `src/samples/index.ts` |
+| `src/utils/compression/` | Shareable links: the whole state, compressed into the URL hash |
+| `src/tests/`, `e2e/` | Vitest unit tests and Playwright end-to-end tests |
+
+## Development
+
+- `npm run build` needs a large heap; the script sets it with `cross-env`. Scripts must
+  work on Windows, macOS and Linux, so set environment variables with `cross-env`.
+- Shareable links carry the whole state in the URL hash. A change to the state must keep
+  old links loading.
+- Register a Monaco language or theme once, and check whether it is registered first.
+
+## Where a change belongs
+
+The playground is a user interface over the Accord Project libraries. It calls them
+and shows what they return; it doesn't reimplement or correct them. Fix a problem in
+the lowest layer that produces it, so the CLI, the VS Code extension and every other
+app get the fix too. Then the playground bumps the dependency.
+
+### The libraries it uses
+
+| Library (repo) | What it does | Fix it there when the problem is in… |
+| --- | --- | --- |
+| **Concerto** (`concerto-core`, `concerto-cto`; [concerto](https://github.com/accordproject/concerto)) | Parses and validates `model.cto`, and validates JSON data against a model | model syntax, model or data validation, their error messages |
+| **markdown-transform** ([markdown-transform](https://github.com/accordproject/markdown-transform)) | Parses and converts markdown. `markdown-common`: CommonMark. `markdown-template`: `text/grammar.tem.md` to TemplateMark JSON. `markdown-cicero`: CiceroMark, the rendered agreement. `markdown-html`: CiceroMark to HTML. `markdown-transform`: the `transform()` between formats | TemplateMark syntax and its parse errors, or the markdown or HTML of the rendered agreement: its elements, attributes, classes and text direction |
+| **template-engine** ([template-engine](https://github.com/accordproject/template-engine)) | Merges TemplateMark with the JSON data to produce the agreement: compiles and runs TypeScript formulas and conditions, and formats variable values (`src/drafting/`: dates, amounts, numbers) | formulas, conditionals, optional guards, how a value is formatted, template logic |
+| **template-archive** (`cicero-core`; [template-archive](https://github.com/accordproject/template-archive)) | A template as a package: loading and saving `.cta` archives, `package.json` metadata, the template library | archive import or export, template metadata, the template library |
+
+The playground's own code covers the UI and what only a browser needs: the editors,
+the store, the rendering sandbox, sanitising HTML with DOMPurify, PDF export with
+html2canvas, shareable links and the samples.
+
+### Signs that a fix belongs lower down
+
+- It post-processes a library's output: walks, rewrites or annotates the HTML or
+  markdown that markdown-transform produced, or reads its markers (`span.variable`,
+  `span.formula`) to correct it.
+- It copies a library's code into the playground, or monkey-patches it.
+- It matches a library's error message with a regular expression to work out what
+  went wrong, where the library could throw a clearer error or an error class.
+- Another app using the same library would need the same patch.
+
+### Examples
+
+- **Right-to-left agreements** rendered left to right (#1170): each block's `dir`
+  comes from the HTML renderer in markdown-transform (`markdown-html`). Only the PDF
+  workaround for list markers, which is html2canvas's problem, stays here.
+- **An engine bug the playground worked around** (#1162): fixed in template-engine,
+  then called from the playground.
+- **A date or amount shown in the wrong format:** template-engine's drafting code,
+  not a reformat of the preview.
+- **A TemplateMark construct that doesn't parse** or gives an unhelpful error:
+  `markdown-template` in markdown-transform.
+- **A `.cta` archive that doesn't round-trip:** `cicero-core` in template-archive.
+
+### When the fix goes upstream
+
+1. Open the issue or PR on the library, and link it from the playground issue.
+2. If users need a stopgap before the library's release, agree it with a maintainer
+   first. Keep it small, mark it with a comment linking the upstream issue, and make
+   it stand aside when the library starts doing the job (for example, keep a `dir` the
+   HTML already has). Remove it when the playground bumps the dependency.
 
 ## UI Component Library: Ant Design (antd)
 
@@ -67,6 +143,18 @@ Some existing components still contain Tailwind classes from the legacy codebase
 
 The `.twp` wrapper class (scoped Tailwind preflight) should be removed as components are migrated to Ant Design.
 
+## AI Features
+
+See [RFC #1108](https://github.com/accordproject/template-playground/issues/1108). The playground does not host an AI assistant. It makes itself usable by the agent the user already has.
+
+- ❌ **Do NOT** open issues or PRs for the in-app AI chat, inline completion (`src/ai-assistant/autocompletion.ts`, `chatRelay.ts`) or the per-provider LLM clients (`llmProviders.ts`). They are being removed, and changes to them will be closed.
+- ❌ **Do NOT** add provider-specific SDKs, hard-coded provider model IDs or API-key UI for an in-app assistant. The LLM Executor is the exception: it uses the `openai` SDK with one generic OpenAI-compatible endpoint, a configurable base URL and model, and an optional key held in memory only (never persisted). It stays off by default on the hosted site.
+- ✅ **DO** direct AI-related work to the items #1108 lists, each with a named owner. Coordinate with the owner before starting:
+  - the agent context in exported template folders (`src/agent-context/`)
+  - WebMCP in-page tools, behind feature detection (#1138)
+  - the LLM Executor's single OpenAI-compatible endpoint (issues labelled `option-e`)
+  - Concerto and TemplateMark authoring rules, which live in [accordproject/skills](https://github.com/accordproject/skills), not in this repo
+
 ## Commit Conventions
 All commits must follow the Accord Project format and include DCO sign-off:
 
@@ -82,4 +170,35 @@ Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 - Unit tests live in `src/tests/` and use Vitest + Testing Library
 - E2E tests live in `e2e/` and use Playwright
 - New features must include tests
+- In unit tests, wrap components that navigate in `<MemoryRouter>`, and reset the store
+  with `useAppStore.setState(...)` in `beforeEach`
+- In e2e tests, wait for `.app-spinner-container` to be hidden (up to 30 s) before acting
 - When migrating components from Tailwind to Ant Design, update tests to use semantic selectors (`getByRole`, `getByLabel`, `getByPlaceholderText`) that remain stable across UI library changes
+
+## Reviewing
+
+For reviewers, human or agent:
+
+1. **Ask whether it is the right change before whether the code is right.**
+   - **Fixes belong in the lowest layer that causes the problem.** A PR that patches
+     around a library's output in the playground goes to that library first; see
+     "Where a change belongs" above for which library does what.
+   - **Engine bugs are fixed in template-engine.** If the faulty code also exists in
+     `@accordproject/template-engine`, or the playground copies engine logic, the fix
+     goes there first; the playground then bumps the dependency and calls it (#1162).
+   - **Concerto's limits are intended.** Values are clamped or rejected where the
+     Concerto spec says so (for example integers beyond `Number.MAX_SAFE_INTEGER`).
+     Keeping a value the model and logic can't represent is not a fix (#1236).
+   - **AI features follow RFC #1108** (see "AI Features" above). Changes to the in-app
+     chat, inline completion or per-provider clients will be closed.
+2. **Read the maintainer review threads first.** A maintainer's request for changes
+   that isn't addressed at the current head is the most important finding.
+3. **Error display touches shared routing.** `ModelDataView` routes errors to panes by
+   message and file name, and `ProblemPanel` files them under a source from their text.
+   A change to an error message or a file name can move errors to the wrong pane, so
+   check both, and other open PRs that change them.
+4. **Monaco editors mount lazily.** Markers and themes set before an editor mounts are
+   lost; apply them in `onMount` as well.
+5. Check the usual items: Ant Design rather than Tailwind, tests for the change (unit
+   in `src/tests/`, e2e in `e2e/` for UI flows), the commit format and DCO sign-off,
+   and that the PR is one change.

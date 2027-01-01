@@ -16,6 +16,7 @@ import {
 import { FaDiscord } from 'react-icons/fa';
 import { message, Modal } from "antd";
 import useAppStore from "../store/store";
+import { hasUnsavedTemplateChanges } from "../utils/templateChanges";
 import { shallow } from "zustand/shallow";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 
@@ -235,12 +236,10 @@ function Navbar() {
   const handleSampleClick = useCallback(
     (name: string) => {
       const currentSample = samples.find((s) => s.NAME === sampleName);
-      const hasUnsavedChanges =
-        !currentSample ||
-        editorValue !== currentSample.TEMPLATE ||
-        editorModelCto !== currentSample.MODEL ||
-        editorAgreementData !== JSON.stringify(currentSample.DATA, null, 2) ||
-        (editorLogicTs !== (currentSample.LOGIC ?? ''));
+      const hasUnsavedChanges = hasUnsavedTemplateChanges(
+        { editorValue, editorModelCto, editorAgreementData, editorLogicTs },
+        currentSample
+      );
 
       if (hasUnsavedChanges) {
         Modal.confirm({

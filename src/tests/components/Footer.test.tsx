@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { describe, it, expect, vi, beforeAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
 import Footer from "../../components/Footer";
 
 vi.mock("../../public/logo.png", () => ({
@@ -85,8 +85,20 @@ beforeAll(() => {
 });
 
 describe("Footer", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("matches the snapshot", () => {
+    // The footer prints the current year, so pin the date the snapshot was taken in
+    vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
     const { asFragment } = render(<Footer />);
     expect(asFragment()).toMatchSnapshot();
+  });
+
+  it("shows the current year in the copyright line", () => {
+    vi.setSystemTime(new Date("2031-06-15T12:00:00Z"));
+    const { container } = render(<Footer />);
+    expect(container.textContent).toContain("© 2031 accord project");
   });
 });
