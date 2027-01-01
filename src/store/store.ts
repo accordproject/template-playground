@@ -1569,6 +1569,8 @@ const useAppStore = create<AppState>()(
           get().resetExecution();
           set({ executingOperation: 'init' });
 
+          // The run can take seconds; if the template is replaced meanwhile its result is discarded.
+          const generation = templateGeneration;
           const startedAt = Date.now();
           let parsedData: object = {};
 
@@ -1577,6 +1579,8 @@ const useAppStore = create<AppState>()(
             const output = useTypeScript
               ? (await get().executeInSandbox(compiledLogicJs!, 'init', [parsedData])) as { state?: unknown; events?: unknown[] }
               : (await get().executeWithLLM('init', { data: parsedData })) as { state?: unknown; events?: unknown[] };
+
+            if (templateGeneration !== generation) return;
 
             /*
              * Init is step 0 of the chain, not a separate artifact — every
@@ -1621,6 +1625,7 @@ const useAppStore = create<AppState>()(
             syncChainDisplay(initStep);
             persistChain(chain);
           } catch (err: unknown) {
+            if (templateGeneration !== generation) return;
             const message = formatError(err);
             set({
               executionHistory: [{
