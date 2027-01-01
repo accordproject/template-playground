@@ -3,20 +3,15 @@ import { App as AntdApp, Layout, Spin } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 import { Routes, Route, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
-import tour from "./components/Tour";
 import useAppStore from "./store/store";
 import LearnContent from "./components/Content";
-import PlaygroundSidebar from "./components/PlaygroundSidebar";
 import RebuildSandboxFrame from "./components/RebuildSandboxFrame";
 import "./styles/App.css";
 import { colors } from './utils/theme';
 import { loadConfigFromLocalStorage } from "./ai-assistant/configHydration";
 
 const LearnNow = lazy(() => import("./pages/LearnNow"));
-const MainContainer = lazy(() => import("./pages/MainContainer"));
 const DesignV2Layout = lazy(() => import("./components/designV2/DesignV2Layout"));
-
-const { Content } = Layout;
 
 const App = () => {
   const navigate = useNavigate();
@@ -24,10 +19,9 @@ const App = () => {
   const loadFromLink = useAppStore((state) => state.loadFromLink);
   const backgroundColor = useAppStore((state) => state.backgroundColor);
   const textColor = useAppStore((state) => state.textColor);
-  const isDesignV2Enabled = useAppStore((state) => state.isDesignV2Enabled);
   const location = useLocation();
-  // Design v2 ships its own header, so the legacy navbar is hidden on the playground route.
-  const hideNavbar = isDesignV2Enabled && location.pathname === "/";
+  // Design v2 ships its own header, so the legacy navbar is only shown on /learn.
+  const hideNavbar = location.pathname === "/";
   const [loading, setLoading] = useState(true);
   const [searchParams] = useSearchParams();
 
@@ -87,25 +81,6 @@ const App = () => {
     };
   }, [backgroundColor, textColor]);
 
-  useEffect(() => {
-    const startTour = async () => {
-      try {
-        await tour.start();
-        localStorage.setItem("hasVisited", "true");
-      } catch (error) {
-        console.error("Tour failed to start:", error);
-      }
-    };
-
-    // Design v2 has its own onboarding flow; the legacy tour targets elements that don't exist there.
-    if (isDesignV2Enabled) return;
-
-    const showTour = searchParams.get("showTour") === "true";
-    if (showTour || !localStorage.getItem("hasVisited")) {
-      void startTour();
-    }
-  }, [searchParams, isDesignV2Enabled]);
-
   // Set data-theme attribute on initial load and when theme changes
   useEffect(() => {
     const theme = backgroundColor === "#121212" ? "dark" : "light";
@@ -131,33 +106,14 @@ const App = () => {
             <Route
               path="/"
               element={
-                isDesignV2Enabled ? (
-                  loading ? (
-                    <div className="app-content-loading">
-                      <Spinner />
-                    </div>
-                  ) : (
-                    <Suspense fallback={<div className="app-content-loading"><Spinner /></div>}>
-                      <DesignV2Layout />
-                    </Suspense>
-                  )
+                loading ? (
+                  <div className="app-content-loading">
+                    <Spinner />
+                  </div>
                 ) : (
-                <>
-                  <PlaygroundSidebar />
-                  <Content style={{ marginLeft: "64px" }}>
-                    {loading ? (
-                      <div className="app-content-loading">
-                        <Spinner />
-                      </div>
-                    ) : (
-                      <div className="app-main-content">
-                        <Suspense fallback={<div className="app-content-loading"><Spinner /></div>}>
-                          <MainContainer />
-                        </Suspense>
-                      </div>
-                    )}
-                  </Content>
-                </>
+                  <Suspense fallback={<div className="app-content-loading"><Spinner /></div>}>
+                    <DesignV2Layout />
+                  </Suspense>
                 )
               }
             />

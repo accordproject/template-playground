@@ -12,8 +12,8 @@ test.use({
 test.describe('Design v2 at mobile widths', () => {
   test('the Text step editor keeps a usable height', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('.app-spinner-container')).toBeHidden({ timeout: 30000 });
 
-    await page.getByRole('button', { name: 'Got it' }).click();
     await page.getByRole('button', { name: /Start building/ }).click();
     await page.getByRole('button', { name: 'Start with Consulting Agreement' }).click();
 
