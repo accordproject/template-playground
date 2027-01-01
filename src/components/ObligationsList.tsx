@@ -174,8 +174,8 @@ const ObligationsList: React.FC<ObligationsListProps> = ({ eventsJson }) => {
       {parsedEvents.map((event, index) => {
         const fqn = event.$class as string;
         const shortName = fqn.split(".").pop() || fqn;
-        const timestampStr = event.$timestamp as string | number | undefined;
-        const timestamp = timestampStr !== undefined ? formatGlobalTimestamp(timestampStr) : null;
+        const timestampStr = event.$timestamp as string | number | null | undefined;
+        const timestamp = timestampStr != null ? formatGlobalTimestamp(timestampStr) : null;
 
         // Detect if it is an obligation type.
         const isObligation =
@@ -220,7 +220,7 @@ const ObligationsList: React.FC<ObligationsListProps> = ({ eventsJson }) => {
             </div>
 
             <div className="obligation-details">
-              {event.deadline !== undefined && (
+              {event.deadline != null && (
                 <div className="obligation-detail-row">
                   <Text className="obligation-detail-label">
                     <CalendarOutlined /> Deadline :
