@@ -658,15 +658,6 @@ async function refreshPreview(
   if (renderSourceRevision === revision) set(outcome);
 }
 /**
- * Revision of the logic as edited (editorLogicTs), bumped the same way. Kept
- * apart from renderSourceRevision because the logic doesn't change the
- * rendered agreement; exports that also carry the logic (Share link) check
- * both.
- */
-let logicEditRevision = 0;
-export const currentLogicEditRevision = () => logicEditRevision;
-
-/**
  * The name an imported template gets: its own, unless a bundled sample has
  * it. Views look samples up by name (the Data step's reset would load that
  * sample's data), so a clash gets " (imported)".
@@ -1803,7 +1794,6 @@ useAppStore.subscribe((state, previous) => {
   ) {
     renderSourceRevision++;
   }
-  if (state.editorLogicTs !== previous.editorLogicTs) logicEditRevision++;
   if (
     state.templateMarkdown !== previous.templateMarkdown ||
     state.modelCto !== previous.modelCto ||

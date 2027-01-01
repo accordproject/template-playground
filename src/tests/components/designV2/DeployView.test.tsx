@@ -312,6 +312,27 @@ describe('DeployView', () => {
       msg.restore();
     }, 30_000);
 
+    it('copies nothing when the Simulate request is edited while the link is being rendered, even if undone', async () => {
+      useAppStore.setState({
+        editorLogicTs: 'class Edited {}',
+        requestJson: '{"$class":"org.acme@1.0.0.Req","x":1}',
+        renderAgreement: vi.fn(() => {
+          useAppStore.setState({ requestJson: '{"$class":"org.acme@1.0.0.Req","x":2}' });
+          useAppStore.setState({ requestJson: '{"$class":"org.acme@1.0.0.Req","x":1}' });
+          return Promise.resolve('<p>Hello Bob</p>');
+        }),
+      });
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      const msg = spyOnMessage();
+      render(<DeployView />);
+      fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+      await waitFor(() => expect(msg.error).toHaveBeenCalled(), SLOW);
+      expect(writeText).not.toHaveBeenCalled();
+      expect(String((msg.error.mock.calls as unknown[][])[0][0])).toMatch(/changed while it was being rendered/);
+      msg.restore();
+    }, 30_000);
+
     it('never falls back to the stale agreement when the sources do not render', async () => {
       useAppStore.setState({ renderAgreement: vi.fn().mockRejectedValue(new Error('bad data')) });
       const payload = await linkFrom();
