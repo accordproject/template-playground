@@ -133,7 +133,7 @@ describe('ImportTemplates', () => {
               'helloworld@1.0.0': { name: 'helloworld', displayName: 'Hello World', version: '1.0.0', description: 'Say hello', ciceroVersion: '^2.0.0', type: 1, tags: ['reference'] },
               'late-fees@0.9.0': { name: 'late-fees', displayName: 'Late Fees', version: '0.9.0', description: 'Penalty clause', ciceroVersion: '^1.0.0', type: 0, tags: ['finance'] },
               'late-fees@1.0.0': { name: 'late-fees', displayName: 'Late Fees', version: '1.0.0', description: 'Penalty clause', ciceroVersion: '^2.0.0', type: 0, tags: ['finance'] },
-              'old@1.0.0': { name: 'old', displayName: 'Old One', version: '1.0.0', description: 'Retired', ciceroVersion: '^2.0.0', archived: true, tags: ['finance'] },
+              'old@1.0.0': { name: 'old', displayName: 'Old One', version: '1.0.0', description: 'Retired', ciceroVersion: '^2.0.0', archived: true, tags: ['HR'] },
               // Indexed as ^2.0.0, but its archive targets Cicero 1.x, which Cicero refuses.
               'mislabelled@1.0.0': { name: 'mislabelled', displayName: 'Mislabelled', version: '1.0.0', description: 'Index says 2', ciceroVersion: '^2.0.0', tags: ['finance'] },
             }) }
@@ -150,10 +150,30 @@ describe('ImportTemplates', () => {
     expect(screen.queryByText('Mislabelled')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'finance' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'reference' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'HR' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText(IMPORT.library.showArchived));
+    const showArchived = screen.getByRole('checkbox', { name: IMPORT.library.showArchived });
+    fireEvent.click(showArchived);
     expect(await screen.findByText('Old One', undefined, SLOW)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: IMPORT.library.archived })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'HR' }));
+    expect(screen.getByText(IMPORT.library.count(1))).toBeInTheDocument();
+    expect(screen.getByText('Old One')).toBeInTheDocument();
+    expect(screen.queryByText('Late Fees')).not.toBeInTheDocument();
+
+    fireEvent.click(showArchived);
+    expect(screen.queryByRole('checkbox', { name: 'HR' })).not.toBeInTheDocument();
+    expect(screen.getByText(IMPORT.library.count(2))).toBeInTheDocument();
+    expect(screen.queryByText('Old One')).not.toBeInTheDocument();
+
+    fireEvent.click(showArchived);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'HR' }));
+    const finance = screen.getByRole('checkbox', { name: 'finance' });
+    fireEvent.click(finance);
+    fireEvent.click(showArchived);
+    expect(finance).toBeChecked();
+    expect(screen.getByText(IMPORT.library.count(1))).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(IMPORT.library.search), { target: { value: 'penalty' } });
     expect(screen.queryByText('Hello World')).not.toBeInTheDocument();
