@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import useAppStore from "../../store/store";
 import * as latePayment from "../../samples/latePaymentPenalty";
 
@@ -6,6 +6,9 @@ import * as latePayment from "../../samples/latePaymentPenalty";
  * Which class of logic.ts Simulate runs. No mocks: the logic is compiled by
  * the real template engine, and the result is evaluated as the sandbox does.
  */
+
+// TypeScript loads on first use, which can take longer than the default 5 seconds.
+vi.setConfig({ testTimeout: 20000 });
 
 interface LogicInstance {
   init(data: object): Promise<{ state: object }>;

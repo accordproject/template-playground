@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { findLogicClass } from "../../utils/logicClass";
+
+// TypeScript loads on first use, which can take longer than the default 5 seconds.
+vi.setConfig({ testTimeout: 20000 });
 
 const BASE = "class TemplateLogic {}\n";
 const FIRST = "class First extends TemplateLogic {}\n";
