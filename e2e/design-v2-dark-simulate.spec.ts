@@ -23,12 +23,13 @@ test.use({
 // Light theme uses #c8ebda and #a9c6cb here; dark mode must override both.
 const DARK_OK_BORDER = 'rgb(44, 81, 67)'; // #2c5143
 const DARK_RUN_HOVER_BORDER = 'rgb(77, 119, 125)'; // --nd-card-line-hover in dark mode
+const DARK_FAILED_BORDER = 'rgb(99, 56, 59)'; // #63383b
 
 const borderColor = (locator: import('@playwright/test').Locator) =>
   locator.evaluate((el) => getComputedStyle(el).borderTopColor);
 
 test.describe('Design v2 Simulate in dark mode', () => {
-  test('result pane and run hover use dark borders', async ({ page }) => {
+  test('result pane and run hover use dark borders, and failed runs stay red', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.nd-rail')).toBeVisible({ timeout: 30000 });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -50,5 +51,22 @@ test.describe('Design v2 Simulate in dark mode', () => {
     await inactiveRun.hover();
     // The border animates for 160ms, so poll until it settles.
     await expect.poll(() => borderColor(inactiveRun)).toBe(DARK_RUN_HOVER_BORDER);
+
+    // A failed run keeps its red border on hover.
+    const requestEditor = page.locator('.nd-sim-request-editor .monaco-editor');
+    await requestEditor.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('{ not json');
+    await page.getByRole('button', { name: /Send/ }).click();
+    await expect(runs).toHaveCount(3, { timeout: 30000 });
+
+    const failedRun = runs.and(page.locator('.nd-run-failed'));
+    await expect(failedRun).toHaveCount(1);
+    await runs.first().click();
+    await expect(failedRun).not.toHaveClass(/nd-run-active/);
+    await failedRun.hover();
+    // It starts red, so wait for the 160ms border transition before reading it.
+    await page.waitForTimeout(500);
+    expect(await borderColor(failedRun)).toBe(DARK_FAILED_BORDER);
   });
 });
