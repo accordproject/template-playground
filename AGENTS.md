@@ -27,6 +27,57 @@ state in a single Zustand store (with immer), Monaco editors, Ant Design for the
   old links loading.
 - Register a Monaco language or theme once, and check whether it is registered first.
 
+## Where a change belongs
+
+The playground is a user interface over the Accord Project libraries. It calls them
+and shows what they return; it doesn't reimplement or correct them. Fix a problem in
+the lowest layer that produces it, so the CLI, the VS Code extension and every other
+app get the fix too. Then the playground bumps the dependency.
+
+### The libraries it uses
+
+| Library (repo) | What it does | Fix it there when the problem is in… |
+| --- | --- | --- |
+| **Concerto** (`concerto-core`, `concerto-cto`; [concerto](https://github.com/accordproject/concerto)) | Parses and validates `model.cto`, and validates JSON data against a model | model syntax, model or data validation, their error messages |
+| **markdown-transform** ([markdown-transform](https://github.com/accordproject/markdown-transform)) | Parses and converts markdown. `markdown-common`: CommonMark. `markdown-template`: `text/grammar.tem.md` to TemplateMark JSON. `markdown-cicero`: CiceroMark, the rendered agreement. `markdown-html`: CiceroMark to HTML. `markdown-transform`: the `transform()` between formats | TemplateMark syntax and its parse errors, or the markdown or HTML of the rendered agreement: its elements, attributes, classes and text direction |
+| **template-engine** ([template-engine](https://github.com/accordproject/template-engine)) | Merges TemplateMark with the JSON data to produce the agreement: compiles and runs TypeScript formulas and conditions, and formats variable values (`src/drafting/`: dates, amounts, numbers) | formulas, conditionals, optional guards, how a value is formatted, template logic |
+| **template-archive** (`cicero-core`; [template-archive](https://github.com/accordproject/template-archive)) | A template as a package: loading and saving `.cta` archives, `package.json` metadata, the template library | archive import or export, template metadata, the template library |
+
+The playground's own code covers the UI and what only a browser needs: the editors,
+the store, the rendering sandbox, sanitising HTML with DOMPurify, PDF export with
+html2canvas, shareable links and the samples.
+
+### Signs that a fix belongs lower down
+
+- It post-processes a library's output: walks, rewrites or annotates the HTML or
+  markdown that markdown-transform produced, or reads its markers (`span.variable`,
+  `span.formula`) to correct it.
+- It copies a library's code into the playground, or monkey-patches it.
+- It matches a library's error message with a regular expression to work out what
+  went wrong, where the library could throw a clearer error or an error class.
+- Another app using the same library would need the same patch.
+
+### Examples
+
+- **Right-to-left agreements** rendered left to right (#1170): each block's `dir`
+  comes from the HTML renderer in markdown-transform (`markdown-html`). Only the PDF
+  workaround for list markers, which is html2canvas's problem, stays here.
+- **An engine bug the playground worked around** (#1162): fixed in template-engine,
+  then called from the playground.
+- **A date or amount shown in the wrong format:** template-engine's drafting code,
+  not a reformat of the preview.
+- **A TemplateMark construct that doesn't parse** or gives an unhelpful error:
+  `markdown-template` in markdown-transform.
+- **A `.cta` archive that doesn't round-trip:** `cicero-core` in template-archive.
+
+### When the fix goes upstream
+
+1. Open the issue or PR on the library, and link it from the playground issue.
+2. If users need a stopgap before the library's release, agree it with a maintainer
+   first. Keep it small, mark it with a comment linking the upstream issue, and make
+   it stand aside when the library starts doing the job (for example, keep a `dir` the
+   HTML already has). Remove it when the playground bumps the dependency.
+
 ## UI Component Library: Ant Design (antd)
 
 **Always use Ant Design components** for any new UI development or when modifying existing components.
@@ -129,6 +180,9 @@ Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 For reviewers, human or agent:
 
 1. **Ask whether it is the right change before whether the code is right.**
+   - **Fixes belong in the lowest layer that causes the problem.** A PR that patches
+     around a library's output in the playground goes to that library first; see
+     "Where a change belongs" above for which library does what.
    - **Engine bugs are fixed in template-engine.** If the faulty code also exists in
      `@accordproject/template-engine`, or the playground copies engine logic, the fix
      goes there first; the playground then bumps the dependency and calls it (#1162).
