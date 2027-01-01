@@ -590,17 +590,29 @@ const getInitialLLMExecutionMode = (): LLMMode => {
 
 const CHAIN_STORAGE_KEY = "contractRunnerChain";
 
+/** The committed sources an execution chain was computed from. */
+type ChainSources = Pick<AppState, "templateMarkdown" | "modelCto" | "data" | "logicTs">;
+
+/** Identifies the template a persisted chain belongs to. */
+const chainSourcesKey = ({ templateMarkdown, modelCto, data, logicTs }: ChainSources): string =>
+  JSON.stringify([templateMarkdown, modelCto, data, logicTs]);
+
 /**
- * Reads the persisted execution chain. Storage is a single flat key, the
- * same pattern `llmExecutionMode` uses above — it holds whatever chain the
- * runner last had on screen. `loadSample`/`loadFromLink` clear it, so a
- * chain from one template never bleeds into another.
+ * Reads the persisted execution chain, if it belongs to `sources`. Only the
+ * chain is persisted, not the template, so a reload can open a different
+ * template from the one that produced it. Its state means nothing there, so
+ * a chain saved for other sources is discarded, as is one saved without them
+ * (by an earlier version).
  */
-const getInitialChain = (): ChainStep[] => {
+const getInitialChain = (sources: ChainSources): ChainStep[] => {
   if (typeof window !== "undefined") {
     try {
       const saved = localStorage.getItem(CHAIN_STORAGE_KEY);
-      if (saved) return JSON.parse(saved) as ChainStep[];
+      if (saved) {
+        const { sourcesKey, chain } = JSON.parse(saved) as { sourcesKey?: string; chain?: ChainStep[] };
+        if (sourcesKey === chainSourcesKey(sources) && Array.isArray(chain)) return chain;
+        localStorage.removeItem(CHAIN_STORAGE_KEY);
+      }
     } catch (e) {
       // ignore malformed/stale data
     }
@@ -608,14 +620,14 @@ const getInitialChain = (): ChainStep[] => {
   return [];
 };
 
-/** Persists the execution chain, or clears storage once it's empty. */
-const persistChain = (chain: ChainStep[]) => {
+/** Persists the execution chain with the sources it belongs to, or clears storage once it's empty. */
+const persistChain = (chain: ChainStep[], sources: ChainSources) => {
   if (typeof window === "undefined") return;
    try {
      if (chain.length === 0) {
        localStorage.removeItem(CHAIN_STORAGE_KEY);
      } else {
-       localStorage.setItem(CHAIN_STORAGE_KEY, JSON.stringify(chain));
+       localStorage.setItem(CHAIN_STORAGE_KEY, JSON.stringify({ sourcesKey: chainSourcesKey(sources), chain }));
      }
    } catch {
      // ignore storage quota / access errors
@@ -722,7 +734,13 @@ const useAppStore = create<AppState>()(
       clearLegacyDesignV2Storage();
       const initialTheme = getInitialTheme();
       const initialPanels = getInitialPanelState(); // Load saved panels
-      const initialChain = getInitialChain();
+      const initialSources: ChainSources = {
+        templateMarkdown: playground.TEMPLATE,
+        modelCto: playground.MODEL,
+        data: JSON.stringify(playground.DATA, null, 2),
+        logicTs: "",
+      };
+      const initialChain = getInitialChain(initialSources);
       const initialChainIndex = initialChain.length - 1;
       const initialChainStep = initialChainIndex >= 0 ? initialChain[initialChainIndex] : null;
 
@@ -746,11 +764,11 @@ const useAppStore = create<AppState>()(
         textColor: initialTheme.textColor,
         sampleName: playground.NAME,
         importedData: null,
-        templateMarkdown: playground.TEMPLATE,
+        templateMarkdown: initialSources.templateMarkdown,
         editorValue: playground.TEMPLATE,
-        modelCto: playground.MODEL,
+        modelCto: initialSources.modelCto,
         editorModelCto: playground.MODEL,
-        data: JSON.stringify(playground.DATA, null, 2),
+        data: initialSources.data,
         editorAgreementData: JSON.stringify(playground.DATA, null, 2),
         agreementHtml: "",
         agreementRevision: 0,
@@ -770,7 +788,7 @@ const useAppStore = create<AppState>()(
         isStateCollapsed: false,
         showLineNumbers: getInitialLineNumbers(),
         isSettingsOpen: false,
-        logicTs: "",
+        logicTs: initialSources.logicTs,
         editorLogicTs: "",
         compiledLogicJs: null,
         compiledModelCto: null,
@@ -824,7 +842,7 @@ const useAppStore = create<AppState>()(
             selectedChainIndex: -1,
             executionHistory: [],
           });
-          persistChain([]);
+          persistChain([], get());
         },
         lastExecutionEngine: null,
 
@@ -853,7 +871,7 @@ const useAppStore = create<AppState>()(
           );
           set({ executionChain: chain });
           syncChainDisplay(chain[selectedChainIndex]);
-          persistChain(chain);
+          persistChain(chain, get());
           return null;
         },
         discardChainAfter: (index: number) => {
@@ -864,7 +882,7 @@ const useAppStore = create<AppState>()(
           const newSelected = Math.min(selectedChainIndex, index);
           set({ executionChain: chain, selectedChainIndex: newSelected });
           syncChainDisplay(chain[newSelected] ?? null);
-          persistChain(chain);
+          persistChain(chain, get());
         },
 
         requestJson: '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}',
@@ -1000,7 +1018,7 @@ const useAppStore = create<AppState>()(
               isContractRunnerVisible: hasLogic,
               isPreviewVisible: !hasLogic,
             }));
-            persistChain([]);
+            persistChain([], get());
 
             // Persist the adaptive layout state
             savePanelState({
@@ -1619,7 +1637,7 @@ const useAppStore = create<AppState>()(
               compilationErrors: []
             });
             syncChainDisplay(initStep);
-            persistChain(chain);
+            persistChain(chain, get());
           } catch (err: unknown) {
             const message = formatError(err);
             set({
@@ -1763,7 +1781,7 @@ const useAppStore = create<AppState>()(
               };
               const chain = [...executionChain, newStep];
               set({ executionChain: chain, selectedChainIndex: chain.length - 1 });
-              persistChain(chain);
+              persistChain(chain, get());
             }
           } catch (err: unknown) {
             const message = formatError(err);
