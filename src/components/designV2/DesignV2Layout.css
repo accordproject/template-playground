@@ -771,7 +771,9 @@ html[data-theme="dark"] .nd-sample-art {
   background-size: 22px 22px, 22px 22px, 100% 100%;
 }
 html[data-theme="dark"] .nd-step-active { border-color: #42676c; }
+html[data-theme="dark"] .nd-sim-pane-ok { border-color: #2c5143; }
 html[data-theme="dark"] .nd-sim-pane-ok .nd-sim-pane-head { background: #1d382f; border-bottom-color: #2c5143; }
+html[data-theme="dark"] .nd-run:hover { border-color: var(--nd-card-line-hover); }
 html[data-theme="dark"] .nd-sim-pane-failed { background: #3a2729; border-color: #63383b; }
 html[data-theme="dark"] .nd-sim-pane-failed .nd-sim-pane-head,
 html[data-theme="dark"] .nd-sim-note { background: #3a2729; border-bottom-color: #63383b; }
@@ -804,7 +806,8 @@ html[data-theme="dark"] .nd-run-id-failed,
 html[data-theme="dark"] .nd-problem-pill-err,
 html[data-theme="dark"] .nd-run-status-failed { color: #f0a3a5; background: #3a2729; }
 html[data-theme="dark"] .nd-check-icon-todo { color: var(--nd-teal); background: var(--nd-teal-tint); }
-html[data-theme="dark"] .nd-run-failed { border-color: #63383b; }
+html[data-theme="dark"] .nd-run-failed,
+html[data-theme="dark"] .nd-run-failed:hover { border-color: #63383b; }
 html[data-theme="dark"] .nd-run-failed .nd-run-summary,
 html[data-theme="dark"] .nd-logic-chip-tag-error { color: #f0a3a5; }
 html[data-theme="dark"] .nd-check-error .nd-check-icon,
