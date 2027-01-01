@@ -2,10 +2,12 @@
  * What logic.ts is written against, read from model.cto: the @template
  * concept, the request/response transactions and the state asset. From
  * those, a logic skeleton with the right $class names and fields; the
- * "what to commit on Apply & Compile" rule of the legacy LogicEditor; and
- * the "what Simulate compiles on arrival" rule of the design-v2 flow.
+ * request Simulate sends for it; the "what to commit on Apply & Compile"
+ * rule of the legacy LogicEditor; and the "what Simulate compiles on
+ * arrival" rule of the design-v2 flow.
  */
 import { ModelManager } from "@accordproject/concerto-core";
+import { requestFromModel } from "../utils/templateArchive";
 
 /*
  * The template engine's runtime base types (its utils.RUNTIME_*_FQN). The
@@ -15,6 +17,10 @@ import { ModelManager } from "@accordproject/concerto-core";
  */
 const RUNTIME_STATE_FQN = "org.accordproject.runtime@0.2.0.State";
 const RUNTIME_RESPONSE_FQN = "org.accordproject.runtime@0.2.0.Response";
+const RUNTIME_REQUEST_FQN = "org.accordproject.runtime@0.2.0.Request";
+
+/** Simulate's request for a model that declares no request transaction of its own. */
+export const RUNTIME_REQUEST_JSON = JSON.stringify({ $class: RUNTIME_REQUEST_FQN }, null, 2);
 
 /** Generic fallback when model.cto declares no request/response transactions. */
 export const DEFAULT_LOGIC_BOILERPLATE = `// Write your contract logic here.
@@ -75,6 +81,8 @@ export interface LogicModel {
   response?: LogicType;
   /** Asset named *State, else the first asset. */
   state?: LogicType;
+  /** The parsed model, to look up whether a request's $class belongs to it. */
+  modelManager: ModelManager;
 }
 
 /* Concerto's declaration classes, typed by the methods used here. */
@@ -118,13 +126,16 @@ const identifierOf = (d: ConcertoDeclaration): string | undefined => {
   }
 };
 
+const fieldsOf = (d: ConcertoDeclaration): LogicField[] =>
+  propertiesOf(d)
+    .filter((p) => !p.getName().startsWith("$"))
+    .map((p) => ({ name: p.getName(), type: p.getType(), isArray: p.isArray(), isOptional: p.isOptional() }));
+
 const toType = (d: ConcertoDeclaration): LogicType => ({
   name: d.getName(),
   fqn: d.getFullyQualifiedName(),
   identifier: identifierOf(d),
-  fields: propertiesOf(d)
-    .filter((p) => !p.getName().startsWith("$"))
-    .map((p) => ({ name: p.getName(), type: p.getType(), isArray: p.isArray(), isOptional: p.isOptional() })),
+  fields: fieldsOf(d),
 });
 
 const endingWith = (list: ConcertoDeclaration[], suffix: string) => list.find((d) => d.getName().endsWith(suffix));
@@ -160,6 +171,7 @@ export const describeLogicModel = (modelCto: string): LogicModel | null => {
       request: request && toType(request),
       response: response && toType(response),
       state: state && toType(state),
+      modelManager,
     };
   } catch {
     return null;
@@ -256,6 +268,55 @@ export default ContractLogic;
  */
 export const nextLogicSource = (editorLogicTs: string, logicTs: string, modelCto: string): string =>
   editorLogicTs.trim() === '' && logicTs.trim() === '' ? scaffoldFromModel(describeLogicModel(modelCto)) : editorLogicTs;
+
+/**
+ * The request Simulate sends for a model: its request transaction with the
+ * required fields filled in by Concerto's Factory, as generateSampleData does
+ * for sample data, or the runtime Request when the model declares no request
+ * of its own or does not validate.
+ */
+export const defaultRequestFromModel = async (modelCto: string): Promise<string> => {
+  const model = describeLogicModel(modelCto);
+  if (!model?.request) return RUNTIME_REQUEST_JSON;
+
+  try {
+    return await requestFromModel(modelCto, model.namespace, model.request.name);
+  } catch {
+    return RUNTIME_REQUEST_JSON;
+  }
+};
+
+/**
+ * Whether Simulate needs the model's default request in place of this one:
+ * it is empty, is not JSON, is the boilerplate's runtime Request while the
+ * model declares a request of its own, or is for a class the model does not
+ * declare (an imported template's request kept from another model, or the
+ * Counter request samples without one used to get). A request the user typed
+ * for this model is kept as it is.
+ */
+export const needsDefaultRequest = (requestJson: string, model: LogicModel | null): boolean => {
+  if (requestJson.trim() === "") return true;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(requestJson);
+  } catch {
+    return true;
+  }
+
+  const className = (parsed as { $class?: unknown } | null)?.$class;
+  if (typeof className !== "string" || className === "") return true;
+  // The runtime Request belongs to the boilerplate, not the model: replace it
+  // once the model declares a request transaction of its own.
+  if (className === RUNTIME_REQUEST_FQN) return model?.request !== undefined;
+  if (!model) return true;
+  try {
+    model.modelManager.getType(className);
+    return false;
+  } catch {
+    return true;
+  }
+};
 
 /**
  * The logic the design-v2 flow compiles before Simulate: whatever is in the

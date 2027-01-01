@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_LOGIC_BOILERPLATE,
+  defaultRequestFromModel,
   describeLogicModel,
+  needsDefaultRequest,
   scaffoldFromModel,
   nextLogicSource,
   pendingLogic,
@@ -161,6 +163,201 @@ asset PingState extends State {
     const src = scaffoldFromModel(describeLogicModel(cto));
     const identifierMatches = src.match(/\$identifier: 'contract-state'/g);
     expect(identifierMatches).toHaveLength(1);
+  });
+});
+
+const RUNTIME_REQUEST = JSON.stringify({ $class: 'org.accordproject.runtime@0.2.0.Request' }, null, 2);
+const TEMPLATE_TIMEOUT = 60_000;
+
+describe('defaultRequestFromModel', () => {
+  it('uses the model’s request transaction, filling its required fields', async () => {
+    const request = JSON.parse(await defaultRequestFromModel(latePayment.MODEL)) as {
+      $class: string;
+      forceMajeure: boolean;
+      invoiceValue: number;
+      agreedPayment: string;
+    };
+
+    expect(request.$class).toBe('org.acme.latepayment@1.0.0.LatePaymentRequest');
+    expect(request.forceMajeure).toBe(false);
+    expect(request.invoiceValue).toBe(0);
+    expect(Number.isNaN(Date.parse(request.agreedPayment))).toBe(false);
+  }, TEMPLATE_TIMEOUT);
+
+  it('leaves optional fields out and fills required arrays', async () => {
+    const model = `namespace org.acme.request@1.0.0
+
+@template
+concept ContractData {
+  o String title
+}
+
+transaction TestRequest {
+  o String[] tags
+  o String note optional
+}
+
+transaction TestResponse {
+  o String outcome
+}`;
+
+    const { $timestamp, ...request } = JSON.parse(await defaultRequestFromModel(model)) as Record<string, unknown>;
+    expect(typeof $timestamp).toBe('string');
+    expect(request).toEqual({
+      $class: 'org.acme.request@1.0.0.TestRequest',
+      tags: [],
+    });
+  }, TEMPLATE_TIMEOUT);
+
+  it('builds required concepts, enums and scalars', async () => {
+    const model = `namespace org.acme.payment@1.0.0
+
+@template
+concept ContractData {
+  o String title
+}
+
+enum Status {
+  o PENDING
+  o PAID
+}
+
+scalar Percentage extends Double
+
+concept MonetaryAmount {
+  o Double amount
+  o String currency
+}
+
+transaction PaymentRequest {
+  o MonetaryAmount amount
+  o Status status
+  o Percentage rate
+}
+
+transaction PaymentResponse {
+  o String outcome
+}`;
+
+    const { $timestamp, ...request } = JSON.parse(await defaultRequestFromModel(model)) as Record<string, unknown>;
+    expect(typeof $timestamp).toBe('string');
+    expect(request).toEqual({
+      $class: 'org.acme.payment@1.0.0.PaymentRequest',
+      amount: { $class: 'org.acme.payment@1.0.0.MonetaryAmount', amount: 0, currency: '' },
+      status: 'PENDING',
+      rate: 0,
+    });
+  }, TEMPLATE_TIMEOUT);
+
+  it('fills fields whose types the model imports', async () => {
+    const model = `namespace org.acme.money@1.0.0
+
+import org.accordproject.money@0.3.0.MonetaryAmount
+
+@template
+concept ContractData {
+  o String title
+}
+
+transaction MoneyRequest {
+  o MonetaryAmount amount
+}
+
+transaction MoneyResponse {
+  o String outcome
+}`;
+
+    const request = JSON.parse(await defaultRequestFromModel(model)) as {
+      $class: string;
+      amount: { $class: string; doubleValue: number; currencyCode: string };
+    };
+    expect(request.$class).toBe('org.acme.money@1.0.0.MoneyRequest');
+    expect(request.amount.$class).toBe('org.accordproject.money@0.3.0.MonetaryAmount');
+    expect(request.amount.doubleValue).toBe(0);
+    expect(typeof request.amount.currencyCode).toBe('string');
+  }, TEMPLATE_TIMEOUT);
+
+  it('skips an optional concept that contains itself', async () => {
+    const model = `namespace org.acme.tree@1.0.0
+
+@template
+concept ContractData {
+  o String title
+}
+
+concept Node {
+  o String label
+  o Node next optional
+}
+
+transaction TreeRequest {
+  o Node root
+}
+
+transaction TreeResponse {
+  o String outcome
+}`;
+
+    const { $timestamp, ...request } = JSON.parse(await defaultRequestFromModel(model)) as Record<string, unknown>;
+    expect(typeof $timestamp).toBe('string');
+    expect(request).toEqual({
+      $class: 'org.acme.tree@1.0.0.TreeRequest',
+      root: { $class: 'org.acme.tree@1.0.0.Node', label: '' },
+    });
+  }, TEMPLATE_TIMEOUT);
+
+  it('is the runtime Request when the model declares none, as the boilerplate expects', async () => {
+    expect(await defaultRequestFromModel(helloworld.MODEL)).toBe(RUNTIME_REQUEST);
+    expect(await defaultRequestFromModel('')).toBe(RUNTIME_REQUEST);
+  });
+
+  it('falls back to the runtime Request when the model does not validate', async () => {
+    const model = `namespace org.acme.bad@1.0.0
+
+import org.missing@1.0.0.Thing
+
+@template
+concept ContractData {
+  o String title
+}
+
+transaction BadRequest {
+  o Thing value
+}
+
+transaction BadResponse {
+  o String outcome
+}`;
+    expect(await defaultRequestFromModel(model)).toBe(RUNTIME_REQUEST);
+  }, TEMPLATE_TIMEOUT);
+});
+
+describe('needsDefaultRequest', () => {
+  const model = describeLogicModel(latePayment.MODEL);
+
+  it('replaces an empty request', () => {
+    expect(needsDefaultRequest('', model)).toBe(true);
+    expect(needsDefaultRequest('  \n', model)).toBe(true);
+  });
+
+  it('replaces JSON that is not a request', () => {
+    expect(needsDefaultRequest('{ "increment": 1 }', model)).toBe(true);
+    expect(needsDefaultRequest('{"$class":', model)).toBe(true);
+    expect(needsDefaultRequest('null', model)).toBe(true);
+  });
+
+  it('replaces another model’s request', () => {
+    expect(needsDefaultRequest(JSON.stringify(counter.REQUEST), model)).toBe(true);
+  });
+
+  it('keeps the model’s own request', () => {
+    expect(needsDefaultRequest(JSON.stringify(latePayment.REQUEST), model)).toBe(false);
+  });
+
+  it('keeps the runtime Request only when the model declares no request of its own', () => {
+    expect(needsDefaultRequest(RUNTIME_REQUEST, describeLogicModel(helloworld.MODEL))).toBe(false);
+    expect(needsDefaultRequest(RUNTIME_REQUEST, model)).toBe(true);
+    expect(needsDefaultRequest(RUNTIME_REQUEST, null)).toBe(false);
   });
 });
 

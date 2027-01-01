@@ -22,6 +22,12 @@ import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox, type RebuildOptions } from "./rebuildSandbox";
+import {
+  RUNTIME_REQUEST_JSON,
+  defaultRequestFromModel,
+  describeLogicModel,
+  needsDefaultRequest,
+} from "../editors/logicSource";
 
 /**
  * One-time cleanup of obsolete Classic/Design V2 opt-out localStorage keys.
@@ -195,6 +201,8 @@ interface AppState {
     agreementHtml?: string;
     /** Sample request for Simulate (an archive's request.json); empty when there is none. */
     requestJson?: string;
+    /** Keep requestJson as given (share links), even empty or unfinished; imports get a default. */
+    preserveRequest?: boolean;
   }) => Promise<void>;
   toggleDarkMode: () => void;
   setAIConfig: (config: AIConfig | null) => void;
@@ -867,7 +875,9 @@ const useAppStore = create<AppState>()(
           persistChain(chain);
         },
 
-        requestJson: '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}',
+        // The startup template (playground) declares no request: send the runtime one,
+        // rather than the Counter sample's request, which its model does not know.
+        requestJson: RUNTIME_REQUEST_JSON,
         setRequestJson: (json: string) => set({ requestJson: json }),
 
         toggleModelCollapse: () =>
@@ -962,9 +972,13 @@ const useAppStore = create<AppState>()(
           if (sample) {
             const logicTs = sample.LOGIC ?? "";
             const hasLogic = !!sample.LOGIC;
-            const defaultRequest = '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}';
-            const requestJson = sample.REQUEST ? JSON.stringify(sample.REQUEST, null, 2) : defaultRequest;
+            // A sample without a request gets one for its own model, not the Counter sample's.
+            const requestJson = sample.REQUEST
+              ? JSON.stringify(sample.REQUEST, null, 2)
+              : RUNTIME_REQUEST_JSON;
+            const pendingRequest = sample.REQUEST ? null : defaultRequestFromModel(sample.MODEL);
             invalidateCompilations();
+            const generation = currentTemplateGeneration();
             set(() => ({
               ...TEMPLATE_CACHE_RESET,
               sampleName: sample.NAME,
@@ -1011,6 +1025,10 @@ const useAppStore = create<AppState>()(
             });
 
             await get().rebuild();
+            if (pendingRequest) {
+              const computedRequest = await pendingRequest;
+              if (currentTemplateGeneration() === generation) set({ requestJson: computedRequest });
+            }
           }
         },
 
@@ -1087,6 +1105,7 @@ const useAppStore = create<AppState>()(
               logicTs,
               agreementHtml,
               ...(typeof requestJson === "string" ? { requestJson } : {}),
+              preserveRequest: true,
             });
           } catch (error) {
             set(() => ({
@@ -1105,6 +1124,7 @@ const useAppStore = create<AppState>()(
           logicTs,
           agreementHtml,
           requestJson,
+          preserveRequest,
         }: {
           name: string;
           templateMarkdown: string;
@@ -1113,6 +1133,7 @@ const useAppStore = create<AppState>()(
           logicTs?: string;
           agreementHtml?: string;
           requestJson?: string;
+          preserveRequest?: boolean;
         }) => {
           const hasLogic = Boolean(logicTs && logicTs.trim().length > 0);
           /*
@@ -1126,12 +1147,22 @@ const useAppStore = create<AppState>()(
           get().resetExecution();
           // Compiles still running belong to the previous template (see invalidateCompilations).
           invalidateCompilations();
+          const generation = currentTemplateGeneration();
+          // The previous template's request means nothing to this one: keep the
+          // archive's own request only when it is for this model, else use the default.
+          // A share link keeps its request verbatim, including none at all.
+          const model = describeLogicModel(modelCto);
+          const requestToKeep = preserveRequest
+            ? requestJson ?? ""
+            : requestJson && !needsDefaultRequest(requestJson, model)
+              ? requestJson
+              : undefined;
+          const pendingRequest = requestToKeep === undefined ? defaultRequestFromModel(modelCto) : null;
           set(() => ({
             ...TEMPLATE_CACHE_RESET,
             sampleName: importedTemplateName(name),
             importedData: data,
-            // The previous template's request means nothing to this one.
-            requestJson: requestJson ?? "",
+            requestJson: requestToKeep ?? RUNTIME_REQUEST_JSON,
             templateMarkdown,
             editorValue: templateMarkdown,
             modelCto,
@@ -1149,6 +1180,10 @@ const useAppStore = create<AppState>()(
           }));
           if (hasLogic) {
             savePanelState({ ...get(), isLogicPanelVisible: true });
+          }
+          if (pendingRequest) {
+            const computedRequest = await pendingRequest;
+            if (currentTemplateGeneration() === generation) set({ requestJson: computedRequest });
           }
           await get().rebuild();
           if (hasLogic) {
