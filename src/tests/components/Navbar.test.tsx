@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import Navbar from "../../components/Navbar";
 import { MemoryRouter } from "react-router-dom";
+import { StrictMode } from "react";
+import { vi } from "vitest";
 
 const renderNavbar = () => {
   render(
@@ -12,6 +14,28 @@ const renderNavbar = () => {
 };
 
 describe("Navbar", () => {
+  it("removes resize listeners after a Strict Mode mount and unmount", () => {
+    const addListener = vi.spyOn(window, "addEventListener");
+    const removeListener = vi.spyOn(window, "removeEventListener");
+    try {
+      const { unmount } = render(
+        <StrictMode>
+          <MemoryRouter><Navbar /></MemoryRouter>
+        </StrictMode>
+      );
+      unmount();
+
+      const resizeListeners = addListener.mock.calls.filter(([event]) => event === "resize");
+      expect(resizeListeners.length).toBeGreaterThan(0);
+      for (const [, listener] of resizeListeners) {
+        expect(removeListener).toHaveBeenCalledWith("resize", listener);
+      }
+    } finally {
+      addListener.mockRestore();
+      removeListener.mockRestore();
+    }
+  });
+
   it("renders logo and title on small screens", () => {
     renderNavbar();
 
