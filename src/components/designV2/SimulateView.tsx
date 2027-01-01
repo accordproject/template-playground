@@ -83,13 +83,15 @@ const JsonView = ({ id, value }: { id: string; value: string }) => (
   </div>
 );
 
+const requestTextOf = (run: LogicExecutionResult) => run.requestText ?? pretty(run.request);
+
 /** Right-hand column: the run's request on top, then Response / State after / Events tabs. */
 const RunDetail = ({ run, busy, isTemplateStateful, onRerun, onOpenLogic }: RunDetailProps) => {
   const [copied, setCopied] = useState(false);
   const copyRequest = async () => {
     try {
       if (!navigator.clipboard) throw new Error("clipboard unavailable");
-      await navigator.clipboard.writeText(pretty(run.request));
+      await navigator.clipboard.writeText(requestTextOf(run));
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {
@@ -166,7 +168,7 @@ const RunDetail = ({ run, busy, isTemplateStateful, onRerun, onOpenLogic }: RunD
             {copied ? SIMULATE.copied : SIMULATE.requestActions}
           </Button>
         </div>
-        <JsonView id="simulate-message" value={pretty(run.request)} />
+        <JsonView id="simulate-message" value={requestTextOf(run)} />
       </section>
 
       <section
@@ -245,14 +247,14 @@ const SimulateView = () => {
       restart();
       return;
     }
-    setRequestJson(pretty(run.request));
+    setRequestJson(requestTextOf(run));
     await send();
   };
 
   const reuseItems: MenuProps["items"] = triggerRuns.map((run) => ({
     key: run.id,
     label: `${run.id} · ${runSummary(run)}`,
-    onClick: () => setRequestJson(pretty(run.request)),
+    onClick: () => setRequestJson(requestTextOf(run)),
   }));
 
   return (
