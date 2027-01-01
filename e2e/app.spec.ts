@@ -1,44 +1,26 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('App Loading', () => {
-  test('should load the app and display main components', async ({ page }) => {
+  test('should load the app and display Design V2 shell', async ({ page }) => {
     await page.goto('/');
 
-    // Wait for loading to complete
     await expect(page.locator('.app-spinner-container')).toBeHidden({ timeout: 30000 });
 
-    // Navbar should be visible with logo
-    await expect(page.getByRole('img', { name: 'Template Playground' })).toBeVisible();
-
-    // Sidebar should be visible with navigation buttons
-    await expect(page.getByRole('button', { name: 'Editor' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Preview' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Problems' })).toBeVisible();
+    await expect(page.locator('.nd-rail')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Start building/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
   });
 
-  test('should display editor panels', async ({ page }) => {
+  test('should display editor and preview views in Design V2', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.app-spinner-container')).toBeHidden({ timeout: 30000 });
 
-    // Check for editor panel headers
-    await expect(page.getByText('Data Model')).toBeVisible();
-    await expect(page.getByText('Template (TemplateMark)')).toBeVisible();
-    await expect(page.getByText('Data (JSON)')).toBeVisible();
-  });
+    await page.getByRole('button', { name: /Start building/ }).click();
+    await page.getByRole('button', { name: 'Start with Consulting Agreement', exact: true }).click();
 
-  test('should display Preview panel with content', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.app-spinner-container')).toBeHidden({ timeout: 30000 });
-
-    // Preview header should be visible
-    await expect(page.getByText('Preview').first()).toBeVisible();
-
-    // Download PDF button should be present
-    await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
-
-    // Preview content area should have rendered HTML
-    const previewContent = page.locator('.main-container-agreement');
-    await expect(previewContent).toBeVisible();
+    await expect(page.locator('.nd-view-text .monaco-editor')).toBeVisible({ timeout: 30000 });
+    await page.getByText('Preview', { exact: true }).click();
+    await expect(page.locator('.nd-preview-page')).toBeVisible({ timeout: 30000 });
   });
 });
 
@@ -47,44 +29,26 @@ test.describe('Dark Mode', () => {
     await page.goto('/');
     await expect(page.locator('.app-spinner-container')).toBeHidden({ timeout: 30000 });
 
-    // Get initial theme
-    const initialTheme = await page.evaluate(() => 
+    const initialTheme = await page.evaluate(() =>
       document.documentElement.getAttribute('data-theme')
     );
 
-    // Open Settings modal - the gear icon button in sidebar
     const settingsButton = page.getByRole('button', { name: 'Settings' });
     await expect(settingsButton).toBeVisible();
     await settingsButton.click();
 
-    // Wait for the Settings modal to appear
     const settingsModal = page.getByRole('dialog');
     await expect(settingsModal).toBeVisible({ timeout: 5000 });
+    await expect(settingsModal.getByRole('switch', { name: 'Use classic playground' })).toHaveCount(0);
 
-    // Find and click the Dark Mode toggle inside the modal
-    // The react-dark-mode-toggle library renders a button element
-    // Find the section containing "Dark Mode" text, then locate the button within it
-    const darkModeSection = settingsModal.locator('div').filter({ hasText: /^Dark Mode/ }).first();
-    const darkModeToggle = darkModeSection.locator('button').first();
-    await expect(darkModeToggle, 'Dark mode toggle should be visible in Settings modal').toBeVisible();
+    const darkModeToggle = settingsModal.getByTestId('dark-mode-toggle');
+    await expect(darkModeToggle).toBeVisible();
     await darkModeToggle.click();
 
-    // Close the modal
-    const closeButton = settingsModal.getByRole('button', { name: /close/i }).or(
-      settingsModal.locator('[aria-label="Close"]')
-    );
-    if (await closeButton.isVisible()) {
-      await closeButton.click();
-    } else {
-      // Press Escape to close modal
-      await page.keyboard.press('Escape');
-    }
-
-    // Wait for modal to close
+    await page.keyboard.press('Escape');
     await expect(settingsModal).toBeHidden({ timeout: 3000 });
 
-    // Theme should change
-    const newTheme = await page.evaluate(() => 
+    const newTheme = await page.evaluate(() =>
       document.documentElement.getAttribute('data-theme')
     );
     expect(newTheme).not.toBe(initialTheme);

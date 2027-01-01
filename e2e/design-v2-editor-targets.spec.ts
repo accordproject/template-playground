@@ -1,20 +1,5 @@
 import { test, expect } from "@playwright/test";
 
-test.use({
-  storageState: {
-    cookies: [],
-    origins: [
-      {
-        origin: "http://localhost:5173",
-        localStorage: [
-          { name: "hasVisited", value: "true" },
-          { name: "isDesignV2Enabled", value: "true" },
-        ],
-      },
-    ],
-  },
-});
-
 test.describe("Design v2 editor targets", () => {
   test("Deploy card updates guidance for each editor target", async ({
     page,

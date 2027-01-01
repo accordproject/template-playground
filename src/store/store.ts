@@ -22,12 +22,19 @@ import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox, type RebuildOptions } from "./rebuildSandbox";
-import tour from "../components/Tour";
-import {
-  readDesignV2Preference,
-  shouldShowDesignV2Notice,
-  writeDesignV2Preference,
-} from "../utils/designV2Preference";
+
+/**
+ * One-time cleanup of obsolete Classic/Design V2 opt-out localStorage keys.
+ */
+const clearLegacyDesignV2Storage = (): void => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem("isDesignV2Enabled");
+    localStorage.removeItem("designV2NoticeSeen");
+  } catch {
+    // Ignore storage access errors in restricted environments.
+  }
+};
 
 /** sampleName of a template opened from a share link; design v2 starts on it instead of the first card. */
 export const SHARED_TEMPLATE_NAME = "Shared template";
@@ -218,13 +225,6 @@ interface AppState {
   setShowLineNumbers: (value: boolean) => void;
   isSettingsOpen: boolean;
   setSettingsOpen: (value: boolean) => void;
-  /** Whether the step-based design v2 layout is shown. It is the default; false means the classic layout. */
-  isDesignV2Enabled: boolean;
-  setDesignV2Enabled: (value: boolean) => void;
-  /** Whether the one-time "new design" banner is showing (only for people on design v2 by default). */
-  showDesignV2Notice: boolean;
-  /** Hides the "new design" banner for the rest of the visit. */
-  dismissDesignV2Notice: () => void;
   /**
    * Updates the live editor value without committing or triggering compilation.
    * @param ts - The current TypeScript source from the editor
@@ -719,8 +719,8 @@ const TEMPLATE_CACHE_RESET = { templateObject: null, isTemplateStateful: true } 
 const useAppStore = create<AppState>()(
   immer(
     devtools((set, get) => {
+      clearLegacyDesignV2Storage();
       const initialTheme = getInitialTheme();
-      const initialDesignV2 = readDesignV2Preference();
       const initialPanels = getInitialPanelState(); // Load saved panels
       const initialChain = getInitialChain();
       const initialChainIndex = initialChain.length - 1;
@@ -770,22 +770,6 @@ const useAppStore = create<AppState>()(
         isStateCollapsed: false,
         showLineNumbers: getInitialLineNumbers(),
         isSettingsOpen: false,
-        // Design v2 is the default; a stored "false" keeps the classic layout (see designV2Preference.ts).
-        isDesignV2Enabled: initialDesignV2.enabled,
-        setDesignV2Enabled: (value: boolean) => {
-          writeDesignV2Preference(value);
-          // Switching to Design V2 automatically selects the latest step in the chain
-          // because Design V2 does not have a ChainStepper UI.
-          if (value) {
-            const { executionChain, selectChainStep } = get();
-            if (executionChain.length > 0) {
-              selectChainStep(executionChain.length - 1);
-            }
-          }
-          set({ isDesignV2Enabled: value });
-        },
-        showDesignV2Notice: shouldShowDesignV2Notice(initialDesignV2),
-        dismissDesignV2Notice: () => set({ showDesignV2Notice: false }),
         logicTs: "",
         editorLogicTs: "",
         compiledLogicJs: null,
@@ -1027,25 +1011,6 @@ const useAppStore = create<AppState>()(
             });
 
             await get().rebuild();
-
-            // Auto-trigger logic tour when a user opens a logic contract sample for the first time.
-            // The tour targets the classic layout, so design v2 users neither see it nor use it up.
-            if (
-              hasLogic &&
-              !get().isDesignV2Enabled &&
-              typeof window !== "undefined" &&
-              !localStorage.getItem("hasVisitedLogicTour")
-            ) {
-              localStorage.setItem("hasVisitedLogicTour", "true");
-              setTimeout(() => {
-                if (get().isDesignV2Enabled) return;
-                try {
-                  void tour.show("logic-transition-prompt");
-                } catch (e) {
-                  console.error("Failed to auto-start logic tour:", e);
-                }
-              }, 400);
-            }
           }
         },
 
@@ -1712,12 +1677,6 @@ const useAppStore = create<AppState>()(
           }
 
           /*
-           * A Send Request only ever extends the chain linearly, from
-           * whichever step's state is currently loaded. Sending from a past
-           * step would mean branching the chain, which trigger()'s single
-           * priorState-in/state-out contract doesn't model — so require the
-           * latest step to be selected first (mirrored by the disabled Send
-           * Request button in ContractRequestEditor).
            * In Design V2, there is no ChainStepper UI to manually select steps,
            * so automatically target the latest step in the chain.
            */
@@ -1726,15 +1685,7 @@ const useAppStore = create<AppState>()(
             executionChain.length > 0 &&
             selectedChainIndex !== executionChain.length - 1
           ) {
-            if (get().isDesignV2Enabled) {
-              get().selectChainStep(executionChain.length - 1);
-            } else {
-              set({
-                compilationErrors: [{ message: "Execution Error: Select the latest step in the chain before sending a new request." }],
-                isProblemPanelVisible: true
-              });
-              return;
-            }
+            get().selectChainStep(executionChain.length - 1);
           }
 
           set({ executingOperation: 'trigger' });

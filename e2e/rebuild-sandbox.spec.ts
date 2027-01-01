@@ -30,6 +30,21 @@ function shareLink(templateMarkdown: string): string {
  */
 const RENDER_TIMEOUT = 180_000;
 
+async function openTextStep(page: import('@playwright/test').Page, timeout = 30_000) {
+  await expect(page.locator('.app-spinner-container')).toBeHidden({ timeout });
+  const steps = page.getByRole('navigation', { name: 'Steps' });
+  const start = page.getByRole('button', { name: /Start building/ });
+  await expect(steps.or(start)).toBeVisible({ timeout: 30_000 });
+  if (await start.isVisible()) await start.click();
+  await steps.getByRole('button', { name: /^2 Text/ }).click();
+}
+
+async function openTextPreview(page: import('@playwright/test').Page) {
+  await openTextStep(page);
+  await page.getByLabel('Write or preview').getByText('Preview', { exact: true }).click();
+  return page.locator('.nd-preview-page');
+}
+
 test.describe('Template rendering sandbox', () => {
   test.describe.configure({ timeout: 240_000 });
 
@@ -65,8 +80,7 @@ test.describe('Template rendering sandbox', () => {
     });
 
     await page.goto(shareLink(template));
-
-    const preview = page.locator('.main-container-agreement');
+    const preview = await openTextPreview(page);
     await expect(preview).toContainText('Hello Ada', { timeout: RENDER_TIMEOUT });
     // The engine renders a formula's string result in quotes. The network
     // probe is meaningful because Vite's dev and preview servers send
@@ -81,13 +95,15 @@ test.describe('Template rendering sandbox', () => {
 
   test('formulas still compute values in the preview', async ({ page }) => {
     await page.goto(shareLink('{{name}} has {{% return name.length %}} letters.'));
-    await expect(page.locator('.main-container-agreement')).toContainText('Ada has 3 letters.', {
+    const preview = await openTextPreview(page);
+    await expect(preview).toContainText('Ada has 3 letters.', {
       timeout: RENDER_TIMEOUT,
     });
   });
 
   test('a formula that throws is reported in the Problems panel, not lost', async ({ page }) => {
     await page.goto(shareLink('{{% throw new Error("formula exploded"); %}}'));
+    await openTextStep(page);
     await expect(page.getByText(/formula exploded/).first()).toBeVisible({ timeout: RENDER_TIMEOUT });
   });
 
@@ -115,45 +131,28 @@ test.describe('Template rendering sandbox', () => {
       'return "armed";',
     ].join(' ');
     await page.goto(shareLink(`Status: {{% ${hijack} %}}`));
-    const preview = page.locator('.main-container-agreement');
+    const preview = await openTextPreview(page);
     await expect(preview).toContainText('Status: "armed"', { timeout: RENDER_TIMEOUT });
 
-    // The user moves on to a template of their own. On a busy runner the
-    // click on the menu item can land while the menu is still opening and be
-    // lost, so the pick is retried until the sample is selected.
-    // The trigger alone: the open menu's sample buttons sit inside .samples-element too.
-    const samples = page.getByRole('button', { name: /^Samples:/ });
-    // Named after its icon too ("file-text Hello World").
-    const hello = page.getByRole('button', { name: /(^|\s)Hello World$/ });
-    const confirm = page.getByRole('button', { name: 'Continue' });
-    await expect(async () => {
-      // An earlier attempt can leave the confirmation open, and it covers the
-      // menu, so clear it before clicking anything else. Continue loads the
-      // sample, which renames the trigger to "Samples: Hello World" — a name
-      // `hello` matches too, so the pick ends with this attempt.
-      if (await confirm.isVisible()) {
-        await confirm.click({ timeout: 5_000 });
-        await expect(samples).toContainText('Hello World', { timeout: 5_000 });
-        return;
-      }
-      // The pick can also have landed without a dialog, and clicking the menu
-      // then reopens it over the trigger.
-      if ((await samples.textContent())?.includes('Hello World')) return;
-      if (!(await hello.isVisible())) await samples.click();
-      await hello.click({ timeout: 5_000 });
-      // On a slow runner the dialog opens a moment after the click, so wait
-      // for it or for the selection instead of checking isVisible() at once.
-      await expect(confirm.or(samples.filter({ hasText: 'Hello World' }))).toBeVisible({ timeout: 5_000 });
-      if (await confirm.isVisible()) await confirm.click({ timeout: 5_000 });
-      await expect(samples).toContainText('Hello World', { timeout: 5_000 });
-    }).toPass({ timeout: 60_000 });
+    await page.getByRole('button', { name: /Template/ }).click();
+    await page.getByRole('button', { name: 'Start with Consulting Agreement', exact: true }).click();
+    const confirm = page.getByRole('button', { name: 'Switch template' });
+    const previewToggle = page.getByLabel('Write or preview').getByText('Preview', { exact: true });
+    await expect(confirm.or(previewToggle)).toBeVisible({ timeout: 5000 });
+    if (await confirm.isVisible()) {
+      await confirm.click();
+    }
 
-    await expect(preview).toContainText('Hello John Doe!', { timeout: RENDER_TIMEOUT });
+    if (!(await preview.isVisible())) {
+      await previewToggle.click();
+    }
+    await expect(preview).toContainText('Consulting Agreement', { timeout: RENDER_TIMEOUT });
     await expect(preview).not.toContainText('FORGED PREVIEW');
   });
 
   test('a formula that never returns is stopped without freezing the page', async ({ page }) => {
     await page.goto(shareLink('Loop: {{% while (true) {} %}}'));
+    await openTextStep(page, RENDER_TIMEOUT);
 
     await expect(page.getByText(/Rendering stopped responding/).first()).toBeVisible({
       timeout: RENDER_TIMEOUT,
