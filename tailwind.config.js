@@ -1,4 +1,4 @@
-import { scopedPreflightStyles, isolateInsideOfContainer } from 'tailwindcss-scoped-preflight';
+const { scopedPreflightStyles, isolateInsideOfContainer } = require('tailwindcss-scoped-preflight');
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   corePlugins: {
