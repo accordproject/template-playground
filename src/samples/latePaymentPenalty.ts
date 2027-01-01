@@ -106,6 +106,32 @@ class LatePaymentLogic extends TemplateLogic<any> {
     };
   }
 
+  // Converts a Duration to days, so durations in any unit can be compared
+  private toDays(duration: { amount: number; unit: string }): number {
+    const unitsPerDay: Record<string, number> = {
+      seconds: 86400,
+      minutes: 1440,
+      hours: 24,
+      days: 1,
+      weeks: 1 / 7
+    };
+    if (!(duration.unit in unitsPerDay)) {
+      throw new Error('Unsupported duration unit: ' + duration.unit);
+    }
+    return duration.amount / unitsPerDay[duration.unit];
+  }
+
+  /*
+   * Dividing days by days can miss a whole number by a rounding error: 5 hours
+   * over 1 hour gives just over or under 5. Snap such a ratio back before
+   * rounding it up or down.
+   */
+  private snap(ratio: number): number {
+    const whole = Math.round(ratio);
+    const tolerance = 8 * Number.EPSILON * Math.max(1, Math.abs(whole));
+    return Math.abs(ratio - whole) <= tolerance ? whole : ratio;
+  }
+
   // Called for each request — calculates penalty based on days overdue
   async trigger(data: any, request: any, state: any) {
     const currentCount = (state?.count ?? 0) as number;
@@ -146,14 +172,21 @@ class LatePaymentLogic extends TemplateLogic<any> {
     // Use request timestamp for evaluation if available, else current date
     const evaluationDate = request.$timestamp ? new Date(request.$timestamp) : new Date();
 
+    const DAY_MS = 24 * 60 * 60 * 1000;
     let daysOverdue = 0;
     if (evaluationDate > agreedPaymentDate) {
-      const diffTime = Math.abs(evaluationDate.getTime() - agreedPaymentDate.getTime());
-      daysOverdue = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      daysOverdue = (evaluationDate.getTime() - agreedPaymentDate.getTime()) / DAY_MS;
     }
 
-    // Calculate penalty periods (each period = penaltyDuration amount in days)
-    const penaltyPeriods = Math.floor(daysOverdue / data.penaltyDuration.amount);
+    // A fraction of the contract's fractionalPart counts as a full one
+    const fraction = this.toDays({ amount: 1, unit: data.fractionalPart });
+    daysOverdue = this.toDays({
+      amount: Math.ceil(this.snap(daysOverdue / fraction)),
+      unit: data.fractionalPart
+    });
+
+    // Only full penalty periods are charged
+    const penaltyPeriods = Math.floor(this.snap(daysOverdue / this.toDays(data.penaltyDuration)));
     let penalty = penaltyPeriods * (data.penaltyPercentage / 100) * request.invoiceValue;
 
     // The total amount of penalty shall not exceed capPercentage
@@ -163,7 +196,7 @@ class LatePaymentLogic extends TemplateLogic<any> {
     }
 
     // Terminate condition
-    const sellerMayTerminate = daysOverdue > data.termination.amount;
+    const sellerMayTerminate = daysOverdue > this.toDays(data.termination);
 
     /*
      * An Obligation is identified and references its governing contract and
