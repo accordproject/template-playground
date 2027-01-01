@@ -297,6 +297,55 @@ describe('DesignV2Layout — moving to Simulate', () => {
   const moveTo = (view: DesignV2View) =>
     act(() => useDesignV2Store.getState().setView(view));
 
+  const reloadHistory = (count: number, initialEntries: string[]) => {
+    const app = (key: string) => (
+      <StrictMode>
+        <MemoryRouter initialEntries={initialEntries}>
+          <HistoryProbe />
+          <DesignV2Layout key={key} />
+        </MemoryRouter>
+      </StrictMode>
+    );
+    useDesignV2Store.getState().resetFlow();
+    const { rerender } = render(app('initial'));
+    const rootKey = currentLocation.key;
+    [STEP_ID.template, STEP_ID.text, STEP_ID.modelData, STEP_ID.logic].slice(0, count).forEach(moveTo);
+
+    act(() => {
+      useDesignV2Store.getState().resetFlow();
+      rerender(app('reload'));
+    });
+    expect(useDesignV2Store.getState().view).toBe('welcome');
+    return rootKey;
+  };
+
+  it.each([1, 4])('leaves the playground on the first Back after reloading at depth %i', (count) => {
+    reloadHistory(count, ['/learn/intro', '/']);
+    travel(-1);
+    expect(currentLocation.pathname).toBe('/learn/intro');
+  });
+
+  it('stops at the original welcome entry when there is no earlier page', () => {
+    const rootKey = reloadHistory(4, ['/']);
+    travel(-1);
+    expect(currentLocation.key).toBe(rootKey);
+    expect(useDesignV2Store.getState().view).toBe('welcome');
+    moveTo(STEP_ID.template);
+    moveTo(STEP_ID.text);
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.template);
+  });
+
+  it('keeps new steps navigable before leaving the refreshed playground', () => {
+    reloadHistory(4, ['/learn/intro', '/']);
+    moveTo(STEP_ID.template);
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe('welcome');
+    expect(currentLocation.pathname).toBe('/');
+    travel(-1);
+    expect(currentLocation.pathname).toBe('/learn/intro');
+  });
+
   it('restores the visited steps without pushing duplicates or dropping the share URL', () => {
     useDesignV2Store.setState({ view: STEP_ID.text });
     renderHistory();

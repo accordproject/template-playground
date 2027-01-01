@@ -2,60 +2,70 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useNavigationType, type Location } from "react-router-dom";
 import type { DesignV2View } from "../../types/designV2.types";
 
+type StepEntry = {
+  root: string;
+  depth: number;
+  view: DesignV2View;
+};
+
 export const useDesignV2History = (
   view: DesignV2View,
   isSkipped: (target: DesignV2View) => boolean,
   navigate: (target: DesignV2View, onBlocked: () => void) => void
 ) => {
-  const location: Location<unknown> = useLocation();
+  const location = useLocation() as Location<{ designV2?: StepEntry } | null>;
   const route = useNavigate();
   const action = useNavigationType();
-  const entries = useRef([{ key: location.key, view }]);
-  const position = useRef(0);
-  const pushing = useRef(false);
-  const previousView = useRef(view);
+  const entry = location.state?.designV2;
+  const depth = entry?.depth ?? 0;
+  const root = entry?.root ?? location.key;
+  const start = useRef({ root, depth, view });
+  const end = useRef(depth);
+  const previous = useRef({ key: location.key, depth, view });
 
   useEffect(() => {
-    const changed = previousView.current !== view;
-    previousView.current = view;
-    const steps = entries.current;
-    const from = position.current;
-    const current = steps[from];
+    const { key, pathname, search, hash, state } = location;
+    const from = previous.current;
+    previous.current = { key, depth, view };
 
-    if (current.key === location.key) {
-      if (changed && current.view !== view) {
-        const { pathname, search, hash, state } = location;
-        pushing.current = true;
-        route({ pathname, search, hash }, { state });
+    const target = depth === start.current.depth ? start.current.view : entry?.view;
+    if (key === from.key) {
+      if (view !== from.view && view !== target) {
+        const designV2 = { root, depth: depth + 1, view };
+        route({ pathname, search, hash }, { state: { ...state, designV2 } });
       }
       return;
     }
 
-    const pushedStep = pushing.current && action === "PUSH";
-    pushing.current = false;
-    if (pushedStep) {
-      steps.length = from + 1;
-      steps.push({ key: location.key, view });
-      position.current = from + 1;
+    if (action === "PUSH" && entry && root === start.current.root) {
+      end.current = depth;
+      return;
+    }
+    if (root !== start.current.root || depth > end.current || action !== "POP") {
+      start.current = { root, depth, view };
+      end.current = depth;
       return;
     }
 
-    const target = steps.findIndex((entry) => entry.key === location.key);
-    if (target === -1) {
-      entries.current = [{ key: location.key, view }];
-      position.current = 0;
+    if (depth < start.current.depth) {
+      if (depth > 0) {
+        route(-depth);
+      } else {
+        start.current = { root, depth, view };
+        end.current = depth;
+        route(-1);
+      }
       return;
     }
 
-    const direction = Math.sign(target - from);
-    let next = target;
-    while (steps[next] && isSkipped(steps[next].view)) next += direction;
-    if (next !== target) {
-      route((steps[next] ? next : from) - target);
+    if (target === undefined) return;
+    if (isSkipped(target)) {
+      const direction = Math.sign(depth - from.depth);
+      const atBoundary = depth === end.current || depth === start.current.depth;
+      route(atBoundary ? from.depth - depth : direction);
       return;
     }
 
-    position.current = target;
-    navigate(steps[target].view, () => route(from - target));
-  }, [action, location, view, isSkipped, navigate, route]);
+    navigate(target, () => route(from.depth - depth));
+  }, [action, location, entry, depth, root, view, isSkipped, navigate, route]);
 };
