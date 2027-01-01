@@ -296,6 +296,39 @@ describe('DesignV2Layout — moving to Simulate', () => {
     expect(screen.getByText("Cannot find name 'foo'.")).toBeInTheDocument();
   });
 
+  it('themes the compile-blocked toast (white in light mode, dark surface in dark mode)', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(vi.fn());
+    try {
+      const setLogicTs = compileTo('error');
+      useAppStore.setState({ setLogicTs, backgroundColor: '#ffffff', textColor: '#121212' });
+
+      const light = renderLayout();
+      fireEvent.click(screen.getByRole('button', { name: FOOTER.next }));
+      await waitFor(() => expect(screen.getByText(FOOTER.logicBlocked)).toBeInTheDocument());
+      const lightNotice = screen.getByText(FOOTER.logicBlocked).closest('.ant-message-notice-content');
+      expect(lightNotice).not.toBeNull();
+      expect(window.getComputedStyle(lightNotice!).backgroundColor).toBe('rgb(255, 255, 255)');
+      light.unmount();
+
+      useAppStore.setState({ setLogicTs: compileTo('error'), backgroundColor: '#121212', textColor: '#ffffff' });
+      const dark = renderLayout();
+      fireEvent.click(screen.getByRole('button', { name: FOOTER.next }));
+      await waitFor(() => expect(screen.getByText(FOOTER.logicBlocked)).toBeInTheDocument());
+      const darkNotice = screen.getByText(FOOTER.logicBlocked).closest('.ant-message-notice-content');
+      expect(darkNotice).not.toBeNull();
+      expect(window.getComputedStyle(darkNotice!).backgroundColor).not.toBe('rgb(255, 255, 255)');
+      dark.unmount();
+
+      const staticContextWarnings = consoleErrorSpy.mock.calls.filter((args) =>
+        String(args[0]).includes('Static function can not consume context')
+      );
+      expect(staticContextWarnings).toHaveLength(0);
+    } finally {
+      consoleErrorSpy.mockRestore();
+      useAppStore.setState({ backgroundColor: '#ffffff', textColor: '#121212' });
+    }
+  });
+
   it('the stepper goes through the same gate, from any step', async () => {
     const setLogicTs = compileTo('error');
     useAppStore.setState({ setLogicTs });

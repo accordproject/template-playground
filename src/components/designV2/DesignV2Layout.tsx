@@ -57,6 +57,7 @@ import "./DesignV2Layout.css";
 const DesignV2Layout = () => {
   // The CSS shell follows html[data-theme] (set in App.tsx); antd needs the algorithm passed in.
   const isDark = useAppStore((s) => s.backgroundColor === "#121212");
+  const [messageApi, contextHolder] = message.useMessage();
   const view = useDesignV2Store((s) => s.view);
   const setView = useDesignV2Store((s) => s.setView);
   const start = useDesignV2Store((s) => s.start);
@@ -112,7 +113,7 @@ const DesignV2Layout = () => {
         const superseded = move !== latestMove.current || useDesignV2Store.getState().view !== from;
         if (superseded || result === "cancelled") return;
         if (result === "failed") {
-          void message.error(FOOTER.logicBlocked);
+          void messageApi.error(FOOTER.logicBlocked);
           return;
         }
         // The editor may have been emptied while the compile ran: then there is
@@ -146,6 +147,7 @@ const DesignV2Layout = () => {
   return (
     <ConfigProvider theme={designV2Theme(isDark)}>
     <div className="nd-root">
+      {contextHolder}
       {/* Hidden iframe the store runs compiled logic in (initContract / triggerContract). */}
       <SandboxFrame />
       <Rail />
