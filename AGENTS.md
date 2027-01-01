@@ -38,7 +38,7 @@ app get the fix too. Then the playground bumps the dependency.
 
 | Library (repo) | What it does | Fix it there when the problem is in… |
 | --- | --- | --- |
-| **Concerto** (`concerto-core`, `concerto-cto`; [concerto](https://github.com/accordproject/concerto)) | Parses and validates `model.cto`, and validates JSON data against a model | model syntax, model or data validation, their error messages |
+| **Concerto** (`concerto-core`, `concerto-cto`; [concerto](https://github.com/accordproject/concerto)) | Parses and validates `model.cto`, and validates JSON data against a model. Also looks up a model's types and their properties (`ModelManager.getType()`), builds an instance of a type with empty or sample values (`Factory` with `generate: 'empty'` or `'sample'`), and converts instances to and from JSON (`Serializer`) | model syntax, model or data validation, their error messages, the instances it generates |
 | **markdown-transform** ([markdown-transform](https://github.com/accordproject/markdown-transform)) | Parses and converts markdown. `markdown-common`: CommonMark. `markdown-template`: `text/grammar.tem.md` to TemplateMark JSON. `markdown-cicero`: CiceroMark, the rendered agreement. `markdown-html`: CiceroMark to HTML. `markdown-transform`: the `transform()` between formats | TemplateMark syntax and its parse errors, or the markdown or HTML of the rendered agreement: its elements, attributes, classes and text direction |
 | **template-engine** ([template-engine](https://github.com/accordproject/template-engine)) | Merges TemplateMark with the JSON data to produce the agreement: compiles and runs TypeScript formulas and conditions, and formats variable values (`src/drafting/`: dates, amounts, numbers) | formulas, conditionals, optional guards, how a value is formatted, template logic |
 | **template-archive** (`cicero-core`; [template-archive](https://github.com/accordproject/template-archive)) | A template as a package: loading and saving `.cta` archives, `package.json` metadata, the template library | archive import or export, template metadata, the template library |
@@ -47,12 +47,16 @@ The playground's own code covers the UI and what only a browser needs: the edito
 the store, the rendering sandbox, sanitising HTML with DOMPurify, PDF export with
 html2canvas, shareable links and the samples.
 
-### Signs that a fix belongs lower down
+### Signs that the playground is doing a library's job
 
 - It post-processes a library's output: walks, rewrites or annotates the HTML or
   markdown that markdown-transform produced, or reads its markers (`span.variable`,
   `span.formula`) to correct it.
 - It copies a library's code into the playground, or monkey-patches it.
+- It rebuilds something a library already exports. For example, it walks a model's
+  declarations to build a JSON instance, resolve a type or check a `$class`, when
+  Concerto's `Factory`, `ModelManager` and `Serializer` already do that. Call the
+  library instead. If the library falls short, fix it there.
 - It matches a library's error message with a regular expression to work out what
   went wrong, where the library could throw a clearer error or an error class.
 - Another app using the same library would need the same patch.
@@ -69,6 +73,10 @@ html2canvas, shareable links and the samples.
 - **A TemplateMark construct that doesn't parse** or gives an unhelpful error:
   `markdown-template` in markdown-transform.
 - **A `.cta` archive that doesn't round-trip:** `cicero-core` in template-archive.
+- **A default request or data for a model** (#1127): Concerto's `Factory` builds it,
+  through the template's own factory and serializer, the way `generateSampleData` in
+  `src/utils/templateArchive.ts` does. It doesn't need a hand-written walk over the
+  model's fields, enums and scalars.
 
 ### When the fix goes upstream
 
@@ -181,7 +189,8 @@ For reviewers, human or agent:
 
 1. **Ask whether it is the right change before whether the code is right.**
    - **Fixes belong in the lowest layer that causes the problem.** A PR that patches
-     around a library's output in the playground goes to that library first; see
+     around a library's output in the playground goes to that library first, and a
+     PR that rebuilds what a library already exports should call the library; see
      "Where a change belongs" above for which library does what.
    - **Engine bugs are fixed in template-engine.** If the faulty code also exists in
      `@accordproject/template-engine`, or the playground copies engine logic, the fix
