@@ -37,6 +37,22 @@ export const pickFolder = (): Promise<DirectoryHandle> => {
  */
 const MAX_COPIES = 99;
 
+// Web Locks are not available in every browser or test environment. Keep a
+// per-tab queue as a fallback so concurrent exports still claim distinct names.
+let fallbackFolderLock = Promise.resolve();
+
+const withFallbackFolderLock = async <T>(callback: () => Promise<T>): Promise<T> => {
+  const previous = fallbackFolderLock;
+  let release!: () => void;
+  fallbackFolderLock = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    return await callback();
+  } finally {
+    release();
+  }
+};
+
 export const freshFolderName = async (parent: DirectoryHandle, name: string): Promise<string> => {
   const exists = async (candidate: string) => {
     try {
@@ -59,6 +75,19 @@ export const freshFolderName = async (parent: DirectoryHandle, name: string): Pr
 };
 
 /**
+ * Chooses and creates the destination while holding an origin-wide lock.
+ * Folder existence checks and creation are separate File System Access API
+ * calls, so two tabs could otherwise both choose the same free name.
+ */
+const createFreshFolder = async (parent: DirectoryHandle, name: string): Promise<DirectoryHandle> => {
+  const create = async () => parent.getDirectoryHandle(await freshFolderName(parent, name), { create: true });
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  return locks?.request
+    ? locks.request("accord-template-folder-export", create)
+    : withFallbackFolderLock(create);
+};
+
+/**
  * Writes a template's files (exportTemplateFiles: the cicero Template's
  * package.json, grammar, models, logic and samples) into a new folder under
  * `parent` (see freshFolderName), creating sub-folders as needed. Returns
@@ -69,7 +98,7 @@ export const writeTemplateFiles = async (
   parent: DirectoryHandle,
   folderName: string,
 ): Promise<string> => {
-  const root = await parent.getDirectoryHandle(await freshFolderName(parent, folderName), { create: true });
+  const root = await createFreshFolder(parent, folderName);
   for (const { path, contents } of files) {
     const parts = path.split("/").filter(Boolean);
     const fileName = parts.pop();
