@@ -126,7 +126,6 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
 
   useEffect(() => {
     if (endpointError) {
-      setAvailableModels([]);
       return;
     }
 
@@ -145,16 +144,25 @@ const AIConfigSection = ({ onSaveSuccess }: AIConfigSectionProps): JSX.Element =
     } catch {
       return;
     }
+  }, [customEndpoint, apiKey, endpointError]);
+
+  // Auto-fetch models only when the endpoint changes, not while typing an API
+  // key. Users click Refresh once they finish entering their key.
+  useEffect(() => {
+    if (endpointError) {
+      setAvailableModels([]);
+      return;
+    }
 
     const timer = setTimeout(() => {
-      void loadModels(customEndpoint, apiKey);
+      void loadModels(customEndpoint, '');
     }, 300);
 
     return () => {
       clearTimeout(timer);
       fetchAbortRef.current?.abort();
     };
-  }, [customEndpoint, apiKey, endpointError, loadModels]);
+  }, [customEndpoint, endpointError, loadModels]);
 
   const handleSave = () => {
     let validatedEndpoint: string;

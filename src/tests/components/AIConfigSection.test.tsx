@@ -160,4 +160,31 @@ describe('AIConfigSection', () => {
       }),
     );
   });
+
+  it('does not auto-fetch models when typing in the API key field', async () => {
+    render(<AIConfigSection />);
+
+    // Wait for the initial endpoint-change fetch to settle, then clear calls.
+    await waitFor(() => {
+      expect(fetchModelsModule.fetchModels).toHaveBeenCalledTimes(1);
+    });
+    vi.mocked(fetchModelsModule.fetchModels).mockClear();
+
+    const apiKeyInput = screen.getByPlaceholderText('Optional — held in memory only');
+    fireEvent.change(apiKeyInput, { target: { value: 'sk-partial' } });
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(fetchModelsModule.fetchModels).not.toHaveBeenCalled();
+
+    // Explicit Refresh still fetches with the completed key.
+    fireEvent.click(screen.getByRole('button', { name: /refresh models/i }));
+    await waitFor(() => {
+      expect(fetchModelsModule.fetchModels).toHaveBeenCalledWith(
+        expect.objectContaining({
+          customEndpoint: 'http://localhost:11434/v1',
+          apiKey: 'sk-partial',
+        }),
+      );
+    });
+  });
 });
