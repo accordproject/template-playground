@@ -3,7 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { act } from 'react-dom/test-utils';
 import { message } from 'antd';
 import '@testing-library/jest-dom';
-import { ModelDataView } from '../../../components/designV2/ModelDataView';
+import { ModelDataView, errorPane } from '../../../components/designV2/ModelDataView';
 import { HELP_RAIL, MODEL_DATA, START, START_SAMPLES, sampleNameFor } from '../../../components/designV2/constants';
 import useAppStore from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
@@ -35,6 +35,32 @@ describe('sampleNameFor', () => {
   it('returns undefined when nothing or something unknown is selected', () => {
     expect(sampleNameFor(null)).toBeUndefined();
     expect(sampleNameFor('not a card')).toBeUndefined();
+  });
+});
+
+describe('errorPane', () => {
+  it('routes TemplateMark formula compilation errors to the text pane', () => {
+    expect(
+      errorPane(
+        "TemplateCompilationError: Compilation error in 'formula_abc123': Expression expected. (line 812, col 0)"
+      )
+    ).toBe('text');
+    expect(
+      errorPane("Compilation error in 'formula_deadbeef': Cannot find name 'data'. (line 10, col 5)")
+    ).toBe('text');
+  });
+
+  it('keeps existing model and data error routing intact', () => {
+    expect(errorPane(undefined)).toBeNull();
+    expect(errorPane('Invalid CTO model: Line 3 column 5')).toBe('model');
+    expect(errorPane('c: line 1 Invalid syntax')).toBe('model');
+    expect(errorPane('Failed to find a concept with the @template decorator.')).toBe('model');
+    expect(errorPane('Invalid JSON data: Unexpected token')).toBe('data');
+    expect(
+      errorPane(
+        'Model violation in the "org.accordproject.Test" instance. Instance has a property named "TemplateCompilationError" which is not declared in the type.'
+      )
+    ).toBe('data');
   });
 });
 
@@ -122,6 +148,22 @@ describe('ModelDataView', () => {
     render(<ModelDataView />);
     expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.error)).toBeInTheDocument();
     expect(pane(MODEL_DATA.model.paneLabel).getByText(MODEL_DATA.model.ok)).toBeInTheDocument();
+  });
+
+  it('routes a data error naming a property "TemplateCompilationError" to the data pane and marks checklist 1/2', () => {
+    useAppStore.setState({
+      error:
+        'Model violation in the "org.accordproject.Test" instance. Instance has a property named "TemplateCompilationError" which is not declared in the type.',
+    });
+    render(<ModelDataView />);
+    expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.error)).toBeInTheDocument();
+    expect(pane(MODEL_DATA.model.paneLabel).getByText(MODEL_DATA.model.ok)).toBeInTheDocument();
+
+    const rail = within(screen.getByRole('complementary'));
+    const checks = MODEL_DATA.help.checks;
+    expect(rail.getByText(checks.modelParses).closest('li')).toHaveClass('nd-check-done');
+    expect(rail.getByText(checks.dataValid).closest('li')).toHaveClass('nd-check-error');
+    expect(rail.getByText(HELP_RAIL.count(1, 2))).toBeInTheDocument();
   });
 
   it('routes a multiline legacy c: error to the model pane', () => {
@@ -252,6 +294,22 @@ describe('ModelDataView', () => {
   it('keeps the checklist green when the error belongs to the text step', () => {
     useAppStore.setState({ error: 'Unknown property: notAField File text/grammar.tem.md' });
     render(<ModelDataView />);
+    const rail = within(screen.getByRole('complementary'));
+    const checks = MODEL_DATA.help.checks;
+    expect(rail.getByText(checks.modelParses).closest('li')).toHaveClass('nd-check-done');
+    expect(rail.getByText(checks.dataValid).closest('li')).toHaveClass('nd-check-done');
+  });
+
+  it('keeps data.json and the "data matches model" checklist green on a formula compilation error', () => {
+    useAppStore.setState({
+      error:
+        "TemplateCompilationError: Compilation error in 'formula_abc123': Expression expected. (line 812, col 0)",
+    });
+    render(<ModelDataView />);
+    expect(pane(MODEL_DATA.model.paneLabel).getByText(MODEL_DATA.model.ok)).toBeInTheDocument();
+    expect(pane(MODEL_DATA.data.paneLabel).getByText(MODEL_DATA.data.ok)).toBeInTheDocument();
+    expect(pane(MODEL_DATA.data.paneLabel).queryByText(MODEL_DATA.error)).not.toBeInTheDocument();
+
     const rail = within(screen.getByRole('complementary'));
     const checks = MODEL_DATA.help.checks;
     expect(rail.getByText(checks.modelParses).closest('li')).toHaveClass('nd-check-done');
