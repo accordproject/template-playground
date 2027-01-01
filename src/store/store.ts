@@ -20,6 +20,7 @@ import type {
 } from "../ai-assistant/llmProviders";
 import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
+import { sampleEditorSources, type EditorSources } from "../utils/templateChanges";
 import { sandboxResolvers } from "./sandboxResolvers";
 import { rebuildInSandbox, type RebuildOptions } from "./rebuildSandbox";
 
@@ -119,6 +120,7 @@ interface AppState {
    * samples, which reset to their own data.
    */
   importedData: string | null;
+  editorBaseline: EditorSources;
   backgroundColor: string;
   textColor: string;
   aiConfig: AIConfig | null;
@@ -716,6 +718,23 @@ const invalidateCompilations = () => {
  */
 const TEMPLATE_CACHE_RESET = { templateObject: null, isTemplateStateful: true } as const;
 
+const loadedEditors = (editorBaseline: EditorSources) => ({
+  editorBaseline,
+  ...editorBaseline,
+  templateMarkdown: editorBaseline.editorValue,
+  modelCto: editorBaseline.editorModelCto,
+  data: editorBaseline.editorAgreementData,
+  logicTs: editorBaseline.editorLogicTs,
+});
+
+const sampleEditors = (sample: Sample) => {
+  const defaultRequest = '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}';
+  return loadedEditors({
+    ...sampleEditorSources(sample),
+    requestJson: sample.REQUEST ? JSON.stringify(sample.REQUEST, null, 2) : defaultRequest,
+  });
+};
+
 const useAppStore = create<AppState>()(
   immer(
     devtools((set, get) => {
@@ -746,12 +765,7 @@ const useAppStore = create<AppState>()(
         textColor: initialTheme.textColor,
         sampleName: playground.NAME,
         importedData: null,
-        templateMarkdown: playground.TEMPLATE,
-        editorValue: playground.TEMPLATE,
-        modelCto: playground.MODEL,
-        editorModelCto: playground.MODEL,
-        data: JSON.stringify(playground.DATA, null, 2),
-        editorAgreementData: JSON.stringify(playground.DATA, null, 2),
+        ...sampleEditors(playground),
         agreementHtml: "",
         agreementRevision: 0,
         error: undefined,
@@ -770,8 +784,6 @@ const useAppStore = create<AppState>()(
         isStateCollapsed: false,
         showLineNumbers: getInitialLineNumbers(),
         isSettingsOpen: false,
-        logicTs: "",
-        editorLogicTs: "",
         compiledLogicJs: null,
         compiledModelCto: null,
         isCompiling: false,
@@ -867,7 +879,6 @@ const useAppStore = create<AppState>()(
           persistChain(chain);
         },
 
-        requestJson: '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}',
         setRequestJson: (json: string) => set({ requestJson: json }),
 
         toggleModelCollapse: () =>
@@ -960,28 +971,16 @@ const useAppStore = create<AppState>()(
         loadSample: async (name: string) => {
           const sample = SAMPLES.find((s) => s.NAME === name);
           if (sample) {
-            const logicTs = sample.LOGIC ?? "";
             const hasLogic = !!sample.LOGIC;
-            const defaultRequest = '{\n  "$class": "org.acme.counter@1.0.0.CounterRequest",\n  "increment": 1\n}';
-            const requestJson = sample.REQUEST ? JSON.stringify(sample.REQUEST, null, 2) : defaultRequest;
             invalidateCompilations();
             set(() => ({
               ...TEMPLATE_CACHE_RESET,
               sampleName: sample.NAME,
               importedData: null,
+              ...sampleEditors(sample),
               agreementHtml: undefined,
               agreementRevision: 0,
               error: undefined,
-              templateMarkdown: sample.TEMPLATE,
-              editorValue: sample.TEMPLATE,
-              modelCto: sample.MODEL,
-              editorModelCto: sample.MODEL,
-              data: JSON.stringify(sample.DATA, null, 2),
-              editorAgreementData: JSON.stringify(sample.DATA, null, 2),
-              requestJson,
-              // Reset logic state when switching samples
-              logicTs,
-              editorLogicTs: logicTs,
               compiledLogicJs: null,
               compilationErrors: [],
               isCompiling: false,
@@ -1130,18 +1129,15 @@ const useAppStore = create<AppState>()(
             ...TEMPLATE_CACHE_RESET,
             sampleName: importedTemplateName(name),
             importedData: data,
-            // The previous template's request means nothing to this one.
-            requestJson: requestJson ?? "",
-            templateMarkdown,
-            editorValue: templateMarkdown,
-            modelCto,
-            editorModelCto: modelCto,
-            data,
-            editorAgreementData: data,
+            ...loadedEditors({
+              editorValue: templateMarkdown,
+              editorModelCto: modelCto,
+              editorAgreementData: data,
+              editorLogicTs: logicTs ?? "",
+              requestJson: requestJson ?? "",
+            }),
             agreementHtml,
             error: undefined,
-            logicTs: logicTs || "",
-            editorLogicTs: logicTs || "",
             compiledLogicJs: null,
             compilationErrors: [],
             isCompiling: false,
