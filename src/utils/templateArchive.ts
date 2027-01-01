@@ -335,6 +335,24 @@ const generateSampleData = (template: CiceroTemplateApi): string => {
 export const sampleDataFromModel = async (modelCto: string): Promise<string> =>
   generateSampleData(cicero(await templateFromContent({ templateMarkdown: "", modelCto })));
 
+/**
+ * The request a model's transaction expects, built by Concerto's Factory
+ * with its required fields' first values, as generateSampleData builds the
+ * sample data.
+ */
+export const requestFromModel = async (
+  modelCto: string,
+  namespace: string,
+  transaction: string,
+): Promise<string> => {
+  const template = cicero(await templateFromContent({ templateMarkdown: "", modelCto }));
+  const instance = template.getFactory().newTransaction(namespace, transaction, undefined, {
+    generate: "empty",
+    includeOptionalFields: false,
+  });
+  return JSON.stringify(template.getSerializer().toJSON(instance), null, 2);
+};
+
 interface PackageJson {
   name?: unknown;
   displayName?: unknown;

@@ -6,10 +6,10 @@ import {
   LoadingOutlined,
   ExclamationCircleOutlined,
 } from "@ant-design/icons";
-import useAppStore from "../../store/store";
+import useAppStore, { currentTemplateGeneration } from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import LogicMonaco from "../../editors/LogicMonaco";
-import { describeLogicModel, scaffoldFromModel } from "../../editors/logicSource";
+import { defaultRequestFromModel, describeLogicModel, needsDefaultRequest, scaffoldFromModel } from "../../editors/logicSource";
 import { STEP_ID } from "../../types/designV2.types";
 import HelpRail, { HelpRailReopen, type ChecklistItem, type ChecklistTone } from "./HelpRail";
 import { LOGIC } from "./constants";
@@ -55,6 +55,7 @@ export const LogicView = () => {
   const compilationErrors = useAppStore((s) => s.compilationErrors);
   const compiledLogicJs = useAppStore((s) => s.compiledLogicJs);
   const setEditorLogicTs = useAppStore((s) => s.setEditorLogicTs);
+  const setRequestJson = useAppStore((s) => s.setRequestJson);
   const setView = useDesignV2Store((s) => s.setView);
 
   useCompileOnArrival();
@@ -69,9 +70,19 @@ export const LogicView = () => {
   const done = (typesOk ? 1 : 0) + (status === "compiled" ? 1 : 0);
 
   const [showEditor, setShowEditor] = useState(() => editorLogicTs.trim() !== "");
-  const startFromBoilerplate = () => {
+  const startFromBoilerplate = async () => {
     setEditorLogicTs(scaffoldFromModel(model));
     setShowEditor(true);
+    // The boilerplate is written for this model, so Simulate needs a request
+    // that matches it. An empty or foreign request is replaced; one the user
+    // typed for this model is left alone.
+    if (!needsDefaultRequest(useAppStore.getState().requestJson, model)) return;
+    const generation = currentTemplateGeneration();
+    const requestJson = await defaultRequestFromModel(modelCto);
+    const current = useAppStore.getState();
+    if (currentTemplateGeneration() === generation && needsDefaultRequest(current.requestJson, model)) {
+      setRequestJson(requestJson);
+    }
   };
 
   const copyLogic = async () => {
@@ -145,7 +156,7 @@ export const LogicView = () => {
               <Space direction="vertical" size={12} align="center">
                 <Typography.Text strong>{LOGIC.empty.title}</Typography.Text>
                 <Typography.Text type="secondary">{LOGIC.empty.body}</Typography.Text>
-                <Button type="primary" onClick={startFromBoilerplate}>
+                <Button type="primary" onClick={() => void startFromBoilerplate()}>
                   {LOGIC.empty.start}
                 </Button>
               </Space>
