@@ -38,17 +38,42 @@ describe('TextView', () => {
     expect(await pane().findByTestId('monaco-markdown')).toBeInTheDocument();
   });
 
-  it('mirrors the store error in the status bar and the checklist', () => {
-    const { unmount } = render(<TextView />);
-    expect(pane().getByText(TEXT.ok)).toBeInTheDocument();
-    expect(within(screen.getByRole('complementary')).getByText(HELP_RAIL.count(1, 1))).toBeInTheDocument();
-    unmount();
-
-    useAppStore.setState({ error: 'Error: Unknown variable {{ownerr}}' });
+  it.each([
+    ['grammar', 'Unknown property: ownerr File text/grammar.tem.md'],
+    [
+      'formula compile',
+      "TemplateCompilationError: Compilation error in 'formula_abc123': Cannot find name 'missingIdent'. (line 140, col 10)",
+    ],
+    ['formula return', "Formula 'formula_abc123' did not return a value"],
+    ['formula JS target', 'Cannot run formula as it is not ES_2020 JavaScript'],
+    ['formula runtime', 'Error: Caught error {"message":"boom"} evaluating formula'],
+  ])('mirrors %s errors in the status bar and the checklist', (_kind, textError) => {
+    useAppStore.setState({ error: textError });
     render(<TextView />);
-    expect(pane().getByText(TEXT.error)).toHaveAttribute('title', 'Error: Unknown variable {{ownerr}}');
+    expect(pane().getByText(TEXT.error)).toHaveAttribute('title', textError);
     const rail = within(screen.getByRole('complementary'));
     expect(rail.getByText(TEXT.help.checks.renders).closest('li')).toHaveClass('nd-check-error');
+    expect(rail.getByText(HELP_RAIL.count(0, 1))).toBeInTheDocument();
+  });
+
+  it('shows healthy status when the store has no error', () => {
+    render(<TextView />);
+    expect(pane().getByText(TEXT.ok)).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary')).getByText(HELP_RAIL.count(1, 1))).toBeInTheDocument();
+  });
+
+  it.each([
+    ['model', 'Invalid CTO model: Line 3 column 5'],
+    ['data', 'Invalid JSON data: Unexpected token'],
+  ])('marks text.md as not checked when %s has an error', (_kind, storeError) => {
+    useAppStore.setState({ error: storeError });
+    render(<TextView />);
+    expect(pane().getByText(TEXT.notChecked)).toBeInTheDocument();
+    expect(pane().queryByText(TEXT.error)).not.toBeInTheDocument();
+    const rail = within(screen.getByRole('complementary'));
+    const checkItem = rail.getByText(TEXT.help.checks.renders).closest('li');
+    expect(checkItem).toHaveClass('nd-check-todo');
+    expect(rail.getByText(TEXT.help.checks.needsData)).toBeInTheDocument();
     expect(rail.getByText(HELP_RAIL.count(0, 1))).toBeInTheDocument();
   });
 
