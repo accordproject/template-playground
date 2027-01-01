@@ -230,6 +230,104 @@ describe('LogicView', () => {
       render(<LogicView />);
       expect(setLogicTs).not.toHaveBeenCalled();
     });
+
+    it('clears stale logic state and compilation errors when arriving with an empty editor', () => {
+      useAppStore.setState({
+        editorLogicTs: '',
+        logicTs: latePayment.LOGIC,
+        compiledLogicJs: 'js',
+        compiledModelCto: latePayment.MODEL,
+        compilationErrors: [{ message: "Cannot find name 'foo'." }],
+      });
+      render(<LogicView />);
+      expect(setLogicTs).not.toHaveBeenCalled();
+      const state = useAppStore.getState();
+      expect(state.logicTs).toBe('');
+      expect(state.compiledLogicJs).toBeNull();
+      expect(state.compiledModelCto).toBeNull();
+      expect(state.compilationErrors).toEqual([]);
+    });
+
+    it('clears stale logic state and compilation errors when logic.ts is emptied on the step', () => {
+      useAppStore.setState({
+        compiledLogicJs: null,
+        compilationErrors: [{ message: "Cannot find name 'foo'." }],
+      });
+      render(
+        <>
+          <LogicView />
+          <Footer view={STEP_ID.logic} onBack={vi.fn()} onNext={vi.fn()} />
+        </>
+      );
+      expect(screen.getByText("Cannot find name 'foo'.")).toBeInTheDocument();
+
+      act(() => useAppStore.setState({ editorLogicTs: '' }));
+      expect(setLogicTs).not.toHaveBeenCalled();
+      const state = useAppStore.getState();
+      expect(state.logicTs).toBe('');
+      expect(state.compiledLogicJs).toBeNull();
+      expect(state.compiledModelCto).toBeNull();
+      expect(state.compilationErrors).toEqual([]);
+      expect(screen.getByText(FOOTER.noProblems)).toBeInTheDocument();
+    });
+  });
+
+  describe('when logic.ts is emptied', () => {
+    const error = "Type 'string' is not assignable to type 'number'.";
+    const noop = vi.fn();
+
+    const renderStep = () =>
+      render(
+        <>
+          <LogicView />
+          <Footer view={STEP_ID.logic} onBack={noop} onNext={noop} />
+        </>,
+      );
+
+    const expectNothingLeft = () => {
+      expect(useAppStore.getState()).toMatchObject({ logicTs: '', compiledLogicJs: null, compilationErrors: [] });
+      expect(screen.getByText(FOOTER.noProblems)).toBeInTheDocument();
+      expect(screen.queryByText(error)).not.toBeInTheDocument();
+    };
+
+    it('drops the failed compile, so the footer shows no problems', () => {
+      useAppStore.setState({ compilationErrors: [{ message: error }] });
+      renderStep();
+      expect(screen.getByText(error)).toBeInTheDocument();
+
+      act(() => useAppStore.getState().setEditorLogicTs(''));
+
+      expectNothingLeft();
+      expect(pane().getByText(LOGIC.status.empty)).toBeInTheDocument();
+    });
+
+    it('drops it on arrival too, if the editor was emptied while the step was closed', () => {
+      useAppStore.setState({ editorLogicTs: '', compilationErrors: [{ message: error }] });
+      renderStep();
+
+      expectNothingLeft();
+      expect(pane().getByText(LOGIC.empty.title)).toBeInTheDocument();
+      expect(setLogicTs).not.toHaveBeenCalled();
+    });
+
+    it('drops the compiled JavaScript of logic that compiled', () => {
+      useAppStore.setState({ compiledLogicJs: 'js' });
+      renderStep();
+
+      act(() => useAppStore.getState().setEditorLogicTs(''));
+
+      expectNothingLeft();
+    });
+
+    it('keeps the blank lines left in the editor', () => {
+      useAppStore.setState({ compilationErrors: [{ message: error }] });
+      renderStep();
+
+      act(() => useAppStore.getState().setEditorLogicTs('\n\n'));
+
+      expectNothingLeft();
+      expect(useAppStore.getState().editorLogicTs).toBe('\n\n');
+    });
   });
 });
 

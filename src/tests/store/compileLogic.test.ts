@@ -314,6 +314,33 @@ describe('useAppStore - overlapping compileLogic runs', () => {
     expect(state.isCompiling).toBe(false);
   });
 
+  it('drops a compile still running when its logic is discarded', async () => {
+    const buildA = deferred<Template>();
+    fromContent.mockReturnValueOnce(buildA.promise);
+    useAppStore.setState({
+      buildTemplateFromMemory: realBuildTemplateFromMemory,
+      logicTs: 'class OldLogic extends TemplateLogic { async init() { return {}; } }',
+      templateObject: null,
+      isTemplateStateful: false,
+    });
+
+    const runA = useAppStore.getState().compileLogic();
+    await vi.waitFor(() => expect(fromContent).toHaveBeenCalledTimes(1));
+    useAppStore.getState().discardCompiledLogic();
+    buildA.resolve({ model: 'model A', isStateful: () => false } as unknown as Template);
+    await runA;
+
+    const state = useAppStore.getState();
+    expect(TemplateArchiveProcessor).not.toHaveBeenCalled();
+    expect(state.templateObject).toBeNull();
+    expect(state.logicTs).toBe('');
+    expect(state.compiledLogicJs).toBeNull();
+    expect(state.compiledModelCto).toBeNull();
+    expect(state.compilationErrors).toEqual([]);
+    expect(state.isCompiling).toBe(false);
+    expect(state.isTemplateStateful).toBe(true);
+  });
+
   it('does not build for a compile cancelled while the engine loads', async () => {
     useAppStore.setState({ rebuild: vi.fn().mockResolvedValue(undefined) });
     localStorage.setItem('hasVisitedLogicTour', 'true');

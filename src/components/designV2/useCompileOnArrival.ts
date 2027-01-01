@@ -52,6 +52,13 @@ export const useCompileOnArrival = () => {
     if (pending === null) return;
     if (isStale(pending, { logicTs, modelCto, compiledModelCto, compiledLogicJs, compilationErrors })) void setLogicTs(pending);
   }, [pending, logicTs, modelCto, compiledModelCto, compiledLogicJs, compilationErrors, isCompiling, setLogicTs]);
+
+  // An emptied editor leaves nothing to compile, so the last result goes with it.
+  const discardCompiledLogic = useAppStore((s) => s.discardCompiledLogic);
+  const leftOver = logicTs !== "" || Boolean(compiledLogicJs) || compilationErrors.length > 0;
+  useEffect(() => {
+    if (pending === null && leftOver) discardCompiledLogic();
+  }, [pending, leftOver, discardCompiledLogic]);
 };
 
 /** How many times ensureLogicCompiles compiles before giving up on sources that keep changing. */
