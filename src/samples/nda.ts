@@ -1,6 +1,8 @@
 
 const MODEL = `namespace org.accordproject.nda@0.0.2
 
+import org.accordproject.runtime@0.2.0.{Request,Response,State} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto
+
 @template
 concept NDA {
   o String disclosingParty
@@ -13,12 +15,12 @@ concept NDA {
 /**
  * The disclosing party records a disclosure made under the agreement
  */
-transaction DisclosureRequest {
+transaction DisclosureRequest extends Request {
   o String description
   o DateTime disclosedAt
 }
 
-transaction DisclosureResponse {
+transaction DisclosureResponse extends Response {
   o Boolean covered
   o Integer disclosures
   o String message
@@ -32,7 +34,7 @@ event DisclosureRecorded {
 /**
  * How many disclosures the agreement covers so far, and when it expires
  */
-asset NDAState identified by stateId {
+asset NDAState extends State {
   o String stateId
   o Integer disclosures
   o DateTime expiresAt
@@ -87,7 +89,7 @@ class NDALogic extends TemplateLogic<any> {
         $identifier: 'nda-state',
         stateId: 'nda-state',
         disclosures: 0,
-        expiresAt,
+        expiresAt: expiresAt.toISOString(),
       },
       events: [],
     };

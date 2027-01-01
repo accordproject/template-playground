@@ -9,6 +9,7 @@ export const NAME = 'Late Payment Penalty (with Logic)';
 
 export const MODEL = `namespace org.acme.latepayment@1.0.0
 
+import org.accordproject.runtime@0.2.0.{Request,Response,State} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto
 import org.accordproject.time@0.3.0.Duration
 import org.accordproject.obligation@0.2.0.PaymentObligation
 import org.accordproject.money@0.3.0.MonetaryAmount
@@ -23,13 +24,13 @@ concept TemplateModel {
   o String fractionalPart
 }
 
-transaction LatePaymentRequest {
+transaction LatePaymentRequest extends Request {
   o Boolean forceMajeure
   o DateTime agreedPayment
   o Double invoiceValue
 }
 
-transaction LatePaymentResponse {
+transaction LatePaymentResponse extends Response {
   o Double penalty
   o Boolean sellerMayTerminate
 }
@@ -39,7 +40,7 @@ event LatePaymentEvent {
   o Boolean contractTerminated
 }
 
-asset LatePaymentState identified by stateId {
+asset LatePaymentState extends State {
   o String stateId
   o Integer count
   o Double totalPenalty
@@ -81,7 +82,6 @@ export const REQUEST = {
 };
 
 export const LOGIC = `import type { IPaymentObligation } from './generated/org.accordproject.obligation@0.2.0';
-import type { IParticipant } from './generated/concerto@1.0.0';
 import type { CurrencyCode } from './generated/org.accordproject.money@0.3.0';
 
 /*
@@ -181,8 +181,6 @@ class LatePaymentLogic extends TemplateLogic<any> {
         currencyCode: 'USD' as CurrencyCode
       },
       description: 'Penalty for late payment',
-      promisor: 'resource:org.accordproject.party@0.2.0.Party#Buyer' as unknown as IParticipant,
-      promisee: 'resource:org.accordproject.party@0.2.0.Party#Seller' as unknown as IParticipant,
       deadline: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString()
     };
 

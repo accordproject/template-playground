@@ -6,6 +6,8 @@
 
 const MODEL = `namespace org.accordproject.employment@1.0.0
 
+import org.accordproject.runtime@0.2.0.{Request,Response,State} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto
+
 /**
  * Represents a monetary value with currency
  */
@@ -37,12 +39,12 @@ concept EmploymentOffer {
 /**
  * The candidate answers the offer
  */
-transaction AcceptanceRequest {
+transaction AcceptanceRequest extends Request {
   o Boolean accepted
   o String note optional
 }
 
-transaction AcceptanceResponse {
+transaction AcceptanceResponse extends Response {
   o String outcome
   o String message
 }
@@ -55,7 +57,7 @@ event OfferAnswered {
 /**
  * Where the offer stands: pending, accepted or declined
  */
-asset OfferState identified by stateId {
+asset OfferState extends State {
   o String stateId
   o String status
   o Integer answers
