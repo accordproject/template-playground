@@ -249,10 +249,33 @@ export function applyWrappedEdit(
   const state = getEditorState(editorInstance);
   if (!state) return;
 
-  const { model, selection } = state;
-  const selectedText = model.getValueInRange(selection);
+  const { model } = state;
+  let selection: IRange = state.selection;
+  let selectedText = model.getValueInRange(selection);
   const suffix = after ?? before;
   const allowInnerToggle = options?.allowInnerToggle ?? true;
+
+  // Emphasis delimiters must touch non-whitespace text. Narrow only the
+  // edit range, leaving the selection's surrounding whitespace untouched.
+  if (selectedText && (before === "*" || before === "**") && suffix === before) {
+    const content = selectedText.trim();
+    if (!content) {
+      editorInstance.focus();
+      return;
+    }
+    if (content !== selectedText) {
+      const offset = model.getOffsetAt({ lineNumber: selection.startLineNumber, column: selection.startColumn });
+      const start = model.getPositionAt(offset + selectedText.length - selectedText.trimStart().length);
+      const end = model.getPositionAt(offset + selectedText.trimEnd().length);
+      selection = {
+        startLineNumber: start.lineNumber,
+        startColumn: start.column,
+        endLineNumber: end.lineNumber,
+        endColumn: end.column,
+      };
+      selectedText = content;
+    }
+  }
 
   let textToInsert: string;
   let targetRange: IRange = selection;
