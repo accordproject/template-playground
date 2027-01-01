@@ -91,7 +91,7 @@ export async function generateCiceroMark(
      * offline:true, any namespace not in the bundle will fail validation
      * rather than triggering a network fetch.
      */
-    loadBundledModels(manager);
+    loadBundledModels(manager, model);
     manager.addCTOModel(model, undefined, true);
     return manager;
   });
