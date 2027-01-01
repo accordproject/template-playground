@@ -129,12 +129,15 @@ describe('LogicView', () => {
     expect(useAppStore.getState().editorLogicTs).toBe('');
   });
 
-  it('"Start from boilerplate" writes a skeleton built from the model', () => {
+  it('"Start from boilerplate" writes and compiles a skeleton built from the model', () => {
     useAppStore.setState({ editorLogicTs: '', logicTs: '' });
     render(<LogicView />);
+    expect(setLogicTs).not.toHaveBeenCalled();
     fireEvent.click(pane().getByRole('button', { name: LOGIC.empty.start }));
-    expect(useAppStore.getState().editorLogicTs).toBe(scaffoldFromModel(describeLogicModel(latePayment.MODEL)));
-    expect(useAppStore.getState().editorLogicTs).toContain("$class: 'org.acme.latepayment@1.0.0.LatePaymentResponse'");
+    const skeleton = scaffoldFromModel(describeLogicModel(latePayment.MODEL));
+    expect(useAppStore.getState().editorLogicTs).toBe(skeleton);
+    expect(setLogicTs).toHaveBeenCalledTimes(1);
+    expect(setLogicTs).toHaveBeenCalledWith(skeleton);
   });
 
   it('keeps the editor when it is cleared to be retyped', () => {

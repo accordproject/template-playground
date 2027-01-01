@@ -33,10 +33,11 @@ const PAIR: Record<LogicStatus, { icon: React.ReactNode; tone: ChecklistTone }> 
  * The chips hold label and state; the longer hints live in their tooltips.
  *
  * The editor is LogicMonaco, the store-bound Monaco the legacy panel uses.
- * There is no compile button: opening this step, or Simulate, compiles what
- * the editor holds (useCompileOnArrival → store.setLogicTs). A template that
- * ships logic therefore opens with both chips ticked and the bar full as
- * soon as its logic compiles; a compile error turns the chip red.
+ * There is no compile button: opening this step, starting from boilerplate,
+ * or Simulate compiles what the editor holds (useCompileOnArrival →
+ * store.setLogicTs). A template that ships logic therefore opens with both
+ * chips ticked and the bar full as soon as its logic compiles; a compile
+ * error turns the chip red.
  * The types chip reads model.cto (describeLogicModel) for a request and a
  * response transaction and links to the Data step; the init/trigger
  * chip and the help-rail checklist mirror the store's compile state.
