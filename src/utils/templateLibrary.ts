@@ -261,13 +261,7 @@ export const fetchArchive = async (
     let response: Response;
     try {
       response = await fetch(parsed.href, { signal: controller.signal });
-    } catch (error: unknown) {
-      if (timedOut) {
-        throw new Error(`The archive download timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
-      }
-      if (options.signal?.aborted) {
-        throw new Error("The download was cancelled.");
-      }
+    } catch {
       throw new Error("The archive could not be downloaded — the server may block requests from other sites (CORS).");
     }
 
@@ -290,19 +284,7 @@ export const fetchArchive = async (
       let done = false;
 
       while (!done) {
-        let chunk: ReadableStreamReadResult<Uint8Array>;
-        try {
-          chunk = await reader.read();
-        } catch (error: unknown) {
-          if (timedOut) {
-            throw new Error(`The archive download timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
-          }
-          if (options.signal?.aborted) {
-            throw new Error("The download was cancelled.");
-          }
-          throw error;
-        }
-
+        const chunk = await reader.read();
         done = chunk.done;
         if (done) break;
         if (chunk.value) {
@@ -329,6 +311,15 @@ export const fetchArchive = async (
       throw new Error(`The template archive exceeds the maximum allowed size of ${maxBytes / (1024 * 1024)} MB.`);
     }
     return new Uint8Array(arrayBuffer);
+  } catch (error: unknown) {
+    // An abort can interrupt the initial fetch or either way of reading the body.
+    if (timedOut) {
+      throw new Error(`The archive download timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
+    }
+    if (options.signal?.aborted) {
+      throw new Error("The download was cancelled.");
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     unhookSignal?.();
