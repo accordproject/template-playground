@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ConfigProvider, message } from "antd";
 import useDesignV2Store from "../../store/designV2Store";
 import useAppStore, { SHARED_TEMPLATE_NAME } from "../../store/store";
@@ -13,6 +13,7 @@ import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } fro
 import { ensureLogicCompiles, usePendingLogic } from "./useCompileOnArrival";
 import { FOOTER } from "./constants";
 import { useWebMcpTools } from "../../webmcp";
+import { useDesignV2History } from "./useDesignV2History";
 import AgentChangeNotice from "./AgentChangeNotice";
 import { FIRST_STEP, STEPS, STEP_ID, type DesignV2View } from "../../types/designV2.types";
 import "./DesignV2Layout.css";
@@ -95,6 +96,9 @@ const DesignV2Layout = () => {
 
   /** Id of the latest move; a move to Simulate still compiling is void once a newer one starts. */
   const latestMove = useRef(0);
+  useEffect(() => () => {
+    latestMove.current++;
+  }, []);
 
   /**
    * Any move to another step — Next, Back or the stepper. Simulate opens
@@ -102,7 +106,7 @@ const DesignV2Layout = () => {
    * if, meanwhile, a newer move started, the step changed (e.g. back to
    * Template to pick another sample) or the template was replaced.
    */
-  const navigate = (target: DesignV2View) => {
+  const navigate = (target: DesignV2View, onBlocked?: () => void) => {
     if (isSkipped(target)) return;
     const move = ++latestMove.current;
     const from = useDesignV2Store.getState().view;
@@ -110,18 +114,21 @@ const DesignV2Layout = () => {
       if (target === STEP_ID.simulate) {
         const result = await ensureLogicCompiles();
         const superseded = move !== latestMove.current || useDesignV2Store.getState().view !== from;
-        if (superseded || result === "cancelled") return;
+        if (superseded) return;
+        if (result === "cancelled") return onBlocked?.();
         if (result === "failed") {
           void message.error(FOOTER.logicBlocked);
-          return;
+          return onBlocked?.();
         }
         // The editor may have been emptied while the compile ran: then there is
         // no logic to simulate. Read the store now, not this render's hasLogic.
-        if (pendingLogic(useAppStore.getState().editorLogicTs) === null) return;
+        if (pendingLogic(useAppStore.getState().editorLogicTs) === null) return onBlocked?.();
       }
       setView(target);
     })();
   };
+  useDesignV2History(view, isSkipped, navigate);
+
   /** The nearest step before (-1) or after (+1) the current one that is not skipped. */
   const neighbour = (direction: -1 | 1) => {
     const index = STEPS.findIndex((step) => step.id === view);
