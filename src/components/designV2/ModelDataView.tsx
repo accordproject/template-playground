@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Button, Tooltip, message } from "antd";
 import { CloseOutlined } from "@ant-design/icons";
-import useAppStore from "../../store/store";
+import useAppStore, { currentTemplateGeneration } from "../../store/store";
 import useDesignV2Store, { type ModelDataPane } from "../../store/designV2Store";
 import TemplateModel from "../../editors/editorsContainer/TemplateModel";
 import AgreementData from "../../editors/editorsContainer/AgreementData";
@@ -110,6 +110,9 @@ export const errorPane = (error: string | undefined): "model" | "data" | "text" 
  * (only hidden), so their editors keep their undo history.
  */
 export const ModelDataView = () => {
+  const templateGeneration = useAppStore(currentTemplateGeneration);
+  // Monaco can restore undo history for the same URI when the editor reopens.
+  const modelPath = `model-${templateGeneration}.cto`;
   const editorModelCto = useAppStore((s) => s.editorModelCto);
   const editorAgreementData = useAppStore((s) => s.editorAgreementData);
   const error = useAppStore((s) => s.error);
@@ -228,7 +231,7 @@ export const ModelDataView = () => {
                 </>
               }
             >
-              <TemplateModel />
+              <TemplateModel path={modelPath} />
             </EditorPane>
           )}
 
