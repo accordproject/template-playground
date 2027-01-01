@@ -169,6 +169,59 @@ This starts Chrome with its own profile and turns WebMCP on, so step 2 isn't nee
 
 > Open https://playground.accordproject.org and use the page's WebMCP tools. Read the guide and my draft, then add a late payment clause with a penalty percentage. Update the text, the model and the data together, check the change, and apply it once it renders.
 
+## LLM Executor (Option E)
+
+The Playground includes an optional client-side LLM Executor (`LLMExecutor` from `@accordproject/template-engine/lib/llm`) for running `init` and `trigger` against a single vendor-neutral, OpenAI-compatible `/v1` endpoint (RFC #1108, Option E / #1372).
+
+### Feature Flag (`VITE_ENABLE_LLM_EXECUTOR`)
+
+- **Off by default:** `isLLMExecutorEnabled()` (`src/utils/llmExecutorFlag.ts`) returns `true` only when `import.meta.env.VITE_ENABLE_LLM_EXECUTOR === 'true'`.
+- **Hosted site:** Remains disabled on the hosted site and Netlify deploy previews (`store.ts` forces `llmExecutionMode` to `disabled` and blocks `executeWithLLM` when the flag is off).
+- **Enabling locally or in a custom build:**
+
+  ```bash
+  # macOS / Linux
+  VITE_ENABLE_LLM_EXECUTOR=true npm run dev
+  ```
+
+  ```powershell
+  # Windows PowerShell
+  $env:VITE_ENABLE_LLM_EXECUTOR="true"; npm run dev
+  ```
+
+  Or set `VITE_ENABLE_LLM_EXECUTOR=true` in a local `.env.local` file (Vite loads it automatically; do not commit `.env*` files).
+
+### Endpoint Configuration & Security Model
+
+- **Single OpenAI-compatible client:** `src/ai-assistant/sdkLoaders.ts` lazy-loads only the `openai` SDK, and `buildLLMExecutorConfig()` (`src/ai-assistant/llmProviders.ts`) targets that single `openai-compatible` endpoint.
+- **URL validation:** `validateCustomEndpoint()` (`src/utils/fetchModels.ts`) requires `https://` for remote hosts, allows `http://` only for loopback addresses (`localhost`, `127.0.0.1`, `::1`), rejects embedded `user:pass@` credentials, and strips query strings and fragments. Changing the base URL to a different origin in **Settings → AI Configuration** (`src/components/AIConfigSection.tsx`) clears the in-memory API key before querying `/models`.
+- **Storage & memory-only API keys:**
+  - Non-secret fields (`aiCustomEndpoint`, `aiModel`, `aiResMaxTokens`) and `llmExecutionMode` persist in `localStorage`.
+  - Any API key is optional (blank keys fall back to `'ollama'` for local servers) and is **held strictly in memory** for the current tab session — never written to `localStorage`. `scrubLegacyAIStorage()` (`src/ai-assistant/configHydration.ts`) also removes legacy pre-Option-E keys (such as `aiApiKey` and `aiApiKeyEncrypted`) on startup even when the flag is off.
+- **Browser XSS exposure:** Because requests are sent directly from the browser (`dangerouslyAllowBrowser: true`), any XSS vulnerability or untrusted browser extension running on the page origin could read an in-memory API key for that tab. Only connect to endpoints you trust, avoid using high-privilege keys in the browser, and close or reload the tab when finished.
+
+### Local Ollama Setup (CORS)
+
+Browsers block cross-origin requests from the dev server (`http://localhost:5173`) to Ollama (`http://localhost:11434`) unless Ollama allows your exact origin. Configure `OLLAMA_ORIGINS` with the **exact** Playground origin rather than `*` (so arbitrary websites you visit cannot query your local Ollama instance):
+
+```bash
+# macOS / Linux
+OLLAMA_ORIGINS=http://localhost:5173 ollama serve
+```
+
+```powershell
+# Windows PowerShell
+$env:OLLAMA_ORIGINS="http://localhost:5173"; ollama serve
+```
+
+If you run Vite on a different port or host, replace `http://localhost:5173` with your exact `window.location.origin` (the exact command for your active origin is also shown in **Settings → AI Configuration**).
+
+### Using the Executor
+
+1. Start the app with `VITE_ENABLE_LLM_EXECUTOR=true` and open **Settings → AI Configuration**.
+2. Set **Base URL** (defaults to `http://localhost:11434/v1`), pick or enter a **Model** (use **Refresh** to query `/models` with a 15-second timeout), optionally set **API Key** / **Max Tokens**, and click **Save Configuration**.
+3. Set **AI Execution Mode** (`Disabled`, `Fallback`, or `Force`) in **Settings → AI Configuration**, then run **Init** / **Send** in **Simulate**.
+
 ## Shareable Links
 
 The Playground allows sharing full state via URL fragments (`#data=...`).
@@ -213,6 +266,10 @@ The playground implements a dual-layer testing strategy:
 | `src/sandbox/rebuildPipeline.ts` | The render itself (ModelManager, transformer, interpreter) and error serialisation. |
 | `src/sandbox/workerEnvironment.ts` | Worker prelude: exposes `window`/`document` so the engine takes its browser code paths. |
 | `vite-plugin-rebuild-worker.ts` | Dev server only: serves the worker as the classic script `importScripts()` needs. |
+| `src/utils/llmExecutorFlag.ts` | Feature flag gate (`VITE_ENABLE_LLM_EXECUTOR`) for the Option E LLM Executor. |
+| `src/utils/fetchModels.ts` | Validates OpenAI-compatible base URLs and fetches `/models` with a bounded timeout. |
+| `src/ai-assistant/configHydration.ts` | Hydrates non-secret LLM endpoint settings and scrubs legacy persisted AI keys. |
+| `src/ai-assistant/llmProviders.ts` | Builds and caches `LLMExecutor` instances for the OpenAI-compatible endpoint. |
 | `src/components/SandboxFrame.tsx` | Hidden iframe mounting `logic-handler.html`. |
 | `public/logic-handler.html` | The execution environment. Spawns Workers for untrusted code. |
 | `src/store/sandboxResolvers.ts` | Module-scoped map tracking pending execution promises. |
