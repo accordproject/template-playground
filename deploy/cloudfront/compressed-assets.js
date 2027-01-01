@@ -25,15 +25,28 @@
 // Only enable it after at least one deploy has uploaded the .br/.gz copies,
 // otherwise requests for assets without siblings will 404.
 
-function acceptsEncoding(header, encoding) {
-  return header.split(',').some(function (part) {
-    var token = part.trim().split(';');
-    if (token[0].trim().toLowerCase() !== encoding) {
-      return false;
-    }
-    var q = token.length > 1 ? token[1].trim() : '';
-    return q !== 'q=0' && q !== 'q=0.0';
+function encodingWeights(header) {
+  var weights = { br: 0, gzip: 0, identity: 0 };
+  if (!header) {
+    return weights;
+  }
+
+  // CloudFront includes the first field line in multiValue as well.
+  (header.multiValue || [header]).forEach(function (field) {
+    field.value.split(',').forEach(function (part) {
+      // An omitted weight means 1. RFC 9110 allows up to three decimal places.
+      var match = /^(br|gzip|identity)(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/.exec(
+        part.trim().toLowerCase()
+      );
+      if (!match) {
+        return;
+      }
+      var encoding = match[1];
+      var weight = match[2] === undefined ? 1 : Number(match[2]);
+      weights[encoding] = Math.max(weights[encoding], weight);
+    });
   });
+  return weights;
 }
 
 function handler(event) {
@@ -41,11 +54,12 @@ function handler(event) {
   if (!request.uri.startsWith('/assets/') || !/\.(js|css)$/.test(request.uri)) {
     return request;
   }
-  var header = request.headers['accept-encoding'];
-  var accepted = header ? header.value : '';
-  if (acceptsEncoding(accepted, 'br')) {
+  var weights = encodingWeights(request.headers['accept-encoding']);
+  // Prefer Brotli on a tie. Keep the raw URI if neither encoding is acceptable
+  // or the viewer explicitly prefers identity.
+  if (weights.br > 0 && weights.br >= weights.gzip && weights.br >= weights.identity) {
     request.uri += '.br';
-  } else if (acceptsEncoding(accepted, 'gzip')) {
+  } else if (weights.gzip > 0 && weights.gzip >= weights.identity) {
     request.uri += '.gz';
   }
   return request;
