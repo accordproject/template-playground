@@ -20,6 +20,7 @@ const MonacoEditor = lazy(() =>
 export default function LogicMonaco() {
   const monaco = useMonaco();
   const compilerConfigured = useRef(false);
+  const editorRef = useRef<monacoNS.editor.IStandaloneCodeEditor | null>(null);
 
   const editorLogicTs = useAppStore((s) => s.editorLogicTs);
   const logicTs = useAppStore((s) => s.logicTs);
@@ -31,32 +32,61 @@ export default function LogicMonaco() {
 
   const themeName = useThemeName();
 
-  // Configure TS compiler options once Monaco is ready
-  useEffect(() => {
-    if (!monaco || compilerConfigured.current) return;
+  // Has the editor content diverged from committed logic?
+  const isDirty = editorLogicTs !== logicTs;
+
+  const configureCompiler = useCallback((monacoInstance: typeof monacoNS | null) => {
+    if (!monacoInstance || compilerConfigured.current) return;
     compilerConfigured.current = true;
 
-    monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-      target: monaco.languages.typescript.ScriptTarget.ES2020,
-      module: monaco.languages.typescript.ModuleKind.ESNext,
+    monacoInstance.languages.typescript.typescriptDefaults.setCompilerOptions({
+      target: monacoInstance.languages.typescript.ScriptTarget.ES2020,
+      module: monacoInstance.languages.typescript.ModuleKind.ESNext,
       strict: false,
       strictNullChecks: true,
       noEmit: true,
       allowNonTsExtensions: true,
     });
 
-    monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
+    monacoInstance.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
       noSemanticValidation: true,
       noSyntaxValidation: false,
     });
 
-    monaco.languages.typescript.typescriptDefaults.addExtraLib(`
+    monacoInstance.languages.typescript.typescriptDefaults.addExtraLib(`
       declare abstract class TemplateLogic<T> {
         abstract init(data: any): Promise<any>;
         abstract trigger(data: any, request: any, state: any): Promise<any>;
       }
     `, 'file:///node_modules/@types/accordproject/index.d.ts');
-  }, [monaco]);
+  }, []);
+
+  const syncMarkers = useCallback(
+    (monacoInstance: typeof monacoNS | null, editor?: monacoNS.editor.IStandaloneCodeEditor | null) => {
+      if (!monacoInstance || !compilerConfigured.current) return;
+      const model =
+        editor?.getModel?.() ??
+        monacoInstance.editor.getModels().find((m) => m.uri.path === '/logic.ts');
+      if (!model) return;
+      const markers = !isDirty
+        ? (compilationErrors || []).map((e) => ({
+            severity: monacoInstance.MarkerSeverity.Error,
+            startLineNumber: e.line || 1,
+            startColumn: e.column || 1,
+            endLineNumber: e.line || 1,
+            endColumn: e.column ? e.column + (e.length || 1) : 1,
+            message: e.message,
+          }))
+        : [];
+      monacoInstance.editor.setModelMarkers(model, 'logic', markers);
+    },
+    [compilationErrors, isDirty]
+  );
+
+  // Configure TS compiler options once Monaco is ready
+  useEffect(() => {
+    configureCompiler(monaco);
+  }, [configureCompiler, monaco]);
 
   const editorOptions: monacoNS.editor.IStandaloneEditorConstructionOptions = useMemo(
     () => ({
@@ -81,33 +111,29 @@ export default function LogicMonaco() {
     [setEditorLogicTs]
   );
 
+  const handleEditorDidMount = useCallback(
+    (editor: monacoNS.editor.IStandaloneCodeEditor, monacoInstance?: typeof monacoNS) => {
+      const monacoApi = monacoInstance ?? monaco;
+      editorRef.current = editor;
+      registerEditor('logic', editor);
+      configureCompiler(monacoApi);
+      syncMarkers(monacoApi, editor);
+    },
+    [configureCompiler, monaco, syncMarkers]
+  );
+
   // Cleanup editor registration on unmount
   useEffect(() => {
-    return () => unregisterEditor('logic');
+    return () => {
+      editorRef.current = null;
+      unregisterEditor('logic');
+    };
   }, []);
-
-  // Has the editor content diverged from committed logic?
-  const isDirty = editorLogicTs !== logicTs;
 
   // Sync compilation errors with Monaco markers
   useEffect(() => {
-    if (!monaco || !compilerConfigured.current) return;
-    const models = monaco.editor.getModels();
-    const model = models.find((m) => m.uri.path === '/logic.ts');
-    if (model) {
-      const markers = !isDirty
-        ? (compilationErrors || []).map((e) => ({
-            severity: monaco.MarkerSeverity.Error,
-            startLineNumber: e.line || 1,
-            startColumn: e.column || 1,
-            endLineNumber: e.line || 1,
-            endColumn: e.column ? e.column + (e.length || 1) : 1,
-            message: e.message,
-          }))
-        : [];
-      monaco.editor.setModelMarkers(model, 'logic', markers);
-    }
-  }, [monaco, compilationErrors, isDirty]);
+    syncMarkers(monaco, editorRef.current);
+  }, [monaco, syncMarkers]);
 
   return (
     <div className="editorwrapper h-full w-full" style={{ position: 'relative', minHeight: 0 }}>
@@ -137,7 +163,7 @@ export default function LogicMonaco() {
           options={editorOptions}
           onChange={handleChange}
           beforeMount={defineEditorThemes}
-          onMount={(editor) => registerEditor('logic', editor)}
+          onMount={handleEditorDidMount}
         />
       </Suspense>
     </div>
