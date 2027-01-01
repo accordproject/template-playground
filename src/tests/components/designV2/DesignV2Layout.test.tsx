@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { act } from 'react-dom/test-utils';
 import { message } from 'antd';
@@ -487,5 +487,88 @@ describe('DesignV2Layout — moving to Simulate', () => {
     renderLayout();
     fireEvent.click(screen.getByRole('button', { name: FOOTER.next }));
     expect(useDesignV2Store.getState().view).toBe(STEP_ID.modelData);
+  });
+});
+
+describe('DesignV2Layout - unsaved changes beforeunload guard', () => {
+  const dispatchBeforeUnload = () => {
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    window.dispatchEvent(event);
+    return event;
+  };
+
+  beforeEach(async () => {
+    useAppStore.setState({ loadSample: realLoadSample, rebuild: vi.fn() });
+    await realLoadSample(latePayment.NAME);
+    useDesignV2Store.setState({ view: STEP_ID.text, selectedTemplate: START_SAMPLES[2].name });
+  });
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('registers one listener on the first edit and removes it after the last undo', () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    renderLayout();
+    expect(add).not.toHaveBeenCalledWith('beforeunload', expect.any(Function));
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+
+    const { setEditorValue, setEditorModelCto } = useAppStore.getState();
+    act(() => setEditorValue('Edited'));
+    act(() => setEditorModelCto('Changed model'));
+    const listeners = add.mock.calls.filter(([type]) => type === 'beforeunload');
+    expect(listeners).toHaveLength(1);
+
+    act(() => setEditorValue(latePayment.TEMPLATE));
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+    act(() => setEditorModelCto(latePayment.MODEL));
+    expect(remove).toHaveBeenCalledWith('beforeunload', listeners[0][1]);
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+  });
+
+  it.each([
+    ['requestJson', '{"amount":42}'],
+    ['editorValue', 'Edited text'],
+    ['editorModelCto', 'Edited model'],
+    ['editorAgreementData', '{"$class":"edited"}'],
+    ['editorLogicTs', 'Edited logic'],
+  ] as const)('protects changes to %s and unregisters on unmount', (field, value) => {
+    const { unmount } = renderLayout();
+    act(() => useAppStore.setState({ [field]: value }));
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+
+    unmount();
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+  });
+
+  it('protects edits and recognizes undo before React renders again', () => {
+    renderLayout();
+    const { setEditorValue } = useAppStore.getState();
+    act(() => {
+      setEditorValue('Unsaved');
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+      setEditorValue(latePayment.TEMPLATE);
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+    });
+  });
+
+  it('protects existing edits on mount and resets after an import or sample load', async () => {
+    const { loadImportedTemplate, setEditorValue, setRequestJson } = useAppStore.getState();
+    setEditorValue('Unsaved');
+    renderLayout();
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+
+    await act(() => loadImportedTemplate({
+      name: latePayment.NAME,
+      templateMarkdown: 'Imported {{name}}',
+      modelCto: 'namespace org.example@1.0.0',
+      data: '{"name":"Ada"}',
+      requestJson: '{"amount":42}',
+    }));
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+    act(() => setRequestJson(''));
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+
+    await act(() => realLoadSample(latePayment.NAME));
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
   });
 });

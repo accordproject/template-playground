@@ -1,4 +1,5 @@
 import useAppStore, { DecompressedData, SHARED_TEMPLATE_NAME } from "../../store/store";
+import { hasUnsavedChangesForLeave } from "../../utils/templateChanges";
 import { decompress } from "../../utils/compression/compression";
 import { vi } from "vitest";
 
@@ -61,6 +62,27 @@ describe("useAppStore loadFromLink", () => {
     expect(localStorage.getItem("ui-panels")).toContain('"isLogicPanelVisible":true');
   });
 
+  it("uses the shared logic and request as the baseline until they are edited", async () => {
+    const shared = {
+      templateMarkdown: "Sample Template",
+      modelCto: "namespace test@1.0.0",
+      data: '{"key": "value"}',
+      logicTs: "export function run() {}",
+      requestJson: '{"amount":42}',
+    };
+    vi.mocked(decompress).mockReturnValue(shared);
+    useAppStore.setState({ rebuild: vi.fn(), compileLogic: vi.fn() });
+    await useAppStore.getState().loadFromLink("shared-template");
+
+    const state = useAppStore.getState();
+    expect(state.requestJson).toBe(shared.requestJson);
+    expect(hasUnsavedChangesForLeave(state)).toBe(false);
+    state.setEditorLogicTs("");
+    expect(hasUnsavedChangesForLeave(useAppStore.getState())).toBe(true);
+    state.setEditorLogicTs(shared.logicTs);
+    expect(hasUnsavedChangesForLeave(useAppStore.getState())).toBe(false);
+  });
+
   it("should set an error when mandatory fields are missing", async () => {
     const mockData: Partial<DecompressedData> = {
       templateMarkdown: "Sample Template",
@@ -102,5 +124,6 @@ describe("useAppStore loadFromLink", () => {
     const state = useAppStore.getState();
     expect(state.sampleName).toBe("Hello World (imported)");
     expect(state.importedData).toBe('{"name":"Ana"}');
+    expect(hasUnsavedChangesForLeave(state)).toBe(false);
   });
 });

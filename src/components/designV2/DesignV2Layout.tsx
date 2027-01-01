@@ -13,6 +13,7 @@ import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } fro
 import { ensureLogicCompiles, usePendingLogic } from "./useCompileOnArrival";
 import { FOOTER } from "./constants";
 import { useWebMcpTools } from "../../webmcp";
+import { useUnsavedChangesGuard } from "./useUnsavedChangesGuard";
 import AgentChangeNotice from "./AgentChangeNotice";
 import { FIRST_STEP, STEPS, STEP_ID, type DesignV2View } from "../../types/designV2.types";
 import "./DesignV2Layout.css";
@@ -64,6 +65,7 @@ const DesignV2Layout = () => {
   const selectTemplate = useDesignV2Store((s) => s.selectTemplate);
   const pick = usePickTemplate();
   useWebMcpTools();
+  useUnsavedChangesGuard();
 
   /**
    * "Start building": enter the flow on a template — the first card unless
