@@ -6,7 +6,7 @@ import useDesignV2Store from '../../../store/designV2Store';
 import useAppStore from '../../../store/store';
 import { START, START_BLANK, START_SAMPLES, sampleNameFor } from '../../../components/designV2/constants';
 import { FIRST_STEP, STEPS } from '../../../types/designV2.types';
-import { SAMPLES } from '../../../samples';
+import { SAMPLES, requestJsonForSample } from '../../../samples';
 import * as playground from '../../../samples/playground';
 
 /**
@@ -61,6 +61,7 @@ describe('StartView', () => {
       editorModelCto: playground.MODEL,
       editorAgreementData: JSON.stringify(playground.DATA, null, 2),
       editorLogicTs: '',
+      requestJson: requestJsonForSample(playground),
     });
     useDesignV2Store.setState({ view: FIRST_STEP, selectedTemplate: null });
   });
@@ -137,7 +138,7 @@ describe('StartView', () => {
     });
   });
 
-  it.each(['editorModelCto', 'editorAgreementData', 'editorLogicTs'] as const)(
+  it.each(['editorModelCto', 'editorAgreementData', 'editorLogicTs', 'requestJson'] as const)(
     'asks before replacing a template when %s has unsaved edits',
     async (field) => {
       const currentSample = SAMPLES.find((sample) => sample.NAME === START_SAMPLES[0].sampleName)!;
@@ -146,6 +147,7 @@ describe('StartView', () => {
         editorModelCto: currentSample.MODEL,
         editorAgreementData: JSON.stringify(currentSample.DATA, null, 2),
         editorLogicTs: currentSample.LOGIC ?? '',
+        requestJson: requestJsonForSample(currentSample),
       };
       useAppStore.setState({
         sampleName: currentSample.NAME,
@@ -160,6 +162,24 @@ describe('StartView', () => {
       expect(loadSample).not.toHaveBeenCalled();
     }
   );
+
+  it('asks before switching when only the Simulate request was edited', async () => {
+    const currentSample = SAMPLES.find((sample) => sample.NAME === START_SAMPLES[0].sampleName)!;
+    useAppStore.setState({
+      sampleName: currentSample.NAME,
+      editorValue: currentSample.TEMPLATE,
+      editorModelCto: currentSample.MODEL,
+      editorAgreementData: JSON.stringify(currentSample.DATA, null, 2),
+      editorLogicTs: currentSample.LOGIC ?? '',
+      requestJson: '{\n  "$class": "org.accordproject.runtime@0.2.0.Request",\n  "note": "hand-edited"\n}',
+    });
+    render(<StartView />);
+
+    fireEvent.click(screen.getByRole('button', { name: START.openLabel(START_SAMPLES[1].name) }));
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(loadSample).not.toHaveBeenCalled();
+  });
 
   it('keeps dirty editor sources when switching templates is canceled', async () => {
     useAppStore.setState({ editorValue: `${playground.TEMPLATE}\nAn unsaved edit` });
