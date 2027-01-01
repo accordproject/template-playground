@@ -56,6 +56,82 @@ describe('describeLogicModel', () => {
     expect(model?.state?.fields.map((f) => f.name)).toEqual(['payoutMade', 'totalPaid']);
   });
 
+  it('skips abstract declarations when selecting template, request, response, and state', () => {
+    const modelWithAbstracts = `namespace org.example.abstract@1.0.0
+
+abstract concept BaseAgreement {
+  o String party
+}
+
+concept ConcreteAgreement extends BaseAgreement {
+  o Integer termMonths
+}
+
+abstract asset BaseState identified by stateId {
+  o String stateId
+}
+
+asset ContractState extends BaseState {
+  o Integer count
+}
+
+abstract transaction BaseRequest {
+  o String note
+}
+
+transaction PingRequest extends BaseRequest {
+  o String payload
+}
+
+abstract transaction BaseResponse {
+  o String status
+}
+
+transaction PingResponse extends BaseResponse {
+  o Boolean ok
+}
+`;
+    const model = describeLogicModel(modelWithAbstracts);
+    expect(model?.template?.name).toBe('ConcreteAgreement');
+    expect(model?.request?.name).toBe('PingRequest');
+    expect(model?.response?.name).toBe('PingResponse');
+    expect(model?.state?.name).toBe('ContractState');
+    expect(model?.state?.fields.map((f) => f.name)).toEqual(['count', 'stateId']);
+
+    const src = scaffoldFromModel(model);
+    expect(src).toContain("$class: 'org.example.abstract@1.0.0.ContractState'");
+    expect(src).toContain("$class: 'org.example.abstract@1.0.0.PingResponse'");
+    expect(src).not.toContain('BaseState');
+    expect(src).not.toContain('BaseResponse');
+  });
+
+  it('still reads a model that declares a map', () => {
+    const model = describeLogicModel(`namespace org.example@1.0.0
+map PhoneBook {
+  o String
+  o String
+}
+transaction PingRequest {}
+transaction PingResponse {}
+`);
+    expect(model?.request?.name).toBe('PingRequest');
+    expect(model?.response?.name).toBe('PingResponse');
+  });
+
+  it('keeps fields from a local abstract base that extends a runtime type', () => {
+    const model = describeLogicModel(`namespace org.example@1.0.0
+import org.accordproject.runtime@0.2.0.{Response} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto
+abstract transaction BaseResponse extends Response {
+  o String status
+}
+transaction PingRequest {}
+transaction PingResponse extends BaseResponse {
+  o Boolean ok
+}
+`);
+    expect(model?.response?.fields.map((f) => f.name)).toEqual(['ok', 'status']);
+  });
+
   it('is null for an empty or unparsable model', () => {
     expect(describeLogicModel('')).toBeNull();
     expect(describeLogicModel('namespace {')).toBeNull();
