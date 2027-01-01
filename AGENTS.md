@@ -19,6 +19,12 @@ state in a single Zustand store (with immer), Monaco editors, Ant Design for the
 | `src/utils/compression/` | Shareable links: the whole state, compressed into the URL hash |
 | `src/tests/`, `e2e/` | Vitest unit tests and Playwright end-to-end tests |
 
+Use the Accord Project's words in identifiers, UI text and docs. The code in a
+template's `logic/logic.ts` is **Template Logic**. The engine's own code is **Runtime
+Logic**. Keep template-engine's own names, such as `compileUserLogicForDraft`, where
+you call its API (#1047). Sample logic is written for template authors, so it works in
+the contract's own units, such as days rather than milliseconds (#1468).
+
 ## Development
 
 - `npm run build` needs a large heap; the script sets it with `cross-env`. Scripts must
@@ -86,6 +92,34 @@ html2canvas, shareable links and the samples.
    it stand aside when the library starts doing the job (for example, keep a `dir` the
    HTML already has). Remove it when the playground bumps the dependency.
 
+## Design V2 and the store
+
+Design V2 is the playground's only UI (#1470). New work goes in
+`src/components/designV2/`, with its UI text in `constants.ts` there.
+
+- **Stateless templates.** A stateless template never runs `init()`, the Init button
+  is hidden, and its runs store `{}` as their state (#1083). Every notice and hint in
+  Simulate has a stateless version, chosen with `isTemplateStateful`, like
+  `SIMULATE.noRunsStateless`, `restartHintStateless` and `noStateStateless` (#1135,
+  #1107).
+- **Stale async work.** Loading a template bumps `templateGeneration`, read with
+  `currentTemplateGeneration()`, and a render reads `currentRenderRevision()`. Async
+  work captures the value when it starts and compares it before it changes anything:
+  on success, on failure, and again after a confirmation dialog (#1084, #1126, #1226).
+  Reuse these counters rather than adding another (#1044). Archives and share links
+  load through `loadImportedTemplate`, and samples through `loadSample`. Both call
+  `invalidateCompilations()`, which bumps the generation, so hook in there.
+- **Renders publish through `refreshPreview`.** `rebuild`, `setTemplateMarkdown`,
+  `setModelCto` and `setData` all call it. It captures `renderSourceRevision`, sets
+  `agreementRevision`, and drops a result whose sources have changed since it started.
+  A new render path goes through it rather than calling `rebuildDeBounce` and `set`
+  itself (#1106, #1126, #1047).
+- **Errors show on their own step**, in the footer pill (#1105). The classic
+  full-width banner (`src/utils/helpers/Errors.tsx`) doesn't fit Design V2 and overflows at mobile widths
+  (#1133, #1126).
+- **Deploy cards share one shape**: a title, one line of description and one main
+  action. Step-by-step help opens in a modal (#1141).
+
 ## UI Component Library: Ant Design (antd)
 
 **Always use Ant Design components** for any new UI development or when modifying existing components.
@@ -139,6 +173,20 @@ import { Button } from 'antd';
 <Button danger onClick={handleReset}>Reset Configuration</Button>
 ```
 
+### Dialogs, messages and copying
+Design V2 renders inside `ConfigProvider theme={designV2Theme(isDark)}` in
+`DesignV2Layout.tsx`. The static `Modal.confirm()` and `message.*()` render in a
+separate React root outside it, so they lose the Design V2 theme. New code uses the
+hook forms, as `Rail.tsx` and `DeployView.tsx` do (#1107):
+
+```tsx
+const [modal, modalContext] = Modal.useModal();
+// modal.confirm({...}), and render {modalContext} inside the component
+```
+
+For text the user copies, use `<Typography.Text copyable>` rather than a custom Copy
+button (#1141).
+
 ### Icons
 Use icons from `@ant-design/icons`. Do not add new icon libraries unless absolutely necessary.
 
@@ -163,7 +211,7 @@ See [RFC #1108](https://github.com/accordproject/template-playground/issues/1108
   - the LLM Executor's single OpenAI-compatible endpoint (issues labelled `option-e`)
   - Concerto and TemplateMark authoring rules, which live in [accordproject/skills](https://github.com/accordproject/skills), not in this repo
 
-## Commit Conventions
+## Commits and pull requests
 All commits must follow the Accord Project format and include DCO sign-off:
 
 ```
@@ -172,15 +220,34 @@ type(scope): description
 Signed-off-by: Name <email>
 ```
 
-Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
+Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `ci`
+
+- **The PR title becomes the squash commit on `main`**, so it takes the same
+  `type(scope): description` form, spelled correctly (#1084, #994, #1140, #1115).
+- **The description describes what merges.** Update it when review changes the
+  approach (#1073, #1140). Write "Fixes #N" only when the PR closes the whole issue,
+  and "Part of #N" otherwise (#994).
+- **One change per PR.** Leave out unrelated edits, including whitespace-only ones
+  (#1102), and split a PR that bundles several fixes (#1084). A change to a file in
+  `.github/workflows/` needs extra review and CI approval, so touch one only when the
+  PR is about it (#1140).
+- **Test UI flows by hand, end to end, as a first-time user would.** Put the test plan
+  in the description: each acceptance criterion as pass, fail or not tested, the
+  browser, OS and editor used, and screenshots attached to the PR. #1141 is the
+  example.
 
 ## Testing
 - Unit tests live in `src/tests/` and use Vitest + Testing Library
 - E2E tests live in `e2e/` and use Playwright
 - New features must include tests
+- Each test fails when the change is reverted. Cover the other path too, such as
+  Cancel on a confirmation (#1110, #1135, #1107)
 - In unit tests, wrap components that navigate in `<MemoryRouter>`, and reset the store
-  with `useAppStore.setState(...)` in `beforeEach`
-- In e2e tests, wait for `.app-spinner-container` to be hidden (up to 30 s) before acting
+  with `useAppStore.setState(...)` in `beforeEach`. Restore spies with
+  `vi.restoreAllMocks()` in `afterEach` (#1107)
+- In e2e tests, wait for `.app-spinner-container` to be hidden (up to 30 s) before acting.
+  Drive the test through the UI. Importing `/src/...` modules into the page only works
+  against the dev server (#1044)
 - When migrating components from Tailwind to Ant Design, update tests to use semantic selectors (`getByRole`, `getByLabel`, `getByPlaceholderText`) that remain stable across UI library changes
 
 ## Reviewing
