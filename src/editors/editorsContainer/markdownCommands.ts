@@ -22,7 +22,8 @@ export function createMarkdownCommands(
     toggleItalic: () => {
       if (editorRef.current) {
         // Allow italic to toggle on/off, including when only inner text is selected.
-        // Combined bold+italic (***text***) will correctly drop just the italic layer.
+        // Bold text (**text**) becomes bold+italic, and combined bold+italic
+        // (***text***) correctly drops just the italic layer.
         applyWrappedEdit(editorRef.current, "*");
       }
     },

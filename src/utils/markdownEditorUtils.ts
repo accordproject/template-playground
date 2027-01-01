@@ -238,6 +238,26 @@ export function applyOrderedListToggle(
 }
 
 /**
+ * Counts how many `*` characters run from `index` in `direction` (1 = right, -1 = left).
+ */
+function countAsterisks(text: string, index: number, direction: 1 | -1): number {
+  let count = 0;
+  for (let i = index; i >= 0 && i < text.length && text[i] === "*"; i += direction) {
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Whether a run of `*` markers already includes an italic layer. Runs of 1
+ * (`*text*`) and 3 (`***text***`) do; a run of 2 (`**text**`) is bold only,
+ * so its markers must not be mistaken for an italic `*` pair.
+ */
+function asteriskRunHasItalic(run: number): boolean {
+  return run % 2 === 1;
+}
+
+/**
  * Applies wrapped edit (for bold, italic, etc.) with toggle support
  */
 export function applyWrappedEdit(
@@ -253,6 +273,9 @@ export function applyWrappedEdit(
   const selectedText = model.getValueInRange(selection);
   const suffix = after ?? before;
   const allowInnerToggle = options?.allowInnerToggle ?? true;
+  // Italic shares its `*` marker with bold (`**`), so the run of asterisks
+  // decides whether italic is already applied.
+  const isAsteriskItalic = before === "*" && suffix === "*";
 
   let textToInsert: string;
   let targetRange: IRange = selection;
@@ -263,7 +286,21 @@ export function applyWrappedEdit(
       selectedText.endsWith(suffix) &&
       selectedText.length > before.length + suffix.length;
 
-    if (directlyWrapped) {
+    if (
+      directlyWrapped &&
+      isAsteriskItalic &&
+      countAsterisks(selectedText, 0, 1) < selectedText.length &&
+      !asteriskRunHasItalic(
+        Math.min(
+          countAsterisks(selectedText, 0, 1),
+          countAsterisks(selectedText, selectedText.length - 1, -1)
+        )
+      )
+    ) {
+      // Selection is bold (`**text**`): add italic around it instead of
+      // stripping one of the bold markers
+      textToInsert = `${before}${selectedText}${suffix}`;
+    } else if (directlyWrapped) {
       // Strip markers
       textToInsert = selectedText.slice(
         before.length,
@@ -284,8 +321,17 @@ export function applyWrappedEdit(
       const hasSuffix =
         endIndex0 + suffix.length <= lineText.length &&
         lineText.slice(endIndex0, endIndex0 + suffix.length) === suffix;
+      // Inside `**text**` the `*` on each side belongs to bold, not italic
+      const insideBoldOnly =
+        isAsteriskItalic &&
+        !asteriskRunHasItalic(
+          Math.min(
+            countAsterisks(lineText, startIndex0 - 1, -1),
+            countAsterisks(lineText, endIndex0, 1)
+          )
+        );
 
-      if (hasPrefix && hasSuffix) {
+      if (hasPrefix && hasSuffix && !insideBoldOnly) {
         // Expand range to include markers and replace with inner text
         targetRange = {
           startLineNumber: selection.startLineNumber,
