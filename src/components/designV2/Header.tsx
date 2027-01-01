@@ -6,7 +6,7 @@ import useDesignV2Store from "../../store/designV2Store";
 import { STEPS, type DesignV2View } from "../../types/designV2.types";
 import { AGENT_PROMPT, HEADER, URLS } from "./constants";
 import { canCopyAgentPrompt, copyAgentPrompt } from "./copyAgentPrompt";
-
+import ShortcutsPopover from "./ShortcutsPopover";
 const externalLink = (label: string, href: string) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
     {label}
@@ -101,6 +101,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
         </div>
         <div className="nd-spacer" />
         <div className="nd-header-actions">
+          {showChrome && <ShortcutsPopover key={String(view)} />}
           <Button
             type="text"
             size="small"
@@ -151,6 +152,7 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
 
           <nav className="nd-stepper-compact" aria-label={HEADER.stepperLabel}>
             <Dropdown
+              key={String(view)}
               menu={{ items: stepItems, selectable: true, selectedKeys: [String(view)] }}
               trigger={["click"]}
               placement="bottomLeft"
