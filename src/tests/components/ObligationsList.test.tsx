@@ -124,4 +124,36 @@ describe("ObligationsList", () => {
 
     expect(screen.getByText(expected)).toBeInTheDocument();
   });
+
+  it("does not show a date for an obligation without a deadline", () => {
+    render(
+      <ObligationsList
+        eventsJson={JSON.stringify([
+          {
+            $class: "org.accordproject.runtime@0.2.0.Obligation",
+            $identifier: "payment",
+            $timestamp: null,
+            promisor: "Alice",
+            deadline: null,
+          },
+        ])}
+      />,
+    );
+
+    expect(screen.getByText("Alice")).toBeInTheDocument();
+    expect(screen.queryByText(/1970/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Deadline\s*:/i)).not.toBeInTheDocument();
+  });
+
+  it("still shows a deadline of 0 as a date", () => {
+    render(
+      <ObligationsList
+        eventsJson={JSON.stringify([
+          { $class: "org.accordproject.runtime@0.2.0.Obligation", deadline: 0 },
+        ])}
+      />,
+    );
+
+    expect(screen.getByText("1970-01-01 00:00:00 UTC")).toBeInTheDocument();
+  });
 });
