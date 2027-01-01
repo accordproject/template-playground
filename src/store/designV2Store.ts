@@ -2,6 +2,9 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { STEPS, FIRST_STEP, type DesignV2View } from "../types/designV2.types";
 
+/** Entry point that opened the "Use with your AI agent" modal. */
+export type AiAgentPanelOpener = "help" | "hero";
+
 /** The two panes of the Data step's split screen. */
 export type ModelDataPane = "model" | "data";
 export type ModelDataPanes = Record<ModelDataPane, boolean>;
@@ -31,6 +34,10 @@ export interface DesignV2State {
   modelDataPanes: ModelDataPanes;
   /** Whether the right-hand help rail is shown next to the editor steps. */
   helpRailOpen: boolean;
+  /** Whether the "Use with your AI agent" panel modal is open. */
+  aiAgentPanelOpen: boolean;
+  /** Which entry point opened the modal, so closing restores focus to Help when needed. */
+  aiAgentPanelOpener: AiAgentPanelOpener | null;
   /** Last folder saved from Deploy's "Open in an editor" card; cleared when the template changes or resets. */
   savedFolder: SavedFolder | null;
 
@@ -46,6 +53,7 @@ export interface DesignV2State {
   /** Open or close one pane of the Data step. Closing the last open pane is ignored. */
   setPaneOpen: (pane: ModelDataPane, open: boolean) => void;
   setHelpRailOpen: (open: boolean) => void;
+  setAiAgentPanelOpen: (open: boolean, opener?: AiAgentPanelOpener | null) => void;
   setSavedFolder: (folder: SavedFolder | null) => void;
   /**
    * Id of the run opened in the Simulate step (see LogicExecutionResult.id).
@@ -69,6 +77,8 @@ const INITIAL_FLOW = {
   previewOpen: false,
   selectedTemplate: null,
   modelDataPanes: { model: true, data: true },
+  aiAgentPanelOpen: false,
+  aiAgentPanelOpener: null,
   selectedRunId: null,
   savedFolder: null,
 } satisfies Partial<DesignV2State>;
@@ -111,6 +121,15 @@ const useDesignV2Store = create<DesignV2State>()(
           "designV2/setPaneOpen"
         ),
       setHelpRailOpen: (open) => set({ helpRailOpen: open }, false, "designV2/setHelpRailOpen"),
+      setAiAgentPanelOpen: (open, opener) =>
+        set(
+          (state) => ({
+            aiAgentPanelOpen: open,
+            aiAgentPanelOpener: opener !== undefined ? opener : state.aiAgentPanelOpener,
+          }),
+          false,
+          "designV2/setAiAgentPanelOpen"
+        ),
       setSavedFolder: (savedFolder) => set({ savedFolder }, false, "designV2/setSavedFolder"),
       selectRun: (id) => set({ selectedRunId: id }, false, "designV2/selectRun"),
       resetFlow: () =>

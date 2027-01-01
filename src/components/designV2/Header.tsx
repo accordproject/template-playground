@@ -1,11 +1,10 @@
-import { useState } from "react";
+import type { RefObject } from "react";
 import { Button, Dropdown, type MenuProps } from "antd";
-import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFilled, CopyOutlined } from "@ant-design/icons";
+import { QuestionOutlined, UserOutlined, InfoOutlined, BookOutlined, CaretDownFilled, RobotOutlined } from "@ant-design/icons";
 import useAppStore from "../../store/store";
 import useDesignV2Store from "../../store/designV2Store";
 import { STEPS, type DesignV2View } from "../../types/designV2.types";
-import { AGENT_PROMPT, HEADER, URLS } from "./constants";
-import { canCopyAgentPrompt, copyAgentPrompt } from "./copyAgentPrompt";
+import { AI_AGENT_PANEL, HEADER, URLS } from "./constants";
 
 const externalLink = (label: string, href: string) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
@@ -33,15 +32,15 @@ const HELP_MENU: NonNullable<MenuProps["items"]> = [
   },
 ];
 
-/** The Help menu with the agent prompt, for browsers with WebMCP. */
-const HELP_MENU_WITH_AGENT: MenuProps["items"] = [
+/** Build the Help dropdown items, including the "Use with your AI agent" panel trigger. */
+const buildHelpMenu = (onOpenAiAgent: () => void): MenuProps["items"] => [
   ...HELP_MENU,
   { type: "divider" },
   {
-    key: "agent-prompt",
-    icon: <CopyOutlined />,
-    label: AGENT_PROMPT.label,
-    onClick: () => void copyAgentPrompt(),
+    key: "ai-agent",
+    icon: <RobotOutlined />,
+    label: AI_AGENT_PANEL.menuLabel,
+    onClick: onOpenAiAgent,
   },
 ];
 
@@ -50,6 +49,8 @@ interface HeaderProps {
   onNavigate: (view: DesignV2View) => void;
   /** Steps the flow passes over; shown greyed out and not clickable. */
   isSkipped?: (view: DesignV2View) => boolean;
+  /** Ref forwarded to the Help button so AiAgentPanel can return focus after closing. */
+  helpButtonRef?: RefObject<HTMLElement>;
 }
 
 /**
@@ -60,13 +61,12 @@ interface HeaderProps {
  * The Write | Preview switch is not here: it sits on the Text and Data
  * steps, where the preview matters (see PreviewToggle.tsx).
  */
-const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
+const Header = ({ view, onNavigate, isSkipped = () => false, helpButtonRef }: HeaderProps) => {
   const showChrome = view !== "welcome";
   const sampleName = useAppStore((s) => s.sampleName);
   const selectedTemplate = useDesignV2Store((s) => s.selectedTemplate);
-
-  // Whether the browser has WebMCP does not change while the page is open.
-  const [hasWebMcp] = useState(canCopyAgentPrompt);
+  const setAiAgentPanelOpen = useDesignV2Store((s) => s.setAiAgentPanelOpen);
+  const helpMenuItems = buildHelpMenu(() => setAiAgentPanelOpen(true, "help"));
 
   const currentIndex = STEPS.findIndex((step) => step.id === view);
   const currentStep = currentIndex >= 0 ? STEPS[currentIndex] : undefined;
@@ -112,11 +112,11 @@ const Header = ({ view, onNavigate, isSkipped = () => false }: HeaderProps) => {
             {HEADER.docs}
           </Button>
           <Dropdown
-            menu={{ items: showChrome && hasWebMcp ? HELP_MENU_WITH_AGENT : HELP_MENU }}
+            menu={{ items: helpMenuItems }}
             trigger={["click"]}
             placement="bottomRight"
           >
-            <Button type="text" size="small" aria-label={HEADER.helpMenuLabel}>
+            <Button ref={helpButtonRef} type="text" size="small" aria-label={HEADER.helpMenuLabel}>
               {HEADER.help} <CaretDownFilled className="nd-help-caret" />
             </Button>
           </Dropdown>

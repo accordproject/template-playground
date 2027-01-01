@@ -36,40 +36,55 @@ interface WelcomeViewProps {
  * A note under the buttons says what the playground is for — learning the
  * structure of a template and prototyping — and points developers to VS Code.
  */
-export const WelcomeView = ({ onStart }: WelcomeViewProps) => (
-  <div className="nd-view nd-view-welcome">
-    <div className="nd-hero">
-      <div className="nd-hero-grid" />
-      <img className="nd-hero-logo" src={WELCOME.logoSrc} alt={WELCOME.logoAlt} />
-      <div className="nd-spacer" />
-      <h1 className="nd-hero-title">
-        {WELCOME.titleLine}
-        <br />
-        <span className="nd-hero-title-accent">{WELCOME.titleAccent}</span>
-      </h1>
-      <p className="nd-hero-sub">
-        {WELCOME.subtitleLine1}
-        <br />
-        {WELCOME.subtitleLine2}
-      </p>
-      <div className="nd-hero-actions">
-        <Button type="primary" size="large" shape="round" onClick={onStart}>
-          {WELCOME.start} →
-        </Button>
-        <Button ghost size="large" shape="round" href={URLS.templateDocs} target="_blank" rel="noopener noreferrer">
-          {WELCOME.howItWorks}
-        </Button>
+export const WelcomeView = ({ onStart }: WelcomeViewProps) => {
+  const setAiAgentPanelOpen = useDesignV2Store((s) => s.setAiAgentPanelOpen);
+  return (
+    <div className="nd-view nd-view-welcome">
+      <div className="nd-hero">
+        <div className="nd-hero-grid" />
+        <img className="nd-hero-logo" src={WELCOME.logoSrc} alt={WELCOME.logoAlt} />
+        <div className="nd-spacer" />
+        <h1 className="nd-hero-title">
+          {WELCOME.titleLine}
+          <br />
+          <span className="nd-hero-title-accent">{WELCOME.titleAccent}</span>
+        </h1>
+        <p className="nd-hero-sub">
+          {WELCOME.subtitleLine1}
+          <br />
+          {WELCOME.subtitleLine2}
+        </p>
+        <div className="nd-hero-actions">
+          <Button type="primary" size="large" shape="round" onClick={onStart}>
+            {WELCOME.start} →
+          </Button>
+          <Button ghost size="large" shape="round" href={URLS.templateDocs} target="_blank" rel="noopener noreferrer">
+            {WELCOME.howItWorks}
+          </Button>
+        </div>
+        <p className="nd-hero-note">
+          {WELCOME.ideNote}{" "}
+          <a href={URLS.vscodeTutorial} target="_blank" rel="noopener noreferrer">
+            {WELCOME.ideNoteLink}
+          </a>
+          {" · "}
+          <button type="button" className="nd-hero-note-button" onClick={() => setAiAgentPanelOpen(true, "hero")}>
+            {WELCOME.ideNoteAgentPanel}
+          </button>
+          {" · "}
+          <a href={URLS.skills} target="_blank" rel="noopener noreferrer">
+            {WELCOME.ideNoteSkillsLink}
+          </a>
+          {" · "}
+          <a href={URLS.apap} target="_blank" rel="noopener noreferrer">
+            {WELCOME.ideNoteApapLink}
+          </a>
+        </p>
+        <div className="nd-spacer" />
       </div>
-      <p className="nd-hero-note">
-        {WELCOME.ideNote}{" "}
-        <a href={URLS.vscodeTutorial} target="_blank" rel="noopener noreferrer">
-          {WELCOME.ideNoteLink}
-        </a>
-      </p>
-      <div className="nd-spacer" />
     </div>
-  </div>
-);
+  );
+};
 
 interface SampleCardProps {
   sample: StartSample;

@@ -7,6 +7,7 @@ import { designV2Theme } from "./theme";
 import Rail from "./Rail";
 import Header from "./Header";
 import Footer from "./Footer";
+import AiAgentPanel from "./AiAgentPanel";
 import SandboxFrame from "../SandboxFrame";
 import { ViewSwitch } from "./views";
 import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } from "./usePickTemplate";
@@ -95,6 +96,7 @@ const DesignV2Layout = () => {
 
   /** Id of the latest move; a move to Simulate still compiling is void once a newer one starts. */
   const latestMove = useRef(0);
+  const helpButtonRef = useRef<HTMLElement>(null);
 
   /**
    * Any move to another step — Next, Back or the stepper. Simulate opens
@@ -151,7 +153,8 @@ const DesignV2Layout = () => {
       <Rail />
       <div className="nd-main">
         <AgentChangeNotice />
-        <Header view={view} onNavigate={navigate} isSkipped={isSkipped} />
+        <AiAgentPanel helpButtonRef={helpButtonRef} />
+        <Header view={view} onNavigate={navigate} isSkipped={isSkipped} helpButtonRef={helpButtonRef} />
         <div className="nd-body">
           <div className="nd-body-content">
             <ViewSwitch view={view} onStart={handleStart} />
