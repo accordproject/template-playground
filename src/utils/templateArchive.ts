@@ -645,7 +645,7 @@ export const readTemplateArchive = async (
     modelCto,
     data,
     logicTs: rawLogic === undefined ? undefined : await normalizeModelImports(rawLogic, rawModel),
-    requestJson: request ? JSON.stringify(request) : undefined,
+    requestJson: request ? JSON.stringify(request, null, 2) : undefined,
     warnings,
   };
 };
