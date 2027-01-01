@@ -88,7 +88,7 @@ export const errorPane = (error: string | undefined): "model" | "data" | "text" 
   if (!error) return null;
   const lines = error.split("\n");
   if (lines.some((l) => /^c:|Invalid CTO model|@template decorator/i.test(l))) return "model";
-  if (lines.some((l) => /text\/grammar\.tem\.md|grammar\.tem\.md/i.test(l))) return "text";
+  if (lines.some((l) => /grammar\.tem\.md|^Unknown variable/i.test(l))) return "text";
   return "data";
 };
 

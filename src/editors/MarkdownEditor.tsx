@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useCallback, useEffect, MutableRefObject } from "react";
 import useAppStore from "../store/store";
 import useThemeName from "../hooks/useThemeName";
+import { useMonaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import { registerEditor, unregisterEditor } from "../utils/editorNavigation";
 import defineEditorThemes from "./editorThemes";
@@ -21,13 +22,48 @@ export default function MarkdownEditor({
   onEditorReady?: (editor: editor.IStandaloneCodeEditor) => void;
   editorRef?: MutableRefObject<editor.IStandaloneCodeEditor | null>;
 }) {
-  const { backgroundColor, textColor, showLineNumbers } = useAppStore((state) => ({
+  const { backgroundColor, textColor, showLineNumbers, error, templateErrorLocation } = useAppStore((state) => ({
     backgroundColor: state.backgroundColor,
     textColor: state.textColor,
     showLineNumbers: state.showLineNumbers,
+    error: state.error,
+    templateErrorLocation: state.templateErrorLocation,
   }));
+  const monaco = useMonaco();
 
   const themeName = useThemeName();
+
+  const applyMarkers = useCallback(
+    (editorInstance?: editor.IStandaloneCodeEditor | null) => {
+      if (!monaco) return;
+      const targetEditor = editorInstance ?? editorRef?.current;
+      const editorModel = targetEditor?.getModel() ?? null;
+      if (!editorModel) return;
+
+      // Only an "Unknown variable" error has a position in this editor. Checking the
+      // message as well keeps a stale location from marking a different error.
+      const isUnknownVariable = !!error && /^Unknown variable/m.test(error);
+      if (isUnknownVariable && templateErrorLocation && templateErrorLocation.line > 0) {
+        monaco.editor.setModelMarkers(editorModel, "templateMarker", [
+          {
+            startLineNumber: templateErrorLocation.line,
+            startColumn: templateErrorLocation.column,
+            endLineNumber: templateErrorLocation.line,
+            endColumn: templateErrorLocation.endColumn,
+            message: error,
+            severity: monaco.MarkerSeverity.Error,
+          },
+        ]);
+      } else {
+        monaco.editor.setModelMarkers(editorModel, "templateMarker", []);
+      }
+    },
+    [monaco, editorRef, error, templateErrorLocation],
+  );
+
+  useEffect(() => {
+    applyMarkers();
+  }, [applyMarkers]);
 
   const editorOptions: editor.IStandaloneEditorConstructionOptions = useMemo(() => ({
     minimap: { enabled: false },
@@ -50,6 +86,7 @@ export default function MarkdownEditor({
     if (editorRef) {
       editorRef.current = editorInstance;
     }
+    applyMarkers(editorInstance);
     registerEditor('template', editorInstance);
 
     if (onEditorReady) {
