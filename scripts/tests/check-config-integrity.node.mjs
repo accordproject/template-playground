@@ -15,6 +15,15 @@ describe('isSensitiveFile', () => {
     assert.equal(isSensitiveFile('playwright.config.ts'), true);
   });
 
+  it('recognizes Babel and ESLint dotfiles by exact basename', () => {
+    assert.equal(isSensitiveFile('.babelrc'), true);
+    assert.equal(isSensitiveFile('.eslintrc.cjs'), true);
+    assert.equal(isSensitiveFile('packages/ui/.babelrc'), true);
+    assert.equal(isSensitiveFile('packages\\ui\\.eslintrc.cjs'), true);
+    assert.equal(isSensitiveFile('.babelrc.example'), false);
+    assert.equal(isSensitiveFile('docs/.eslintrc.cjs.md'), false);
+  });
+
   it('recognizes scripts and GitHub workflows', () => {
     assert.equal(isSensitiveFile('scripts/precompress.mjs'), true);
     assert.equal(isSensitiveFile('.github/workflows/pr-check.yml'), true);
