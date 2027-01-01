@@ -1,7 +1,6 @@
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { colors } from '../utils/theme';
-import { useSpring, animated } from "react-spring";
-import { useLocation, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   GithubOutlined,
   QuestionOutlined,
@@ -10,15 +9,8 @@ import {
   BookOutlined,
   CaretDownFilled,
   MenuOutlined,
-  FileTextOutlined,
-  ExclamationCircleOutlined,
 } from "@ant-design/icons";
 import { FaDiscord } from 'react-icons/fa';
-import { message, Modal } from "antd";
-import useAppStore from "../store/store";
-import { hasUnsavedTemplateChanges } from "../utils/templateChanges";
-import { shallow } from "zustand/shallow";
-import { useStoreWithEqualityFn } from "zustand/traditional";
 
 
 interface DropdownProps {
@@ -201,97 +193,15 @@ const useBreakpoint = () => {
 
 function Navbar() {
   const [hovered, setHovered] = useState<
-    null | "home" | "help" | "samples" | "github" | "discord" | "join"
+    null | "home" | "help" | "github" | "discord"
   >(null);
   const screens = useBreakpoint();
-  const location = useLocation();
-
-  const { samples, loadSample, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs } =
-    useStoreWithEqualityFn(
-      useAppStore,
-      (state) => ({
-        samples: state.samples,
-        loadSample: state.loadSample as (key: string) => Promise<void>,
-        sampleName: state.sampleName,
-        editorValue: state.editorValue,
-        editorModelCto: state.editorModelCto,
-        editorAgreementData: state.editorAgreementData,
-        editorLogicTs: state.editorLogicTs,
-      }),
-      shallow
-    );
-
-  const performLoadSample = useCallback(
-    async (name: string) => {
-      try {
-        await loadSample(name);
-        void message.info(`Loaded ${name} sample`);
-      } catch {
-        void message.error("Failed to load sample");
-      }
-    },
-    [loadSample]
-  );
-
-  const handleSampleClick = useCallback(
-    (name: string) => {
-      const currentSample = samples.find((s) => s.NAME === sampleName);
-      const hasUnsavedChanges = hasUnsavedTemplateChanges(
-        { editorValue, editorModelCto, editorAgreementData, editorLogicTs },
-        currentSample
-      );
-
-      if (hasUnsavedChanges) {
-        Modal.confirm({
-          title: "Load Sample Template",
-          icon: <ExclamationCircleOutlined />,
-          content:
-            "Loading a new sample will replace your current Concerto Model, TemplateMark, JSON Data, and Logic. Any unsaved changes will be lost. Do you want to continue?",
-          okText: "Continue",
-          cancelText: "Cancel",
-          maskClosable: true,
-          /*
-           * Fire and forget: returning the promise would keep the modal open
-           * until the sample has fully rendered, which can take a while on a
-           * slow network (and now includes a sandbox worker restart, since the
-           * abandoned edits may contain formula code). The dialog's job is the
-           * confirmation; progress and errors surface via the preview and the
-           * message toasts in performLoadSample.
-           */
-          onOk: () => {
-            void performLoadSample(name);
-          },
-        });
-      } else {
-        void performLoadSample(name);
-      }
-    },
-    [performLoadSample, samples, sampleName, editorValue, editorModelCto, editorAgreementData, editorLogicTs]
-  );
-
-  const props = useSpring({
-    loop: true,
-    from: { opacity: 0.5, boxShadow: "0px 0px 0px rgba(255, 255, 255, 0)" },
-    to: [
-      { opacity: 1, boxShadow: "0px 0px 5px rgba(255, 255, 255, 1)" },
-      { opacity: 0.9, boxShadow: "0px 0px 0px rgba(255, 255, 255, 0)" },
-    ],
-    config: { duration: 1000 },
-  });
 
   const mobileMenu = (
     <Menu>
       <MenuItem to="/">
         <span>Template Playground</span>
       </MenuItem>
-      <MenuItemGroup title="Samples">
-        {samples?.map((s) => (
-          <MenuItem key={s.NAME} onClick={() => void handleSampleClick(s.NAME)}>
-            <FileTextOutlined />
-            <span>{s.NAME}</span>
-          </MenuItem>
-        ))}
-      </MenuItemGroup>
       <MenuItem href="https://github.com/accordproject/template-playground/blob/main/README.md">
         <QuestionOutlined />
         <span>About</span>
@@ -336,19 +246,6 @@ function Navbar() {
     </Menu>
   );
 
-  const samplesMenu = (
-    <Menu>
-      <MenuItemGroup title="Load Sample">
-        {samples?.map((s) => (
-          <MenuItem key={s.NAME} onClick={() => void handleSampleClick(s.NAME)}>
-            <FileTextOutlined />
-            <span>{s.NAME}</span>
-          </MenuItem>
-        ))}
-      </MenuItemGroup>
-    </Menu>
-  );
-
   const menuItemClasses = (key: string, isLast: boolean) => {
     const baseClasses = "flex items-center h-16";
     const paddingClasses = screens.md ? "px-5" : "px-0";
@@ -357,8 +254,6 @@ function Navbar() {
     
     return `${baseClasses} ${paddingClasses} ${bgClasses} ${borderClasses}`;
   };
-
-  const isLearnPage = location.pathname.startsWith("/learn");
 
   return (
     <div className={`fixed top-0 left-0 right-0 z-50 h-16 flex items-center ${
@@ -386,32 +281,18 @@ function Navbar() {
       </div>
       
       {screens.md ? (
-        <>
-          <div
-            className={`${menuItemClasses("samples", false)} cursor-pointer samples-element`}
-            onMouseEnter={() => setHovered("samples")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <Dropdown overlay={samplesMenu} trigger={["click"]}>
-              <Button className="bg-transparent border-none text-white h-16 flex items-center cursor-pointer">
-                Samples{sampleName ? `: ${sampleName}` : ''}
-                <CaretDownFilled className="text-xs ml-1.5" />
-              </Button>
-            </Dropdown>
-          </div>
-          <div
-            className={`${menuItemClasses("help", false)} cursor-pointer`}
-            onMouseEnter={() => setHovered("help")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <Dropdown overlay={helpMenu} trigger={["click"]}>
-              <Button className="bg-transparent border-none text-white h-16 flex items-center cursor-pointer">
-                Help
-                <CaretDownFilled className="text-xs ml-1.5" />
-              </Button>
-            </Dropdown>
-          </div>
-        </>
+        <div
+          className={`${menuItemClasses("help", false)} cursor-pointer`}
+          onMouseEnter={() => setHovered("help")}
+          onMouseLeave={() => setHovered(null)}
+        >
+          <Dropdown overlay={helpMenu} trigger={["click"]}>
+            <Button className="bg-transparent border-none text-white h-16 flex items-center cursor-pointer">
+              Help
+              <CaretDownFilled className="text-xs ml-1.5" />
+            </Button>
+          </Dropdown>
+        </div>
       ) : (
         <div className="ml-1.5">
           <Dropdown overlay={mobileMenu} trigger={["click"]}>
@@ -425,26 +306,6 @@ function Navbar() {
       <div className={`flex ml-auto items-center h-16 ${
         screens.md ? "gap-5 mr-0" : "gap-2.5 mr-1.5"
       }`}>
-        
-        {!isLearnPage && (
-          <div
-            className={`h-10 flex justify-center items-center cursor-pointer rounded-md ${
-              hovered === "join" ? "shadow-[0_0_10px_10px_rgba(255,255,255,0.1)]" : ""
-            }`}
-            onMouseEnter={() => setHovered("join")}
-            onMouseLeave={() => setHovered(null)}
-          >
-            <Link to="/learn/intro" className="learnNow-button">
-              <animated.button
-  style={{ ...props, backgroundColor: colors.primary, color: colors.darkNavy }}
-  className="px-[22px] py-[10px] border-none rounded-md cursor-pointer"
->
-                Learn
-              </animated.button>
-            </Link>
-          </div>
-        )}
-        
         <div
           className={`h-16 flex items-center justify-center rounded-md cursor-pointer ${
             screens.md 
