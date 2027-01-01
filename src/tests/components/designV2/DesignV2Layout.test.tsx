@@ -2,14 +2,15 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { act } from 'react-dom/test-utils';
 import { message } from 'antd';
-import { MemoryRouter } from 'react-router-dom';
+import { StrictMode } from 'react';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import DesignV2Layout from '../../../components/designV2/DesignV2Layout';
 import { DEFAULT_TEMPLATE } from '../../../components/designV2/usePickTemplate';
 import { FOOTER, HEADER, HELP_RAIL, PREVIEW, RAIL, START_SAMPLES, URLS, WELCOME, sampleNameFor } from '../../../components/designV2/constants';
 import useAppStore, { SHARED_TEMPLATE_NAME } from '../../../store/store';
 import useDesignV2Store from '../../../store/designV2Store';
-import { FIRST_STEP, STEP_ID } from '../../../types/designV2.types';
+import { FIRST_STEP, STEP_ID, type DesignV2View } from '../../../types/designV2.types';
 import * as latePayment from '../../../samples/latePaymentPenalty';
 import * as playground from '../../../samples/playground';
 import { V2_PALETTE } from '../../../components/designV2/theme';
@@ -275,6 +276,148 @@ describe('DesignV2Layout — moving to Simulate', () => {
       executionState: '',
     });
     useDesignV2Store.setState({ view: STEP_ID.logic, selectedTemplate: START_SAMPLES[2].name, helpRailOpen: true });
+  });
+
+  let go: ReturnType<typeof useNavigate>;
+  let currentLocation: ReturnType<typeof useLocation>;
+  const HistoryProbe = () => {
+    go = useNavigate();
+    currentLocation = useLocation();
+    return null;
+  };
+  const renderHistory = () => render(
+    <StrictMode>
+      <MemoryRouter initialEntries={[{ pathname: '/', search: '?sample=1', hash: '#data=abc', state: { source: 'link' } }]}>
+        <HistoryProbe />
+        <DesignV2Layout />
+      </MemoryRouter>
+    </StrictMode>
+  );
+  const travel = (delta: number) => act(() => go(delta));
+  const moveTo = (view: DesignV2View) =>
+    act(() => useDesignV2Store.getState().setView(view));
+
+  const reloadHistory = (count: number, initialEntries: string[]) => {
+    const app = (key: string) => (
+      <StrictMode>
+        <MemoryRouter initialEntries={initialEntries}>
+          <HistoryProbe />
+          <DesignV2Layout key={key} />
+        </MemoryRouter>
+      </StrictMode>
+    );
+    useDesignV2Store.getState().resetFlow();
+    const { rerender } = render(app('initial'));
+    const rootKey = currentLocation.key;
+    [STEP_ID.template, STEP_ID.text, STEP_ID.modelData, STEP_ID.logic].slice(0, count).forEach(moveTo);
+
+    act(() => {
+      useDesignV2Store.getState().resetFlow();
+      rerender(app('reload'));
+    });
+    expect(useDesignV2Store.getState().view).toBe('welcome');
+    return rootKey;
+  };
+
+  it.each([1, 4])('leaves the playground on the first Back after reloading at depth %i', (count) => {
+    reloadHistory(count, ['/learn/intro', '/']);
+    travel(-1);
+    expect(currentLocation.pathname).toBe('/learn/intro');
+  });
+
+  it('stops at the original welcome entry when there is no earlier page', () => {
+    const rootKey = reloadHistory(4, ['/']);
+    travel(-1);
+    expect(currentLocation.key).toBe(rootKey);
+    expect(useDesignV2Store.getState().view).toBe('welcome');
+    moveTo(STEP_ID.template);
+    moveTo(STEP_ID.text);
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.template);
+  });
+
+  it('keeps new steps navigable before leaving the refreshed playground', () => {
+    reloadHistory(4, ['/learn/intro', '/']);
+    moveTo(STEP_ID.template);
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe('welcome');
+    expect(currentLocation.pathname).toBe('/');
+    travel(-1);
+    expect(currentLocation.pathname).toBe('/learn/intro');
+  });
+
+  it('restores the visited steps without pushing duplicates or dropping the share URL', () => {
+    useDesignV2Store.setState({ view: STEP_ID.text });
+    renderHistory();
+    moveTo(STEP_ID.deploy);
+    moveTo(STEP_ID.modelData);
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.deploy);
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+    travel(1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.deploy);
+    moveTo(STEP_ID.text);
+    travel(1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+    expect(currentLocation).toMatchObject({ search: '?sample=1', hash: '#data=abc', state: { source: 'link' } });
+  });
+
+  it('skips a previously visited Simulate in either direction after logic is removed', () => {
+    useDesignV2Store.setState({ view: STEP_ID.text });
+    renderHistory();
+    moveTo(STEP_ID.simulate);
+    moveTo(STEP_ID.modelData);
+    act(() => useAppStore.setState({ editorLogicTs: '' }));
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+    travel(1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.modelData);
+  });
+
+  it('compiles edited logic before restoring Simulate and keeps Forward available', async () => {
+    const setLogicTs = compileTo('ok');
+    useAppStore.setState({ setLogicTs });
+    useDesignV2Store.setState({ view: STEP_ID.simulate });
+    renderHistory();
+    moveTo(STEP_ID.text);
+    travel(-1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+    await waitFor(() => expect(useDesignV2Store.getState().view).toBe(STEP_ID.simulate));
+    expect(setLogicTs).toHaveBeenCalledWith(edited);
+    travel(1);
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+  });
+
+  it('returns to the original history entry if Simulate fails compilation', async () => {
+    useDesignV2Store.setState({ view: STEP_ID.simulate });
+    renderHistory();
+    moveTo(STEP_ID.text);
+    const original = currentLocation.key;
+    const setLogicTs = compileTo('error');
+    act(() => useAppStore.setState({ setLogicTs, editorLogicTs: edited + 'invalid' }));
+    travel(-1);
+    await waitFor(() => expect(setLogicTs).toHaveBeenCalled());
+    await waitFor(() => expect(currentLocation.key).toBe(original));
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
+  });
+
+  it('discards a pending Simulate move when Forward returns to the original step', async () => {
+    const { done, finish } = deferredCompile();
+    const compile = compileTo('ok');
+    const setLogicTs = vi.fn(async (ts: string) => {
+      await done;
+      await compile(ts);
+    });
+    useAppStore.setState({ setLogicTs });
+    useDesignV2Store.setState({ view: STEP_ID.simulate });
+    renderHistory();
+    moveTo(STEP_ID.text);
+    travel(-1);
+    expect(setLogicTs).toHaveBeenCalled();
+    travel(1);
+    await act(async () => { finish(); await done; });
+    expect(useDesignV2Store.getState().view).toBe(STEP_ID.text);
   });
 
   it('Next compiles the edited logic and opens Simulate when it compiles', async () => {
