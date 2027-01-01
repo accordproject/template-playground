@@ -21,22 +21,6 @@ const TEXT = 'Hello {{name}}, from the user.';
 const link = () =>
   `/#data=${LZString.compressToEncodedURIComponent(JSON.stringify({ templateMarkdown: TEXT, modelCto: MODEL, data: DATA, agreementHtml: '' }))}`;
 
-test.use({
-  storageState: {
-    cookies: [],
-    origins: [
-      {
-        origin: 'http://localhost:5173',
-        localStorage: [
-          { name: 'hasVisited', value: 'true' },
-          { name: 'isDesignV2Enabled', value: 'true' },
-          { name: 'designV2NoticeSeen', value: 'true' },
-        ],
-      },
-    ],
-  },
-});
-
 type Result = Record<string, unknown>;
 
 /** Calls a registered tool in the page, as the browser would for an agent. */

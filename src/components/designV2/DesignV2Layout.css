@@ -168,7 +168,7 @@ html[data-theme="dark"] .nd-hero-actions .ant-btn-default.ant-btn-background-gho
   overflow: hidden;
 }
 
-/* ---------- One-time "new design" banner (DesignV2Notice) ---------- */
+/* ---------- Status banners (AgentChangeNotice) ---------- */
 .nd-notice { flex: none; }
 @media (max-width: 640px) {
   /* Stack the actions under the text so the message keeps its width. */

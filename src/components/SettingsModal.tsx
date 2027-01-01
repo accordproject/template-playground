@@ -3,6 +3,7 @@ import { Modal, Switch, Collapse, Space, Divider, Typography, ConfigProvider, th
 import { BulbOutlined, MoonOutlined, RobotOutlined, SettingOutlined } from '@ant-design/icons';
 import useAppStore from '../store/store';
 import AIConfigSection from './AIConfigSection';
+import { ExecutionModeSwitch } from './ExecutionEngineControls';
 import { isLLMExecutorEnabled } from '../utils/llmExecutorFlag';
 import { colors } from '../utils/theme';
 
@@ -15,9 +16,7 @@ const SettingsModal: React.FC = () => {
     showLineNumbers,
     setShowLineNumbers,
     backgroundColor,
-    toggleDarkMode,
-    isDesignV2Enabled,
-    setDesignV2Enabled
+    toggleDarkMode
   } = useAppStore((state) => ({
     isSettingsOpen: state.isSettingsOpen,
     setSettingsOpen: state.setSettingsOpen,
@@ -25,8 +24,6 @@ const SettingsModal: React.FC = () => {
     setShowLineNumbers: state.setShowLineNumbers,
     backgroundColor: state.backgroundColor,
     toggleDarkMode: state.toggleDarkMode,
-    isDesignV2Enabled: state.isDesignV2Enabled,
-    setDesignV2Enabled: state.setDesignV2Enabled,
   }));
 
   const isDarkMode = backgroundColor === '#121212';
@@ -81,26 +78,6 @@ const SettingsModal: React.FC = () => {
               />
             </Col>
           </Row>
-
-          <Divider style={{ margin: 0 }} />
-
-          {/* Opt-out of the default (design v2) layout */}
-          <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-            <Col flex="auto">
-              <Text strong style={{ display: 'block' }}>Use classic playground</Text>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                Switch back to the previous single-screen layout. Turn this off to use the new step-by-step design.
-              </Text>
-            </Col>
-            <Col>
-              <Switch
-                data-testid="classic-playground-toggle"
-                checked={!isDesignV2Enabled}
-                onChange={(useClassic) => setDesignV2Enabled(!useClassic)}
-                aria-label="Use classic playground"
-              />
-            </Col>
-          </Row>
         </Space>
       ),
     },
@@ -114,7 +91,23 @@ const SettingsModal: React.FC = () => {
                 AI Configuration
               </Space>
             ),
-            children: <AIConfigSection />,
+            children: (
+              <Space direction="vertical" size={16} style={{ width: '100%', paddingTop: 4, paddingBottom: 4 }}>
+                <Row justify="space-between" align="middle" style={{ width: '100%' }}>
+                  <Col flex="auto">
+                    <Text strong style={{ display: 'block' }}>AI Execution Mode</Text>
+                    <Text type="secondary" style={{ fontSize: 13 }}>
+                      Choose when contract runs use AI instead of compiled TypeScript logic
+                    </Text>
+                  </Col>
+                  <Col>
+                    <ExecutionModeSwitch />
+                  </Col>
+                </Row>
+                <Divider style={{ margin: 0 }} />
+                <AIConfigSection />
+              </Space>
+            ),
           },
         ]
       : []),
