@@ -1,11 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SettingsModal from '../../components/SettingsModal';
 
-// Shared mocks so tests can assert on calls made by the component
 const mocks = vi.hoisted(() => ({
-  setDesignV2Enabled: vi.fn(),
+  setLLMExecutionMode: vi.fn(),
 }));
 
 // Mock the store - use inline functions to avoid hoisting issues
@@ -19,10 +18,9 @@ vi.mock('../../store/store', () => {
       textColor: '#121212',
       backgroundColor: '#ffffff',
       toggleDarkMode: vi.fn(),
-      keyProtectionLevel: 'none',
-      setKeyProtectionLevel: vi.fn(),
-      isDesignV2Enabled: false,
-      setDesignV2Enabled: mocks.setDesignV2Enabled,
+      llmExecutionMode: 'force',
+      setLLMExecutionMode: mocks.setLLMExecutionMode,
+      isExecuting: false,
     })),
   };
 });
@@ -35,6 +33,10 @@ vi.mock('../../components/AIConfigSection', () => ({
 describe('SettingsModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('renders the modal with title when open', () => {
@@ -78,21 +80,11 @@ describe('SettingsModal', () => {
     expect(toggle).toBeChecked();
   });
 
-  it('renders the classic playground opt-out, on while the classic layout is in use', () => {
+  it('does not render the classic playground opt-out toggle', () => {
     render(<SettingsModal />);
 
-    expect(screen.getByText('Use classic playground')).toBeInTheDocument();
-    expect(screen.queryByText(/Work in Progress/)).not.toBeInTheDocument();
-    // The mocked store has isDesignV2Enabled: false, i.e. the classic layout.
-    expect(screen.getByRole('switch', { name: 'Use classic playground' })).toBeChecked();
-  });
-
-  it('turning the classic opt-out off switches to design v2', () => {
-    render(<SettingsModal />);
-
-    fireEvent.click(screen.getByRole('switch', { name: 'Use classic playground' }));
-
-    expect(mocks.setDesignV2Enabled).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('Use classic playground')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Use classic playground' })).not.toBeInTheDocument();
   });
 
   it('renders divider between settings', () => {
@@ -110,7 +102,14 @@ describe('SettingsModal', () => {
     expect(screen.getByText('General')).toBeInTheDocument();
   });
 
-  it('renders the AI Configuration collapse panel header', () => {
+  it('hides the AI Configuration collapse panel header when VITE_ENABLE_LLM_EXECUTOR is unset', () => {
+    render(<SettingsModal />);
+
+    expect(screen.queryByText('AI Configuration')).not.toBeInTheDocument();
+  });
+
+  it('renders the AI Configuration collapse panel header when VITE_ENABLE_LLM_EXECUTOR is true', () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
     render(<SettingsModal />);
 
     expect(screen.getByText('AI Configuration')).toBeInTheDocument();
@@ -125,6 +124,7 @@ describe('SettingsModal', () => {
   });
 
   it('renders AIConfigSection when AI Configuration panel is opened', () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
     render(<SettingsModal />);
 
     // Click the AI Configuration panel header to expand it
@@ -133,5 +133,16 @@ describe('SettingsModal', () => {
 
     expect(screen.getByTestId('ai-config-section')).toBeInTheDocument();
     expect(screen.getByText('AI Configuration Content')).toBeInTheDocument();
+  });
+
+  it('allows switching AI execution mode from Force to Disabled in AI Configuration', () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
+    render(<SettingsModal />);
+
+    fireEvent.click(screen.getByText('AI Configuration'));
+    expect(screen.getByText('AI Execution Mode')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Disabled'));
+    expect(mocks.setLLMExecutionMode).toHaveBeenCalledWith('disabled');
   });
 });

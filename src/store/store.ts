@@ -8,9 +8,8 @@ import { compress, decompress } from "../utils/compression/compression";
 // Import removed: compileLogicTs is now a no-op
 import {
   AIConfig,
-  ChatState,
-  KeyProtectionLevel,
 } from "../types/components/AIAssistant.types";
+import { isLLMExecutorEnabled } from "../utils/llmExecutorFlag";
 import {
   ExecutionEngine,
   LLMMode,
@@ -22,13 +21,20 @@ import type {
 import { validateBeforeRebuild } from "../utils/validators";
 import { templateFromContent } from "../utils/templateArchive";
 import { sandboxResolvers } from "./sandboxResolvers";
-import { rebuildInSandbox } from "./rebuildSandbox";
-import tour from "../components/Tour";
-import {
-  readDesignV2Preference,
-  shouldShowDesignV2Notice,
-  writeDesignV2Preference,
-} from "../utils/designV2Preference";
+import { rebuildInSandbox, type RebuildOptions } from "./rebuildSandbox";
+
+/**
+ * One-time cleanup of obsolete Classic/Design V2 opt-out localStorage keys.
+ */
+const clearLegacyDesignV2Storage = (): void => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem("isDesignV2Enabled");
+    localStorage.removeItem("designV2NoticeSeen");
+  } catch {
+    // Ignore storage access errors in restricted environments.
+  }
+};
 
 /** sampleName of a template opened from a share link; design v2 starts on it instead of the first card. */
 export const SHARED_TEMPLATE_NAME = "Shared template";
@@ -113,12 +119,9 @@ interface AppState {
    * samples, which reset to their own data.
    */
   importedData: string | null;
-  isAIChatOpen: boolean;
   backgroundColor: string;
   textColor: string;
-  chatState: ChatState;
   aiConfig: AIConfig | null;
-  chatAbortController: AbortController | null;
   // Committed TypeScript logic source (triggers compilation)
   logicTs: string;
   // Live editor value — not committed until user clicks Apply
@@ -194,12 +197,7 @@ interface AppState {
     requestJson?: string;
   }) => Promise<void>;
   toggleDarkMode: () => void;
-  setAIChatOpen: (visible: boolean) => void;
-  setChatState: (state: ChatState) => void;
-  updateChatState: (partial: Partial<ChatState>) => void;
   setAIConfig: (config: AIConfig | null) => void;
-  setChatAbortController: (controller: AbortController | null) => void;
-  resetChat: () => void;
   isEditorsVisible: boolean;
   isPreviewVisible: boolean;
   isProblemPanelVisible: boolean;
@@ -227,15 +225,6 @@ interface AppState {
   setShowLineNumbers: (value: boolean) => void;
   isSettingsOpen: boolean;
   setSettingsOpen: (value: boolean) => void;
-  keyProtectionLevel: KeyProtectionLevel | null;
-  setKeyProtectionLevel: (level: KeyProtectionLevel | null) => void;
-  /** Whether the step-based design v2 layout is shown. It is the default; false means the classic layout. */
-  isDesignV2Enabled: boolean;
-  setDesignV2Enabled: (value: boolean) => void;
-  /** Whether the one-time "new design" banner is showing (only for people on design v2 by default). */
-  showDesignV2Notice: boolean;
-  /** Hides the "new design" banner for the rest of the visit. */
-  dismissDesignV2Notice: () => void;
   /**
    * Updates the live editor value without committing or triggering compilation.
    * @param ts - The current TypeScript source from the editor
@@ -453,6 +442,7 @@ export interface DecompressedData {
   /** Omitted when the sources didn't render; the recipient's playground renders them. */
   agreementHtml?: string;
   logicTs?: string;
+  requestJson?: string;
 }
 
 const rebuildDeBounce = debounce(rebuild, 500);
@@ -463,6 +453,28 @@ async function rebuild(
   dataString: string,
   format: AgreementFormat = "html",
 ): Promise<string> {
+  // markdown-transform is several MB, so it is loaded on first use rather than
+  // imported statically; that lets the UI render before it arrives. The
+  // download starts here so it overlaps with rendering in the sandbox.
+  const markdownTransform = import("@accordproject/markdown-transform");
+  const ciceroMarkJson = await renderCiceroMark(template, model, dataString);
+  return convertCiceroMark(ciceroMarkJson, format, markdownTransform);
+}
+
+/**
+ * Validates the sources and renders them to CiceroMark JSON, without
+ * touching the store. `rebuild` converts the result for the preview; the
+ * WebMCP draft tools call this directly with `isolated` to render a draft
+ * that is not the user's (see RebuildOptions), then convert it to each
+ * format they need. Throws what the validators or the sandbox throw; pass
+ * it to formatError for a message.
+ */
+export async function renderCiceroMark(
+  template: string,
+  model: string,
+  dataString: string,
+  options: RebuildOptions = {},
+): Promise<unknown> {
   /*
    * Validate inputs before expensive operations
    * This fails fast on invalid JSON or CTO syntax without running network calls
@@ -475,12 +487,7 @@ async function rebuild(
    * iframe hosting a worker, see `RebuildSandboxFrame.tsx`) rather than in
    * the page. Only the resulting CiceroMark JSON comes back.
    */
-  // markdown-transform is several MB, so it is loaded on first use rather than
-  // imported statically; that lets the UI render before it arrives. The
-  // download starts here so it overlaps with rendering in the sandbox.
-  const markdownTransform = import("@accordproject/markdown-transform");
-  const ciceroMarkJson = await rebuildInSandbox(template, model, dataString);
-  return convertCiceroMark(ciceroMarkJson, format, markdownTransform);
+  return rebuildInSandbox(template, model, dataString, options);
 }
 
 /**
@@ -527,7 +534,6 @@ const getInitialPanelState = () => {
     isProblemPanelVisible: false,
     isLogicPanelVisible: false,
     isContractRunnerVisible: false,
-    isAIChatOpen: false,
   };
   if (typeof window !== "undefined") {
     try {
@@ -550,7 +556,6 @@ const savePanelState = (state: Partial<AppState>) => {
       isProblemPanelVisible: state.isProblemPanelVisible,
       isLogicPanelVisible: state.isLogicPanelVisible,
       isContractRunnerVisible: state.isContractRunnerVisible,
-      isAIChatOpen: state.isAIChatOpen,
     };
     localStorage.setItem("ui-panels", JSON.stringify(panels));
   }
@@ -571,6 +576,9 @@ const getInitialLineNumbers = () => {
  * without AI settings behaves exactly as it did before the LLM engine existed.
  */
 const getInitialLLMExecutionMode = (): LLMMode => {
+  if (!isLLMExecutorEnabled()) {
+    return LLMMode.Disabled;
+  }
   if (typeof window !== "undefined") {
     const saved = localStorage.getItem("llmExecutionMode");
     if (saved === LLMMode.Disabled || saved === LLMMode.Fallback || saved === LLMMode.Force) {
@@ -625,6 +633,30 @@ export type TemplateSources = Pick<AppState, "templateMarkdown" | "modelCto" | "
  */
 let renderSourceRevision = 0;
 export const currentRenderRevision = () => renderSourceRevision;
+
+/**
+ * Renders the committed sources for the preview and publishes the outcome,
+ * unless the sources changed while it was in flight. That outcome, HTML or
+ * error, belongs to sources that are gone, and whatever changed them has
+ * started a render of its own (or, for an agent's change, already published
+ * the one it checked), so publishing it could only put a stale preview over
+ * a current one.
+ */
+async function refreshPreview(
+  get: () => AppState,
+  set: (partial: Partial<AppState>) => void,
+): Promise<void> {
+  const { templateMarkdown, modelCto, data } = get();
+  const revision = renderSourceRevision;
+  let outcome: Partial<AppState>;
+  try {
+    const agreementHtml = await rebuildDeBounce(templateMarkdown, modelCto, data);
+    outcome = { agreementHtml, agreementRevision: revision, error: undefined };
+  } catch (error: unknown) {
+    outcome = { error: formatError(error), isProblemPanelVisible: true };
+  }
+  if (renderSourceRevision === revision) set(outcome);
+}
 /**
  * Revision of the logic as edited (editorLogicTs), bumped the same way. Kept
  * apart from renderSourceRevision because the logic doesn't change the
@@ -687,8 +719,8 @@ const TEMPLATE_CACHE_RESET = { templateObject: null, isTemplateStateful: true } 
 const useAppStore = create<AppState>()(
   immer(
     devtools((set, get) => {
+      clearLegacyDesignV2Storage();
       const initialTheme = getInitialTheme();
-      const initialDesignV2 = readDesignV2Preference();
       const initialPanels = getInitialPanelState(); // Load saved panels
       const initialChain = getInitialChain();
       const initialChainIndex = initialChain.length - 1;
@@ -722,16 +754,9 @@ const useAppStore = create<AppState>()(
         editorAgreementData: JSON.stringify(playground.DATA, null, 2),
         agreementHtml: "",
         agreementRevision: 0,
-        isAIChatOpen: initialPanels.isAIChatOpen,
         error: undefined,
         samples: SAMPLES,
-        chatState: {
-          messages: [],
-          isLoading: false,
-          error: null,
-        },
         aiConfig: null,
-        chatAbortController: null,
         isEditorsVisible: initialPanels.isEditorsVisible,
         isPreviewVisible: initialPanels.isPreviewVisible,
         isProblemPanelVisible: initialPanels.isProblemPanelVisible,
@@ -745,15 +770,6 @@ const useAppStore = create<AppState>()(
         isStateCollapsed: false,
         showLineNumbers: getInitialLineNumbers(),
         isSettingsOpen: false,
-        keyProtectionLevel: null,
-        // Design v2 is the default; a stored "false" keeps the classic layout (see designV2Preference.ts).
-        isDesignV2Enabled: initialDesignV2.enabled,
-        setDesignV2Enabled: (value: boolean) => {
-          writeDesignV2Preference(value);
-          set({ isDesignV2Enabled: value });
-        },
-        showDesignV2Notice: shouldShowDesignV2Notice(initialDesignV2),
-        dismissDesignV2Notice: () => set({ showDesignV2Notice: false }),
         logicTs: "",
         editorLogicTs: "",
         compiledLogicJs: null,
@@ -776,6 +792,7 @@ const useAppStore = create<AppState>()(
 
         llmExecutionMode: getInitialLLMExecutionMode(),
         setLLMExecutionMode: (mode: LLMMode) => {
+          if (!isLLMExecutorEnabled() && mode !== LLMMode.Disabled) return;
           if (get().llmExecutionMode === mode) return;
           if (typeof window !== "undefined") {
             localStorage.setItem("llmExecutionMode", mode);
@@ -994,25 +1011,6 @@ const useAppStore = create<AppState>()(
             });
 
             await get().rebuild();
-
-            // Auto-trigger logic tour when a user opens a logic contract sample for the first time.
-            // The tour targets the classic layout, so design v2 users neither see it nor use it up.
-            if (
-              hasLogic &&
-              !get().isDesignV2Enabled &&
-              typeof window !== "undefined" &&
-              !localStorage.getItem("hasVisitedLogicTour")
-            ) {
-              localStorage.setItem("hasVisitedLogicTour", "true");
-              setTimeout(() => {
-                if (get().isDesignV2Enabled) return;
-                try {
-                  void tour.show("logic-transition-prompt");
-                } catch (e) {
-                  console.error("Failed to auto-start logic tour:", e);
-                }
-              }, 400);
-            }
           }
         },
 
@@ -1039,73 +1037,24 @@ const useAppStore = create<AppState>()(
           }
           return html;
         },
-        rebuild: async () => {
-          const { templateMarkdown, modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              templateMarkdown,
-              modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
-        },
+        rebuild: () => refreshPreview(get, set),
         setTemplateMarkdown: async (template: string) => {
           set(() => ({ templateMarkdown: template }));
-          const { modelCto, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(template, modelCto, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorValue: (value: string) => {
           set(() => ({ editorValue: value }));
         },
         setModelCto: async (model: string) => {
           set(() => ({ modelCto: model }));
-          const { templateMarkdown, data } = get();
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(templateMarkdown, model, data);
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorModelCto: (value: string) => {
           set(() => ({ editorModelCto: value }));
         },
         setData: async (data: string) => {
           set(() => ({ data }));
-          const revision = renderSourceRevision;
-          try {
-            const result = await rebuildDeBounce(
-              get().templateMarkdown,
-              get().modelCto,
-              data,
-            );
-            set(() => ({ agreementHtml: result, agreementRevision: revision, error: undefined }));
-          } catch (error: unknown) {
-            set(() => ({
-              error: formatError(error),
-              isProblemPanelVisible: true,
-            }));
-          }
+          await refreshPreview(get, set);
         },
         setEditorAgreementData: (value: string) => {
           set(() => ({ editorAgreementData: value }));
@@ -1119,13 +1068,13 @@ const useAppStore = create<AppState>()(
             modelCto: state.modelCto,
             data: state.data,
             ...(agreementHtml !== undefined ? { agreementHtml } : {}),
-            ...(logicTs?.trim() ? { logicTs } : {}),
+            ...(logicTs?.trim() ? { logicTs, requestJson: state.requestJson } : {}),
           });
           return `${window.location.origin}/#data=${compressedData}`;
         },
         loadFromLink: async (compressedData: string) => {
           try {
-            const { templateMarkdown, modelCto, data, agreementHtml, logicTs } =
+            const { templateMarkdown, modelCto, data, agreementHtml, logicTs, requestJson } =
               decompress(compressedData);
             if (!templateMarkdown || !modelCto || !data) {
               throw new Error("Invalid share link data");
@@ -1137,6 +1086,7 @@ const useAppStore = create<AppState>()(
               data,
               logicTs,
               agreementHtml,
+              ...(typeof requestJson === "string" ? { requestJson } : {}),
             });
           } catch (error) {
             set(() => ({
@@ -1226,30 +1176,7 @@ const useAppStore = create<AppState>()(
             return newTheme;
           });
         },
-        setAIChatOpen: (isOpen: boolean) => {
-          set(() => ({ isAIChatOpen: isOpen }));
-          savePanelState({ ...get(), isAIChatOpen: isOpen }); // Save change
-        },
-        setChatState: (state) => set({ chatState: state }),
-        updateChatState: (partial) =>
-          set((state) => ({
-            chatState: { ...state.chatState, ...partial },
-          })),
         setAIConfig: (config) => set({ aiConfig: config }),
-        setChatAbortController: (controller) =>
-          set({ chatAbortController: controller }),
-        setKeyProtectionLevel: (level) => set({ keyProtectionLevel: level }),
-        resetChat: () => {
-          const { chatAbortController } = get();
-          if (chatAbortController) {
-            chatAbortController.abort();
-          }
-          get().setChatState({
-            messages: [],
-            isLoading: false,
-            error: null,
-          });
-        },
         startTour: () => {
           console.log("Starting tour...");
         },
@@ -1385,8 +1312,8 @@ const useAppStore = create<AppState>()(
                     templateToCompile.getModelManager(),
                     fqn,
                   ).getCompilationContext();
-                  // const declarationsStr = atob(SMART_LEGAL_CONTRACT_BASE64);
-                  const prependedText = `\n${contextStr}          `;
+                  // Template Engine wraps user code as `\n${this.context}\n${typescript}\n`
+                  const prependedText = `\n${contextStr}\n`;
                   lineOffset = prependedText.split("\n").length - 1;
                 }
               } catch (e) {
@@ -1558,6 +1485,9 @@ const useAppStore = create<AppState>()(
         },
 
         executeWithLLM: async (operation, payload) => {
+          if (!isLLMExecutorEnabled()) {
+            throw new Error("LLM execution is disabled in this build.");
+          }
           const { aiConfig, llmExecutionMode, isExecuting } = get();
 
           /*
@@ -1616,9 +1546,10 @@ const useAppStore = create<AppState>()(
            * logic runs unless the LLM is forced, and the LLM only steps in when
            * it is forced or there is no compiled logic to fall back from.
            */
-          const forceLLM = llmExecutionMode === 'force';
+          const llmEnabled = isLLMExecutorEnabled();
+          const forceLLM = llmEnabled && llmExecutionMode === 'force';
           const useTypeScript = !forceLLM && !!compiledLogicJs;
-          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs);
+          const useLLM = llmEnabled && (forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs));
 
           if (!useTypeScript && !useLLM) {
             if (compiledLogicJs) return;
@@ -1714,11 +1645,12 @@ const useAppStore = create<AppState>()(
         },
 
         triggerContract: async () => {
-          const { compiledLogicJs, data, requestJson, executionState, isTemplateStateful, isContractInitialized, llmExecutionMode, executeInSandbox, executionChain, selectedChainIndex, executionHistory } = get();
+          const { compiledLogicJs, data, requestJson, isTemplateStateful, isContractInitialized, llmExecutionMode, executeInSandbox, executionChain, selectedChainIndex, executionHistory } = get();
 
-          const forceLLM = llmExecutionMode === 'force';
+          const llmEnabled = isLLMExecutorEnabled();
+          const forceLLM = llmEnabled && llmExecutionMode === 'force';
           const useTypeScript = !forceLLM && !!compiledLogicJs;
-          const useLLM = forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs);
+          const useLLM = llmEnabled && (forceLLM || (llmExecutionMode !== 'disabled' && !compiledLogicJs));
 
           if (!useTypeScript && !useLLM) {
             if (compiledLogicJs) return;
@@ -1745,23 +1677,15 @@ const useAppStore = create<AppState>()(
           }
 
           /*
-           * A Send Request only ever extends the chain linearly, from
-           * whichever step's state is currently loaded. Sending from a past
-           * step would mean branching the chain, which trigger()'s single
-           * priorState-in/state-out contract doesn't model — so require the
-           * latest step to be selected first (mirrored by the disabled Send
-           * Request button in ContractRequestEditor).
+           * In Design V2, there is no ChainStepper UI to manually select steps,
+           * so automatically target the latest step in the chain.
            */
           if (
             isTemplateStateful &&
             executionChain.length > 0 &&
             selectedChainIndex !== executionChain.length - 1
           ) {
-            set({
-              compilationErrors: [{ message: "Execution Error: Select the latest step in the chain before sending a new request." }],
-              isProblemPanelVisible: true
-            });
-            return;
+            get().selectChainStep(executionChain.length - 1);
           }
 
           set({ executingOperation: 'trigger' });
@@ -1772,11 +1696,12 @@ const useAppStore = create<AppState>()(
           let parsedRequest: object = {};
           let parsedState: object | null = null;
           let stage: LogicExecutionResult["stage"] = "run";
+          const currentExecutionState = get().executionState;
 
           try {
             const parsedData = JSON.parse(data) as object;
             try {
-              parsedState = executionState ? (JSON.parse(executionState) as object) : {};
+              parsedState = currentExecutionState ? (JSON.parse(currentExecutionState) as object) : {};
             } catch (parseErr) {
               stage = "parse";
               throw parseErr;
@@ -1802,7 +1727,7 @@ const useAppStore = create<AppState>()(
              */
             set({
               executionResponse: output.result ? JSON.stringify(output.result, null, 2) : '',
-              executionState: output.state ? JSON.stringify(output.state, null, 2) : executionState,
+              executionState: output.state ? JSON.stringify(output.state, null, 2) : currentExecutionState,
               executionEvents: output.events ? JSON.stringify(output.events, null, 2) : '[]',
               lastExecutionEngine: useTypeScript ? ExecutionEngine.TypeScript : ExecutionEngine.LLM,
               executionHistory: [...executionHistory, {
@@ -1904,7 +1829,7 @@ function logicDefinesInit(source: string): boolean {
   return /(^|[\s;}])init\s*\(/.test(source);
 }
 
-function formatError(error: unknown): string {
+export function formatError(error: unknown): string {
   console.error(error);
   switch (true) {
     case typeof error === "string":

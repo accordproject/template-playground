@@ -1,8 +1,8 @@
 import React, { useMemo } from "react";
 import { Segmented, Tag, Tooltip } from "antd";
 import useAppStore from "../store/store";
-import { LLMMode } from "../ai-assistant/llmProviders";
-import { isLLMConfigured } from "@accordproject/template-engine/lib/llm";
+import { isLLMExecutorConfigured, LLMMode } from "../ai-assistant/llmProviders";
+import { isLLMExecutorEnabled } from "../utils/llmExecutorFlag";
 import "../styles/components/ContractRunnerPanel.css";
 /** Human-readable label and tooltip for each execution mode. */
 const MODE_INFO: Record<LLMMode, { label: string; hint: string }> = {
@@ -43,8 +43,10 @@ function useEngineDescriptor(): EngineDescriptor {
   }));
 
   return useMemo(() => {
+    const llmEnabled = isLLMExecutorEnabled();
+    const effectiveMode = llmEnabled ? llmExecutionMode : LLMMode.Disabled;
     const suffix = model ? ` · ${model}` : "";
-    if (llmExecutionMode === "force") {
+    if (effectiveMode === "force") {
       return {
         label: `AI · forced${suffix}`,
         color: "purple",
@@ -58,7 +60,7 @@ function useEngineDescriptor(): EngineDescriptor {
         hint: "Runs the template's compiled logic in the sandbox.",
       };
     }
-    if (llmExecutionMode === "fallback") {
+    if (effectiveMode === "fallback") {
       return {
         label: `AI · fallback${suffix}`,
         color: "purple",
@@ -66,9 +68,11 @@ function useEngineDescriptor(): EngineDescriptor {
       };
     }
     return {
-      label: "No logic · AI disabled",
+      label: llmEnabled ? "No logic · AI disabled" : "No logic",
       color: "error",
-      hint: "There is no compiled logic and AI execution is disabled, so requests will fail.",
+      hint: llmEnabled
+        ? "There is no compiled logic and AI execution is disabled, so requests will fail."
+        : "There is no compiled logic for this template.",
     };
   }, [compiledLogicJs, llmExecutionMode, model]);
 }
@@ -85,6 +89,11 @@ export const ExecutionModeSwitch: React.FC = () => {
     setLLMExecutionMode: s.setLLMExecutionMode,
     isExecuting: s.isExecuting,
   }));
+
+  if (!isLLMExecutorEnabled()) {
+    return null;
+  }
+
   return (
     <Segmented
       size="small"
@@ -111,8 +120,9 @@ export const ExecutionEngineTags: React.FC = () => {
     aiConfig: s.aiConfig,
   }));
 
+  const llmEnabled = isLLMExecutorEnabled();
   const engine = useEngineDescriptor();
-  const needsConfig = llmExecutionMode !== "disabled" && !isLLMConfigured(aiConfig);
+  const needsConfig = llmEnabled && llmExecutionMode !== "disabled" && !isLLMExecutorConfigured(aiConfig);
 
   return (
     <>
@@ -123,7 +133,7 @@ export const ExecutionEngineTags: React.FC = () => {
       </Tooltip>
 
       {needsConfig && (
-        <Tooltip title="Select a provider, model and API key in Settings → AI Configuration before running the AI engine.">
+        <Tooltip title="Configure an OpenAI-compatible base URL and model in Settings → AI Configuration before running the AI engine.">
           <Tag color="warning" className="contract-runner-panel-engine-tag">
             AI not configured
           </Tag>

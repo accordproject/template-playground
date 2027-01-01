@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
 import useAppStore from '../../store/store';
 import { ExecutionEngine, LLMMode } from '../../ai-assistant/llmProviders';
 import type { TriggerResponse } from '../../ai-assistant/llmProviders';
@@ -18,6 +18,7 @@ describe('useAppStore - execution engine selection', () => {
   
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'true');
     executeInSandbox = vi.fn<unknown[], Promise<unknown>>().mockResolvedValue(sandboxOutput);
     executeWithLLM = vi.fn<unknown[], Promise<TriggerResponse>>().mockResolvedValue(llmOutput);
 
@@ -40,6 +41,10 @@ describe('useAppStore - execution engine selection', () => {
       executeInSandbox,
       executeWithLLM,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('runs the compiled logic in the sandbox when the LLM is disabled', async () => {
@@ -132,6 +137,87 @@ describe('useAppStore - execution engine selection', () => {
     expect(triggerArgs[2]).toEqual({});
   });
 
+  describe('chain step selection between Classic and Design V2', () => {
+    const step0 = {
+      label: 'Init',
+      request: null,
+      priorState: null,
+      result: null,
+      state: { count: 0 },
+      events: [],
+      edited: false,
+    };
+    const step1 = {
+      label: 'Trigger 1',
+      request: { op: 'inc' },
+      priorState: { count: 0 },
+      result: { status: 'ok' },
+      state: { count: 1 },
+      events: [],
+      edited: false,
+    };
+
+    it('automatically selects the latest step when triggering', async () => {
+      useAppStore.setState({
+        isTemplateStateful: true,
+        executionChain: [step0, step1],
+        selectedChainIndex: 0,
+        executionState: JSON.stringify(step0.state),
+      });
+
+      await useAppStore.getState().triggerContract();
+
+      // Trigger succeeded and targeted step 1's state ({ count: 1 })
+      expect(executeInSandbox).toHaveBeenCalledTimes(1);
+      const triggerArgs = executeInSandbox.mock.calls[0][2] as unknown[];
+      expect(triggerArgs[2]).toEqual({ count: 1 });
+      // A successful trigger extends the chain, selecting the newly appended step (index 2)
+      expect(useAppStore.getState().selectedChainIndex).toBe(2);
+      expect(useAppStore.getState().executionChain).toHaveLength(3);
+    });
+
+    it('automatically selects the latest step when triggering via forced LLM', async () => {
+      useAppStore.setState({
+        isTemplateStateful: true,
+        llmExecutionMode: LLMMode.Force,
+        executionChain: [step0, step1],
+        selectedChainIndex: 0,
+        executionState: JSON.stringify(step0.state),
+      });
+
+      await useAppStore.getState().triggerContract();
+
+      expect(executeWithLLM).toHaveBeenCalledTimes(1);
+      const llmArgs = executeWithLLM.mock.calls[0][1] as { priorState: unknown };
+      expect(llmArgs.priorState).toEqual({ count: 1 });
+      expect(useAppStore.getState().selectedChainIndex).toBe(2);
+    });
+
+    it('preserves prior state when trigger response omits replacement state', async () => {
+      executeInSandbox.mockResolvedValueOnce({ result: { ok: true }, state: undefined, events: [] });
+
+      useAppStore.setState({
+        isTemplateStateful: true,
+        executionChain: [step0, step1],
+        selectedChainIndex: 0,
+        executionState: JSON.stringify(step0.state),
+      });
+
+      await useAppStore.getState().triggerContract();
+
+      const state = useAppStore.getState();
+      expect(executeInSandbox).toHaveBeenCalledTimes(1);
+      // executionState falls back to step 1's state
+      expect(JSON.parse(state.executionState)).toEqual({ count: 1 });
+      // The newly created step in executionChain preserves step 1's state
+      const latestStep = state.executionChain[state.executionChain.length - 1];
+      expect(latestStep.state).toEqual({ count: 1 });
+      // executionHistory stateAfter preserves step 1's state
+      const latestRun = state.executionHistory[state.executionHistory.length - 1];
+      expect(latestRun.stateAfter).toEqual({ count: 1 });
+    });
+  });
+
   /*
    * Artifacts belong to the engine that produced them, so switching engines
    * starts over rather than presenting the previous engine's run as this one's.
@@ -216,5 +302,18 @@ describe('useAppStore - execution engine selection', () => {
 
     expect(useAppStore.getState().executionResponse).toBe('');
     expect(useAppStore.getState().isContractInitialized).toBe(true);
+  });
+
+  it('keeps LLM execution disabled when VITE_ENABLE_LLM_EXECUTOR is not set', async () => {
+    vi.stubEnv('VITE_ENABLE_LLM_EXECUTOR', 'false');
+    useAppStore.getState().setLLMExecutionMode(LLMMode.Force);
+
+    expect(useAppStore.getState().llmExecutionMode).toBe(LLMMode.Disabled);
+
+    useAppStore.setState({ llmExecutionMode: LLMMode.Force });
+    await useAppStore.getState().triggerContract();
+
+    expect(executeInSandbox).toHaveBeenCalledTimes(1);
+    expect(executeWithLLM).not.toHaveBeenCalled();
   });
 });

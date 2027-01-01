@@ -4,21 +4,14 @@ import { sdkLoaders } from "../../ai-assistant/sdkLoaders";
 
 type SdkProvider = keyof SdkLoaders;
 
-// The client constructor template-engine's reasoners read off each SDK module.
-// A full Record, so every provider id the engine accepts must be listed here.
-const expectedExports: Record<SdkProvider, string> = {
-  groq: "default",
+const expectedExports: Partial<Record<SdkProvider, string>> = {
   openai: "default",
-  anthropic: "default",
-  google: "GoogleGenAI",
-  mistral: "Mistral",
-  openrouter: "OpenRouter",
   ollama: "default",
   "openai-compatible": "default",
 };
 
 describe("sdkLoaders", () => {
-  it("has a loader for every provider and no others", () => {
+  it("provides OpenAI SDK loaders for openai, ollama, and openai-compatible", () => {
     expect(Object.keys(sdkLoaders).sort()).toEqual(Object.keys(expectedExports).sort());
   });
 
