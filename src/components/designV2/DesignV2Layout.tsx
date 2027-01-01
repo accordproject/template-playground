@@ -7,7 +7,6 @@ import { designV2Theme } from "./theme";
 import Rail from "./Rail";
 import Header from "./Header";
 import Footer from "./Footer";
-import DesignV2Notice from "./DesignV2Notice";
 import SandboxFrame from "../SandboxFrame";
 import { ViewSwitch } from "./views";
 import { DEFAULT_TEMPLATE, cardNameFor, hasWorkInProgress, usePickTemplate } from "./usePickTemplate";
@@ -53,7 +52,7 @@ import "./DesignV2Layout.css";
  * In browsers with WebMCP, the user's agent can read and change the draft
  * through the tools in src/webmcp while this layout is mounted; a change it
  * applies shows AgentChangeNotice, with Undo.
- * Rendered from App.tsx when the "Enable Design v2" (isDesignV2Enabled) feature flag is on.
+ * Rendered from App.tsx on the root "/" route.
  */
 const DesignV2Layout = () => {
   // The CSS shell follows html[data-theme] (set in App.tsx); antd needs the algorithm passed in.
@@ -151,7 +150,6 @@ const DesignV2Layout = () => {
       <SandboxFrame />
       <Rail />
       <div className="nd-main">
-        <DesignV2Notice />
         <AgentChangeNotice />
         <Header view={view} onNavigate={navigate} isSkipped={isSkipped} />
         <div className="nd-body">
