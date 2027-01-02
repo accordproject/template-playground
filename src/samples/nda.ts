@@ -77,10 +77,25 @@ import type { INDA, IDisclosureRequest } from './generated/org.accordproject.nda
 
 class NDALogic extends TemplateLogic<any> {
 
+  // Adds calendar months in UTC, the time zone the contract shows its dates in.
+  // A day that the target month lacks becomes that month's last day.
+  private addMonths(date: Date, months: number): Date {
+    const result = new Date(date);
+    result.setUTCMonth(result.getUTCMonth() + months);
+    // 31 January + 1 month overflows into March: day 0 goes back to the end of February
+    if (result.getUTCDate() !== date.getUTCDate()) {
+      result.setUTCDate(0);
+    }
+    return result;
+  }
+
+  private formatDate(date: Date): string {
+    return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  }
+
   // Called once: work out when the term ends
   async init(data: INDA) {
-    const expiresAt = new Date(data.effectiveDate);
-    expiresAt.setMonth(expiresAt.getMonth() + data.durationInMonths);
+    const expiresAt = this.addMonths(new Date(data.effectiveDate), data.durationInMonths);
     return {
       state: {
         $class: 'org.accordproject.nda@0.0.2.NDAState',
@@ -101,8 +116,8 @@ class NDALogic extends TemplateLogic<any> {
     const disclosures = covered ? state.disclosures + 1 : state.disclosures;
 
     const message = covered
-      ? 'Disclosure #' + disclosures + ' to ' + data.receivingParty + ' is covered until ' + expiresAt.toDateString()
-      : 'Not covered: the agreement with ' + data.receivingParty + ' expired on ' + expiresAt.toDateString();
+      ? 'Disclosure #' + disclosures + ' to ' + data.receivingParty + ' is covered until ' + this.formatDate(expiresAt)
+      : 'Not covered: the agreement with ' + data.receivingParty + ' expired on ' + this.formatDate(expiresAt);
 
     return {
       result: {
