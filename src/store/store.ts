@@ -1560,6 +1560,12 @@ const useAppStore = create<AppState>()(
             return;
           }
 
+          // Guard before resetting state so a concurrent call can't wipe an in-flight run
+          // or clear executingOperation in its finally block while the first run is still active.
+          if (get().isExecuting) {
+            return;
+          }
+
           /*
            * Init starts a fresh run of the contract, so anything left over from
            * the last one goes first — otherwise the Response tab keeps showing
