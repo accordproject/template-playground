@@ -182,6 +182,24 @@ describe("playground_check_draft", () => {
     await expect(pending).resolves.toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
   });
 
+  it("refuses with DRAFT_CHANGED instead of a stale render error when the user edits while a failing render is in flight", async () => {
+    let rejectRender!: (err: unknown) => void;
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => (markStarted = r));
+    sandbox.queue.push(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectRender = reject;
+          markStarted();
+        }),
+    );
+    const pending = run("playground_check_draft", { text: "Hi {{unknown}}." });
+    await started;
+    useAppStore.setState({ data: DATA.replace("Ada", "Grace") });
+    rejectRender(new RebuildRenderError({ message: "Unknown variable" }, "text"));
+    await expect(pending).resolves.toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+  });
+
   it("tries again when a render of the user's pushes it off the worker", async () => {
     sandbox.queue.push(() => Promise.reject(new RebuildSupersededError()));
     const result = await run("playground_check_draft", { text: "Hi." });
@@ -465,6 +483,27 @@ describe("playground_apply_draft", () => {
     await render.started;
     useAppStore.setState({ data: DATA.replace("Ada", "Grace"), editorAgreementData: DATA.replace("Ada", "Grace") });
     render.release();
+
+    await expect(pending).resolves.toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
+    expect(committed().text).toBe(TEXT);
+    expect(committed().data).toContain("Grace");
+  });
+
+  it("refuses with DRAFT_CHANGED instead of a stale render error when the user edits while a failing render is in flight", async () => {
+    let rejectRender!: (err: unknown) => void;
+    let markStarted!: () => void;
+    const started = new Promise<void>((r) => (markStarted = r));
+    sandbox.queue.push(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectRender = reject;
+          markStarted();
+        }),
+    );
+    const pending = run("playground_apply_draft", { text: "Hi {{unknown}}." });
+    await started;
+    useAppStore.setState({ data: DATA.replace("Ada", "Grace"), editorAgreementData: DATA.replace("Ada", "Grace") });
+    rejectRender(new RebuildRenderError({ message: "Unknown variable" }, "text"));
 
     await expect(pending).resolves.toMatchObject({ isError: true, error: { code: "DRAFT_CHANGED" } });
     expect(committed().text).toBe(TEXT);

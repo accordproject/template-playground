@@ -307,9 +307,9 @@ export async function checkDraft(input: unknown, signal?: AbortSignal): Promise<
   const base = committedDraft();
   const rendered = await renderDraft({ ...base, ...parsed.edit }, false, signal);
   signal?.throwIfAborted();
-  if (!rendered.ok) return rendered.error;
   // The draft it was laid over is gone, so the result says nothing about the draft now.
   if (currentRenderRevision() !== revision) return draftChanged({ revision: draftRevision() });
+  if (!rendered.ok) return rendered.error;
   return { markdown: rendered.markdown, changed: changedFields(parsed.edit, base) };
 }
 
@@ -344,7 +344,6 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
   const rendered = await renderDraft({ ...base, ...edit }, true, signal);
   // A call cancelled while it rendered (or the tools withdrawn, see register.ts) commits nothing.
   signal?.throwIfAborted();
-  if (!rendered.ok) return rendered.error;
 
   /*
    * The revision moves on every change to the text, model or data, even
@@ -352,6 +351,7 @@ async function applyNow(input: unknown, signal?: AbortSignal): Promise<DraftAppl
    * the draft rendered.
    */
   if (currentRenderRevision() !== revision) return draftChanged({ revision: draftRevision() });
+  if (!rendered.ok) return rendered.error;
   // Typing does not move the revision until it is committed, so look again: the user may have started while it rendered.
   const typingSince = typingInFields(edit);
   if (typingSince) return typingSince;
