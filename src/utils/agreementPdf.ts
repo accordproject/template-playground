@@ -12,8 +12,8 @@ export const AGREEMENT_PDF_FILE = "agreement.pdf";
 export const saveAgreementPdf = async (html: string, fileName: string = AGREEMENT_PDF_FILE) => {
   const { default: html2pdf } = await import("html2pdf.js");
   const page = document.createElement("div");
-  page.className = "nd-preview-page";
-  page.style.cssText = "background:#fff;color:#000;padding:16px";
+  page.style.cssText =
+    "background:#fff;color:#000;padding:16px;border:0;border-radius:0;box-shadow:none;color-scheme:light";
   page.innerHTML = DOMPurify.sanitize(html);
   await html2pdf()
     .set({
