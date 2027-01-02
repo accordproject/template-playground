@@ -316,4 +316,20 @@ describe('useAppStore - execution engine selection', () => {
     expect(executeInSandbox).toHaveBeenCalledTimes(1);
     expect(executeWithLLM).not.toHaveBeenCalled();
   });
+
+  it('initContract does not reset state or clear executingOperation while isExecuting is true', async () => {
+    useAppStore.setState({
+      isExecuting: true,
+      executingOperation: 'trigger',
+      executionState: '{"count":1}',
+      isContractInitialized: true,
+    });
+
+    await useAppStore.getState().initContract();
+
+    expect(useAppStore.getState().executionState).toBe('{"count":1}');
+    expect(useAppStore.getState().isContractInitialized).toBe(true);
+    expect(useAppStore.getState().executingOperation).toBe('trigger');
+    expect(executeInSandbox).not.toHaveBeenCalled();
+  });
 });
